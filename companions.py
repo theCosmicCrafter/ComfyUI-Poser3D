@@ -1,6 +1,5 @@
 import colorsys
 import json
-from dataclasses import replace
 import numpy as np
 import torch
 from comfy_api.latest import io
@@ -24,7 +23,7 @@ def parse_json_object(value, label):
     return parsed
 
 
-CONTROL_PACK_SCHEMAS = {"poser3d-control-pack/v1", "noderig-control-pack/v1"}
+CONTROL_PACK_SCHEMAS = {"poser3d-control-pack/v1"}
 
 
 def extract_control_pack(value):
@@ -355,44 +354,3 @@ class Poser3DControlPackInfo(io.ComfyNode):
         ])
         return io.NodeOutput(width, height, object_count, people_count, summary)
 
-
-
-def _legacy_schema(base_schema, node_id, display_name):
-    return replace(
-        base_schema,
-        node_id=node_id,
-        display_name=display_name,
-        search_aliases=[],
-        is_deprecated=True,
-        is_dev_only=True,
-    )
-
-
-class LegacyNodeRigControlPackExpander(Poser3DControlPackExpander):
-    @classmethod
-    def define_schema(cls):
-        return _legacy_schema(Poser3DControlPackExpander.define_schema(), "NodeRigControlPackExpander", "3D Poser | Control Pack Expander (legacy)")
-
-
-class LegacyNodeRigMaskSelector(Poser3DMaskSelector):
-    @classmethod
-    def define_schema(cls):
-        return _legacy_schema(Poser3DMaskSelector.define_schema(), "NodeRigMaskSelector", "3D Poser | Mask Selector (legacy)")
-
-
-class LegacyNodeRigKeypointFormatter(Poser3DKeypointFormatter):
-    @classmethod
-    def define_schema(cls):
-        return _legacy_schema(Poser3DKeypointFormatter.define_schema(), "NodeRigKeypointFormatter", "3D Poser | Keypoint Formatter (legacy)")
-
-
-class LegacyNodeRigRegionComposer(Poser3DRegionComposer):
-    @classmethod
-    def define_schema(cls):
-        return _legacy_schema(Poser3DRegionComposer.define_schema(), "NodeRigRegionComposer", "3D Poser | Region Composer (legacy)")
-
-
-class LegacyNodeRigControlPackInfo(Poser3DControlPackInfo):
-    @classmethod
-    def define_schema(cls):
-        return _legacy_schema(Poser3DControlPackInfo.define_schema(), "NodeRigControlPackInfo", "3D Poser | Control Pack Info (legacy)")

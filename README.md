@@ -157,12 +157,12 @@ The pose-control artifact remains a third-party research artifact. Validate visu
 The canonical editable source for this workspace is:
 
 ```text
-F:\CascadeProjects\NodeRig
+F:\CascadeProjects\Poser3D
 ```
 
 `C:\Users\richk\CascadeProjects` is a directory junction to the same `F:\CascadeProjects` root. Treat either spelling as the same workspace, but prefer the canonical `F:\CascadeProjects` path.
 
-ComfyUI discovers this package through `custom_nodes/Poser3D`, which is a junction to the canonical editable source. `F:\CascadeProjects\ComfyUI-3D-Pose-Editor` is also a compatibility junction to the same source. Restart ComfyUI after Python changes and find 3D Poser under `3D/Pose`. New graphs use Poser3D node IDs and `/Poser3D` routes; legacy NodeRing/NodeRig IDs remain hidden deprecated compatibility aliases for existing workflows.
+ComfyUI discovers this package through `custom_nodes/Poser3D`, which is a junction to the canonical editable source. Restart ComfyUI after Python changes and find 3D Poser under `3D/Pose`. Only Poser3D node IDs, schemas, and `/Poser3D` routes are registered.
 
 ---
 
@@ -192,7 +192,7 @@ to a shared slot so headless/external clients still work.
 ## 🗂️ Project Structure
 
 ```
-NodeRig/
+ComfyUI-3D-Pose-Editor/
 ├── node.py            # Core ComfyUI node — outputs, image/control decoding, metadata normalization
 ├── companions.py      # Control-pack/mask/keypoint/region companion nodes
 ├── pose_control.py    # Native Krea 2 pose-control loader, encoder, and injection nodes

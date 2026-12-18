@@ -11,11 +11,6 @@ from typing_extensions import override
 
 from .companions import (
     CONTROL_PACK_IO,
-    LegacyNodeRigControlPackExpander,
-    LegacyNodeRigControlPackInfo,
-    LegacyNodeRigKeypointFormatter,
-    LegacyNodeRigMaskSelector,
-    LegacyNodeRigRegionComposer,
     Poser3DControlPackExpander,
     Poser3DControlPackInfo,
     Poser3DKeypointFormatter,
@@ -30,7 +25,7 @@ from .pose_control import (
 
 
 CONTROL_SCHEMA = "poser3d-control-pack/v1"
-CONTROL_SCHEMAS = {CONTROL_SCHEMA, "noderig-control-pack/v1"}
+CONTROL_SCHEMAS = {CONTROL_SCHEMA}
 SCENE_SCHEMA = "poser3d-scene/v1"
 MAX_BASE64_CHARS = 100_000_000
 
@@ -409,105 +404,16 @@ class Poser3D(io.ComfyNode):
         }
 
 
-class LegacyNodeRing(Poser3D):
-    """Hidden full-output compatibility node for pre-modular workflows."""
-
-    @classmethod
-    def define_schema(cls):
-        return io.Schema(
-            node_id="NodeRing",
-            display_name="3D Poser (legacy)",
-            category="3D/Pose",
-            description="Deprecated full-output compatibility node for pre-modular 3D Poser workflows. Use 3D Poser plus Control Pack Expander for new graphs.",
-            search_aliases=[],
-            is_deprecated=True,
-            is_dev_only=True,
-            not_idempotent=True,
-            inputs=[
-                io.Boolean.Input(
-                    "flip_horizontal",
-                    default=False,
-                    label_on="↔ Flipped",
-                    label_off="Normal",
-                    tooltip="Mirror all spatial image, mask, and keypoint outputs horizontally.",
-                ),
-            ],
-            outputs=[
-                io.Image.Output("pose_image", display_name="pose_image"),
-                io.Image.Output("background_image", display_name="background_image"),
-                io.String.Output("scene_json", display_name="scene_json"),
-                io.String.Output("prompt_hint", display_name="prompt_hint"),
-                io.Int.Output("width", display_name="width"),
-                io.Int.Output("height", display_name="height"),
-                io.Image.Output("shaded_mesh_image", display_name="shaded_mesh_image"),
-                io.Image.Output("openpose_image", display_name="openpose_image"),
-                io.Image.Output("depth_image", display_name="depth_image"),
-                io.Image.Output("normal_image", display_name="normal_image"),
-                io.Image.Output("color_id_image", display_name="color_id_image"),
-                io.Mask.Output("object_masks", display_name="object_masks"),
-                io.Mask.Output("alpha_mask", display_name="alpha_mask"),
-                io.String.Output("pose_keypoints_json", display_name="pose_keypoints_json"),
-                io.String.Output("control_pack_json", display_name="control_pack_json"),
-            ],
-            hidden=[io.Hidden.unique_id],
-        )
-
-    @classmethod
-    def execute(cls, flip_horizontal: bool = False) -> io.NodeOutput:
-        result = cls.execute_core(flip_horizontal)
-        control = result["control_pack"]
-        return io.NodeOutput(
-            result["pose_tensor"],
-            result["background_tensor"],
-            result["scene_json"],
-            result["prompt_hint"],
-            result["width"],
-            result["height"],
-            control["shaded_mesh"],
-            control["openpose"],
-            control["depth"],
-            control["normal"],
-            control["color_id"],
-            control["object_masks"],
-            control["alpha_mask"],
-            control["pose_keypoints_json"],
-            control["control_pack_json"],
-        )
-
-
-def _reset_inherited_schema_cache(cls):
-    # Compatibility subclasses must own fresh v3 schema cache slots; otherwise
-    # they can inherit the compact parent output list during prompt validation.
-    for name in (
-        "_DESCRIPTION", "_CATEGORY", "_EXPERIMENTAL", "_DEPRECATED",
-        "_DEV_ONLY", "_API_NODE", "_OUTPUT_NODE", "_HAS_INTERMEDIATE_OUTPUT",
-        "_INPUT_IS_LIST", "_OUTPUT_IS_LIST", "_RETURN_TYPES", "_RETURN_NAMES",
-        "_OUTPUT_TOOLTIPS", "_NOT_IDEMPOTENT", "_ACCEPT_ALL_INPUTS",
-    ):
-        setattr(cls, name, None)
-
-
-for _legacy_class in (
-    LegacyNodeRing,
-    LegacyNodeRigControlPackExpander,
-    LegacyNodeRigMaskSelector,
-    LegacyNodeRigKeypointFormatter,
-    LegacyNodeRigRegionComposer,
-    LegacyNodeRigControlPackInfo,
-):
-    _reset_inherited_schema_cache(_legacy_class)
-
-
 class Poser3DExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[io.ComfyNode]]:
         return [
-            Poser3D, LegacyNodeRing,
-            Poser3DControlPackExpander, LegacyNodeRigControlPackExpander,
-            Poser3DMaskSelector, LegacyNodeRigMaskSelector,
-            Poser3DKeypointFormatter, LegacyNodeRigKeypointFormatter,
-            Poser3DRegionComposer, LegacyNodeRigRegionComposer,
-            Poser3DControlPackInfo, LegacyNodeRigControlPackInfo,
+            Poser3D,
+            Poser3DControlPackExpander,
+            Poser3DMaskSelector,
+            Poser3DKeypointFormatter,
+            Poser3DRegionComposer,
+            Poser3DControlPackInfo,
             Poser3DPoseControlLoader,
             Poser3DPoseControlEncode,
             Poser3DPoseControlApply,
