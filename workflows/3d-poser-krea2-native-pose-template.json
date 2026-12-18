@@ -200,7 +200,7 @@
     },
     {
       "id": 3,
-      "type": "Krea2ControlLoRALoader",
+      "type": "Poser3DPoseControlLoader",
       "pos": [
         396,
         918
@@ -213,7 +213,7 @@
       "order": 7,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "Krea2ControlLoRALoader"
+        "Node name for S&R": "Poser3DPoseControlLoader"
       },
       "inputs": [
         {
@@ -243,15 +243,15 @@
       ],
       "outputs": [
         {
-          "localized_name": "MODEL",
-          "name": "MODEL",
+          "localized_name": "model",
+          "name": "model",
           "type": "MODEL",
           "links": [
             7
           ]
         }
       ],
-      "title": "Krea 2 pose-control LoRA",
+      "title": "3D Poser pose-control loader",
       "widgets_values": [
         "krea2-pose-control\\krea2-pose-control-mix025.safetensors",
         1
@@ -449,7 +449,7 @@
     },
     {
       "id": 7,
-      "type": "Krea2ControlImageEncode",
+      "type": "Poser3DPoseControlEncode",
       "pos": [
         756,
         396
@@ -462,7 +462,7 @@
       "order": 10,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "Krea2ControlImageEncode"
+        "Node name for S&R": "Poser3DPoseControlEncode"
       },
       "inputs": [
         {
@@ -564,7 +564,7 @@
           "links": null
         }
       ],
-      "title": "Encode exact OpenPose control",
+      "title": "Encode exact 3D pose control",
       "widgets_values": [
         "match_latent_size",
         "lanczos",
@@ -586,7 +586,7 @@
     },
     {
       "id": 8,
-      "type": "Krea2ControlApply",
+      "type": "Poser3DPoseControlApply",
       "pos": [
         1134,
         396
@@ -599,7 +599,7 @@
       "order": 12,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "Krea2ControlApply"
+        "Node name for S&R": "Poser3DPoseControlApply"
       },
       "inputs": [
         {
@@ -613,19 +613,34 @@
           "name": "control_latent",
           "type": "LATENT",
           "link": 8
+        },
+        {
+          "localized_name": "control_strength",
+          "name": "control_strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "control_strength"
+          },
+          "link": null
         }
       ],
       "outputs": [
         {
-          "localized_name": "MODEL",
-          "name": "MODEL",
+          "localized_name": "model",
+          "name": "model",
           "type": "MODEL",
           "links": [
             14
           ]
         }
       ],
-      "title": "Apply native pose control"
+      "title": "Apply 3D Poser pose control",
+      "widgets_values": [
+        1.0
+      ],
+      "widgets_values_named": {
+        "control_strength": 1.0
+      }
     },
     {
       "id": 9,

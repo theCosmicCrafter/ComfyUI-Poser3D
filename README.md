@@ -124,6 +124,29 @@ Exact model choice remains workflow-dependent. Use current model cards for SDXL/
 - **Save to /input**: exports the pose as `poser3d_pose.png` to ComfyUI's input folder
 - **Offline runtime**: required Three.js files are vendored under `frontend/vendor/`; the editor does not depend on a CDN
 
+#### Native Krea 2 pose control
+
+The `3D/Pose/Control` nodes implement the pose-control idea inside ComfyUI's native model and sampler path. They intentionally do not use the standalone `Krea2PoseSampler` runtime or its node names.
+
+| Node | Purpose |
+|---|---|
+| **3D Poser \| Pose Control Loader** | Loads `krea2-pose-control\krea2-pose-control-mix025.safetensors` as native fused transformer LoRA patches on a Krea 2 `MODEL` |
+| **3D Poser \| Pose Control Encode** | Encodes the exact `openpose_image` through the Krea/Qwen image VAE, normally sized from the target latent |
+| **3D Poser \| Pose Control Apply** | Adds the encoded control latent through Krea's input projection while preserving ComfyUI memory management, quantized weights, optimized attention, and the normal `KSampler` |
+
+Recommended graph:
+
+```text
+UNETLoader (Krea 2 fp8) -> Pose Control Loader -> Pose Control Apply -> KSampler
+3D Poser openpose_image -> Pose Control Encode -> Pose Control Apply
+target latent -> Pose Control Encode latent input
+```
+
+Use `workflows/3d-poser-krea2-native-pose-template.json` as the current template. This path avoids the standalone runtime's bf16 checkpoint expansion and duplicate Qwen text-encoder load. The control projection contribution is computed once per execution/device/dtype and reused across sampling steps rather than projected repeatedly.
+
+The pose-control artifact remains a third-party research artifact. Validate visual quality before production use; do not use the legacy standalone pose sampler as the performance baseline.
+
+
 ---
 
 ## 📦 Installation and workspace layout
@@ -131,12 +154,12 @@ Exact model choice remains workflow-dependent. Use current model cards for SDXL/
 The canonical editable source for this workspace is:
 
 ```text
-F:\CascadeProjects\ComfyUI-3D-Pose-Editor
+F:\CascadeProjects\NodeRig
 ```
 
 `C:\Users\richk\CascadeProjects` is a directory junction to the same `F:\CascadeProjects` root. Treat either spelling as the same workspace, but prefer the canonical `F:\CascadeProjects` path.
 
-ComfyUI discovers this package through custom_nodes/NodeRig (legacy package directory). This directory is a runtime deployment, not the editable project. Deploy changed files from the canonical workspace without replacing saved runtime assets. Restart ComfyUI after Python changes and find 3D Poser under 3D/Pose. The legacy NodeRing/NodeRig node IDs, schemas, and routes are registered as hidden compatibility aliases for existing workflows; new graphs use the Poser3D node IDs and /Poser3D routes.
+ComfyUI discovers this package through `custom_nodes/NodeRig`, which is a junction to the canonical editable source. Restart ComfyUI after Python changes and find 3D Poser under `3D/Pose`. The legacy NodeRing/NodeRig node IDs, schemas, and routes are registered as hidden compatibility aliases for existing workflows; new graphs use the Poser3D node IDs and /Poser3D routes.
 
 ---
 
@@ -166,9 +189,11 @@ to a shared slot so headless/external clients still work.
 ## 🗂️ Project Structure
 
 ```
-ComfyUI-3D-Pose-Editor/
+NodeRig/
 ├── node.py            # Core ComfyUI node — outputs, image/control decoding, metadata normalization
 ├── companions.py      # Mask/keypoint/region/control-pack companion nodes
+├── pose_control.py    # Native Krea 2 pose-control loader, encoder, and injection nodes
+├── tests/             # Offline regression tests
 ├── __init__.py        # HTTP server routes (REST API)
 ├── web/
 │   └── Poser3DUI.js   # ComfyUI LiteGraph integration (iframe injection)

@@ -20,6 +20,11 @@ from .companions import (
     Poser3DMaskSelector,
     Poser3DRegionComposer,
 )
+from .pose_control import (
+    Poser3DPoseControlApply,
+    Poser3DPoseControlEncode,
+    Poser3DPoseControlLoader,
+)
 
 
 CONTROL_SCHEMA = "poser3d-control-pack/v1"
@@ -428,4 +433,7 @@ class Poser3DExtension(ComfyExtension):
             Poser3DKeypointFormatter, LegacyNodeRigKeypointFormatter,
             Poser3DRegionComposer, LegacyNodeRigRegionComposer,
             Poser3DControlPackInfo, LegacyNodeRigControlPackInfo,
+            Poser3DPoseControlLoader,
+            Poser3DPoseControlEncode,
+            Poser3DPoseControlApply,
         ]
