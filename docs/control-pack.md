@@ -1,0 +1,111 @@
+# 3D Poser Control Pack
+
+3D Poser's control pack turns the exact 3D scene into aligned 2D conditioning planes for modern ComfyUI diffusion workflows. The diffusion model still consumes images, masks, and structured keypoints; it does not receive the GLB or a native 3D tensor.
+
+## What is generated
+
+Every auto-sync, **Send to node**, or **Send + Run** captures these passes from the same camera and scene state:
+
+| Pass | Output | Use |
+|---|---|---|
+| Composed beauty render | `pose_image` | Reference, img2img, visual preview |
+| Shaded object/body render | `shaded_mesh_image` | Direct 3D-body pose adapters that expect shaded mesh input |
+| OpenPose-style skeleton | `openpose_image` | OpenPose/DWPose-family ControlNets |
+| Linear camera depth | `depth_image` | Depth ControlNets; near is white, far is black |
+| Camera-space normals | `normal_image` | Normal ControlNets and geometric refinement |
+| Exact label raster | internal only | Backend mask generation; labels are stable integers |
+| Instance color visualization | `color_id_image` | Human-readable object separation and color-ID/region workflows |
+| Object masks | `object_masks` | MASK batch in documented object order |
+| Combined silhouette | `alpha_mask` | Foreground masking and compositing |
+| Projected keypoints | `pose_keypoints_json` | OpenPose-compatible structured data, including hands when the rig provides finger bones |
+| Control manifest | `control_pack_json` | Dimensions, object order, labels, depth range, pass list, recommended use |
+
+The helpers, grid, floor, and background plate are excluded from control passes so the planes describe the posed objects rather than editor chrome.
+
+## Correct wiring patterns
+
+### Universal baseline: OpenPose + depth
+
+Use `openpose_image` and `depth_image` in two separate ControlNet branches. This is the recommended starting point for SD1.5, SDXL, and Flux-family workflows because pose supplies articulation while depth supplies camera-space volume, occlusion, and scale.
+
+Suggested starting behavior:
+
+1. Keep the two control strengths independent and workflow-exposed.
+2. Start with equal moderate strength, then reduce depth if the result becomes stiff or over-dark.
+3. Use Advanced ControlNet scheduling when pose should matter early but not freeze final texture/detail.
+4. Do not reuse one control image for every model family without checking that model's expected control type.
+
+### Difficult occlusion or perspective
+
+Add `normal_image` as a third control only when OpenPose + depth loses twisting, overlap, or foreshortening. More simultaneous controls are not automatically better; overconstraining can reduce identity, clothing, and style freedom.
+
+### Direct mesh and layout adapters
+
+Use `shaded_mesh_image` only for adapters explicitly trained on shaded 3D body or mesh input. For the toyxyz/Anima 3D-pose adapters (`anima_3dpose_6200`, `anima_3dpose_outline_7000`), this is the correct input: a bright shaded body mesh on black. It is not interchangeable with OpenPose, depth, normals, or the separate Anima regional color-layout adapters.
+
+### Multi-object scenes and regional prompting
+
+Use `object_masks` directly when a workflow accepts masks. Use **3D Poser | Region Composer** when a color-region workflow is easier to wire. `control_pack_json` defines the object order:
+
+```text
+object_masks batch index N == control_pack_json.objects[N].mask_index
+```
+
+Overlaps are resolved by the downstream mask/regional node. In **3D Poser | Region Composer**, `later_objects_on_top=true` gives later scene objects precedence.
+
+### Structured-keypoint nodes
+
+Use **3D Poser | Keypoint Formatter** when a node expects OpenPose JSON or `POSE_KEYPOINT` rather than a raster control image. The formatter emits:
+
+- `formatted_json`: selected text representation (`pose_keypoint`, `openpose_json`, `compact_json`, or `csv`)
+- `pose_keypoint`: a list containing one OpenPose-style frame for compatible controlnet-aux-style consumers
+- `people_count`, `width`, and `height`
+
+Body keypoints use the standard 18-keypoint OpenPose ordering. Hand arrays use 21 flattened `x,y,confidence` triplets per hand when rig finger bones are available.
+
+## Model-family guidance
+
+3D Poser deliberately does not hard-code model-specific adapters. The correct 2026 pattern is composable control generation plus user-selected application nodes.
+
+| Backend | Starting control recipe | Notes |
+|---|---|---|
+| SD1.5 / SDXL | OpenPose + depth | Mature ControlNet ecosystem; Advanced ControlNet scheduling is useful |
+| Flux 1.x / Union ControlNet | OpenPose + depth through the current Flux/Union control mapping | Verify the active model card; community mappings have changed over time |
+| Flux 3 Klein | `pose_image` through the native multi-reference/edit pipeline | Flux 3 references condition composition and appearance; they are not a pixel-hard ControlNet |
+| Krea 2 | exact `openpose_image` through the native Krea 2 pose-control LoRA/latent path | Strongest direct skeletal control among the installed backends |
+| MOSS Image | Region Composer `region_image` + exact `depth_image` through `MOSSImageControl` | Use moderate scheduling; very long mannequin control can make the mannequin show through |
+| Ming Image | `pose_image` as a clean reference frame in `TextEncodeMingImageEdit` | Reference/edit guidance, not a hard skeletal constraint |
+| Anima | exact `shaded_mesh_image` through `AnimaLLLiteApply` + `anima_3dpose_6200` | Direct full-body pose control; use the separate regional adapter only for multi-object/semantic layout scenes |
+| Video backends | Reuse the same aligned control planes frame-by-frame or shot-by-shot | Temporal consistency requires the video backend/control stack; 3D Poser currently emits per-scene state, not an animation sequence |
+
+Model files are intentionally not bundled or auto-downloaded. Large control models should remain in the user's normal ComfyUI model directories and be selected explicitly.
+
+## Precision and limitations
+
+- Depth is an 8-bit PNG control image, not a floating-point EXR. `control_pack_json.depth_range` records the camera-space near/far normalization range in scene units.
+- The depth range is fitted by sampling skinned/static mesh vertices in camera space, with a small safety pad. It is much tighter than object bounding-box normalization, but remains an 8-bit sampled approximation rather than exact per-pixel floating-point depth.
+- Face keypoints are approximated for coarse nose/eye/ear positions because the bundled mannequin has no facial rig. They are useful for orientation, not facial expression. `face_keypoints_2d` is currently `null` in structured output.
+- Exact hand keypoints require finger bones in the loaded rig. The bundled mannequins provide them; arbitrary GLB props do not.
+- Non-humanoid props still receive depth, normal, shaded, color-ID, alpha, and object-mask control, but they do not produce OpenPose people.
+- Each pass is camera-aligned. If the node reports a dimension mismatch, re-send the current editor state before queueing.
+- `flip_horizontal` flips all spatial images and masks and remaps keypoint x coordinates consistently.
+
+## Schema summary
+
+`control_pack_json` uses `poser3d-control-pack/v1`:
+
+```json
+{
+  "schema": "poser3d-control-pack/v1",
+  "available": true,
+  "width": 720,
+  "height": 960,
+  "object_count": 1,
+  "objects": [{"mask_index": 0, "label": 1, "name": "Female mannequin", "color": "#ea3232"}],
+  "people_count": 1,
+  "passes": ["depth", "label_id", "normal", "openpose", "shaded_mesh"],
+  "depth_range": {"near": 4.0, "far": 6.0, "space": "view", "normalized": "camera_near_far", "approximate": true}
+}
+```
+
+Binary PNG data is transported internally through `/Poser3D` but is not repeated inside `control_pack_json`; ComfyUI outputs carry the decoded tensors.

@@ -1,0 +1,1000 @@
+{
+  "id": "1f601846-42d1-4dfe-8f09-f2d66b0bf7db",
+  "revision": 0,
+  "last_node_id": 16,
+  "last_link_id": 17,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Poser3D",
+      "pos": [
+        18,
+        36
+      ],
+      "size": [
+        720,
+        840
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3D"
+      },
+      "inputs": [
+        {
+          "localized_name": "flip_horizontal",
+          "name": "flip_horizontal",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "flip_horizontal"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "pose_image",
+          "name": "pose_image",
+          "type": "IMAGE",
+          "links": [
+            1
+          ]
+        },
+        {
+          "localized_name": "background_image",
+          "name": "background_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "scene_json",
+          "name": "scene_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "prompt_hint",
+          "name": "prompt_hint",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "shaded_mesh_image",
+          "name": "shaded_mesh_image",
+          "type": "IMAGE",
+          "links": [
+            2
+          ]
+        },
+        {
+          "localized_name": "openpose_image",
+          "name": "openpose_image",
+          "type": "IMAGE",
+          "links": [
+            3
+          ]
+        },
+        {
+          "localized_name": "depth_image",
+          "name": "depth_image",
+          "type": "IMAGE",
+          "links": [
+            4
+          ]
+        },
+        {
+          "localized_name": "normal_image",
+          "name": "normal_image",
+          "type": "IMAGE",
+          "links": [
+            5
+          ]
+        },
+        {
+          "localized_name": "color_id_image",
+          "name": "color_id_image",
+          "type": "IMAGE",
+          "links": [
+            6
+          ]
+        },
+        {
+          "localized_name": "object_masks",
+          "name": "object_masks",
+          "type": "MASK",
+          "links": [
+            7,
+            12
+          ]
+        },
+        {
+          "localized_name": "alpha_mask",
+          "name": "alpha_mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "pose_keypoints_json",
+          "name": "pose_keypoints_json",
+          "type": "STRING",
+          "links": [
+            10
+          ]
+        },
+        {
+          "localized_name": "control_pack_json",
+          "name": "control_pack_json",
+          "type": "STRING",
+          "links": [
+            8,
+            13,
+            16
+          ]
+        }
+      ],
+      "widgets_values": [
+        false,
+        ""
+      ],
+      "widgets_values_named": {
+        "flip_horizontal": false,
+        "Poser3DViewer": ""
+      }
+    },
+    {
+      "id": 2,
+      "type": "PreviewImage",
+      "pos": [
+        846,
+        18
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "PreviewImage",
+      "pos": [
+        846,
+        306
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "PreviewImage",
+      "pos": [
+        846,
+        576
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "PreviewImage",
+      "pos": [
+        846,
+        864
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "PreviewImage",
+      "pos": [
+        846,
+        1134
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "PreviewImage",
+      "pos": [
+        846,
+        1422
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "Poser3DMaskSelector",
+      "pos": [
+        450,
+        18
+      ],
+      "size": [
+        281.783203125,
+        142
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DMaskSelector"
+      },
+      "inputs": [
+        {
+          "localized_name": "object_masks",
+          "name": "object_masks",
+          "type": "MASK",
+          "link": 7
+        },
+        {
+          "localized_name": "control_pack_json",
+          "name": "control_pack_json",
+          "type": "STRING",
+          "link": 8
+        },
+        {
+          "localized_name": "object_index",
+          "name": "object_index",
+          "type": "INT",
+          "widget": {
+            "name": "object_index"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "object_name",
+          "name": "object_name",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "object_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "mask",
+          "name": "mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "selected_index",
+          "name": "selected_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "object_count",
+          "name": "object_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "object_json",
+          "name": "object_json",
+          "type": "STRING",
+          "links": [
+            9
+          ]
+        }
+      ],
+      "widgets_values": [
+        0,
+        ""
+      ],
+      "widgets_values_named": {
+        "object_index": 0,
+        "object_name": ""
+      }
+    },
+    {
+      "id": 9,
+      "type": "PreviewAny",
+      "pos": [
+        846,
+        1692
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 10,
+      "type": "Poser3DKeypointFormatter",
+      "pos": [
+        450,
+        252
+      ],
+      "size": [
+        296.455078125,
+        138
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DKeypointFormatter"
+      },
+      "inputs": [
+        {
+          "localized_name": "pose_keypoints_json",
+          "name": "pose_keypoints_json",
+          "type": "STRING",
+          "link": 10
+        },
+        {
+          "localized_name": "output_format",
+          "name": "output_format",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_format"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "formatted_json",
+          "name": "formatted_json",
+          "type": "STRING",
+          "links": [
+            11
+          ]
+        },
+        {
+          "localized_name": "pose_keypoint",
+          "name": "pose_keypoint",
+          "type": "POSE_KEYPOINT",
+          "links": null
+        },
+        {
+          "localized_name": "people_count",
+          "name": "people_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "pose_keypoint"
+      ],
+      "widgets_values_named": {
+        "output_format": "pose_keypoint"
+      }
+    },
+    {
+      "id": 11,
+      "type": "PreviewAny",
+      "pos": [
+        846,
+        1908
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 12,
+      "type": "Poser3DRegionComposer",
+      "pos": [
+        450,
+        504
+      ],
+      "size": [
+        289.1015625,
+        142
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DRegionComposer"
+      },
+      "inputs": [
+        {
+          "localized_name": "object_masks",
+          "name": "object_masks",
+          "type": "MASK",
+          "link": 12
+        },
+        {
+          "localized_name": "control_pack_json",
+          "name": "control_pack_json",
+          "type": "STRING",
+          "link": 13
+        },
+        {
+          "localized_name": "palette",
+          "name": "palette",
+          "type": "COMBO",
+          "widget": {
+            "name": "palette"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "later_objects_on_top",
+          "name": "later_objects_on_top",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "later_objects_on_top"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "region_image",
+          "name": "region_image",
+          "type": "IMAGE",
+          "links": [
+            14
+          ]
+        },
+        {
+          "localized_name": "combined_mask",
+          "name": "combined_mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "region_json",
+          "name": "region_json",
+          "type": "STRING",
+          "links": [
+            15
+          ]
+        },
+        {
+          "localized_name": "object_count",
+          "name": "object_count",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "vivid",
+        true
+      ],
+      "widgets_values_named": {
+        "palette": "vivid",
+        "later_objects_on_top": true
+      }
+    },
+    {
+      "id": 13,
+      "type": "PreviewImage",
+      "pos": [
+        846,
+        2106
+      ],
+      "size": [
+        140,
+        26
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "PreviewAny",
+      "pos": [
+        1188,
+        1692
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 15
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 15,
+      "type": "Poser3DControlPackInfo",
+      "pos": [
+        450,
+        738
+      ],
+      "size": [
+        213.791015625,
+        106
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DControlPackInfo"
+      },
+      "inputs": [
+        {
+          "localized_name": "control_pack_json",
+          "name": "control_pack_json",
+          "type": "STRING",
+          "link": 16
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "object_count",
+          "name": "object_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "people_count",
+          "name": "people_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "summary",
+          "name": "summary",
+          "type": "STRING",
+          "links": [
+            17
+          ]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "PreviewAny",
+      "pos": [
+        1188,
+        1908
+      ],
+      "size": [
+        210,
+        122
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "IMAGE"
+    ],
+    [
+      2,
+      1,
+      6,
+      3,
+      0,
+      "IMAGE"
+    ],
+    [
+      3,
+      1,
+      7,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      4,
+      1,
+      8,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      5,
+      1,
+      9,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      1,
+      10,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      1,
+      11,
+      8,
+      0,
+      "MASK"
+    ],
+    [
+      8,
+      1,
+      14,
+      8,
+      1,
+      "STRING"
+    ],
+    [
+      9,
+      8,
+      3,
+      9,
+      0,
+      "STRING"
+    ],
+    [
+      10,
+      1,
+      13,
+      10,
+      0,
+      "STRING"
+    ],
+    [
+      11,
+      10,
+      0,
+      11,
+      0,
+      "STRING"
+    ],
+    [
+      12,
+      1,
+      11,
+      12,
+      0,
+      "MASK"
+    ],
+    [
+      13,
+      1,
+      14,
+      12,
+      1,
+      "STRING"
+    ],
+    [
+      14,
+      12,
+      0,
+      13,
+      0,
+      "IMAGE"
+    ],
+    [
+      15,
+      12,
+      2,
+      14,
+      0,
+      "STRING"
+    ],
+    [
+      16,
+      1,
+      14,
+      15,
+      0,
+      "STRING"
+    ],
+    [
+      17,
+      15,
+      4,
+      16,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    }
+  },
+  "version": 0.4
+}

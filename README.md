@@ -1,0 +1,199 @@
+# 3D Poser for ComfyUI
+
+
+**3D Poser** is a full 3D pose and skeleton editor integrated directly into **ComfyUI** as a custom node. It runs inside an `iframe` within the ComfyUI interface and communicates with the AI pipeline, sending pose renders as images to downstream nodes.
+
+**Provenance:** this is a standalone third-party-derived ComfyUI custom-node package based on [WizarDiego/NodeRig](https://github.com/WizarDiego/NodeRig). It is not part of Cosmic Nodes. The upstream license text is retained in `LICENSE`; bundled character-asset provenance and its CC0 license are documented in `assets/characters/README.md`.
+
+---
+
+## ✨ Features
+
+### 🌐 3D Scene
+- WebGL viewport powered by **Three.js** with shadows and anti-aliasing
+- **OrbitControls**: Rotate (Left), Dolly (Scroll), Pan (Right)
+- Load **GLB / GLTF** models via dock upload; the latest model is persisted between sessions. Self-contained `.glb` files are the portable workflow format; `.gltf` files with external buffer/texture files cannot embed those external dependencies in a workflow
+- **Scene Hierarchy Panel**: list, select, and remove scene objects; compact embedded nodes expose it through the **Scene** toggle instead of hiding object control
+- **Background Plate**: load PNG/JPG as backdrop; optional inclusion in exports
+- **Light Intensity Slider**: persisted in `localStorage`
+- **Resolution Selector**: 1024×1024, 720×960, 1024×720
+- **Camera HUD**: distance bar with color-coded proximity indicator
+
+### 🦴 Skeleton & Bone Control
+
+### Built-in pose presets
+
+The pose library now includes a deterministic, model-measured preset system rather than hard-coded Euler guesses. Presets reset to the bind pose, measure the active skeleton, move the root for correct balance, and solve limbs with anatomically constrained two-bone IK. They are grouped and filterable in the Pose Library panel:
+
+- **Reference:** T-Pose / Neutral, A-Pose / Relaxed, Attention
+- **Locomotion:** Walking, Running, Lunge
+- **Floor and seated:** Crouching, Seated, Kneeling, Swimming
+- **Gestures and action:** Waving, Pointing Forward, Arms Raised, Hands on Hips, Guard / Boxing, Dance / Contrapposto
+
+These presets are starting points for posing, not locked poses: select any joint afterward and continue editing normally. Floor, kneeling, and swimming presets also correct foot orientation instead of leaving feet rigidly attached to the shin direction. The bundled Female and Male bodies share the same skeleton; switching bodies preserves the complete pose, including root height/offset. Presets require the standard bone names used by the bundled bodies; arbitrary custom rigs without those names can still be posed manually and saved as user poses.
+
+**Usage:** The default figure loads with its joints visible. Click a joint, then drag a rotation ring or use the X/Y/Z sliders to pose it.
+**Auto-sync** is enabled by default, so posing/camera/scene changes are pushed into the node automatically after interaction settles. Use **Send to node** as a manual fallback, or **Send + Run** to push the current pose and queue the workflow.
+The editor chrome follows the ComfyUI light/dark palette live when embedded and falls back to the operating-system preference when opened standalone.
+
+- **Auto-Detection**: automatically finds all `Bone` and `SkinnedMesh` objects on model load
+- **Joint Visualization**: orange spheres (joints) + cyan lines (bones) overlaid on the model
+- **Click to Select Bone A** (green highlight)
+- **Shift + Click to Select Bone B** (purple highlight)
+- **TransformControls Gizmo** attached to selected bone
+- **Control Panel** with scrollable layout and three modes:
+  - 🔄 **Rotate** — X/Y/Z sliders in degrees (−180° to +180°)
+  - ↔️ **Translate** — X/Y/Z position sliders
+  - ⬛ **Scale** — X/Y/Z or uniform scale
+- **Link A→B**: mirror slider values from Bone A to Bone B in real time
+- **Mirror Axis**: negate selected axes (YZ, X, Y, Z, XY, XZ) when syncing
+- **Reset A / Reset B / Reset All**: restore original bind pose
+- **Random Pose**: apply random rotations/scales to selected bone
+- **IK Mode**: toggle Inverse Kinematics solver (Three.js CCD)
+- **Bind Mesh**: Bind one unskinned mesh to existing bones with rigid weights; this does not generate a skeleton.
+- **Saved Pairs**: save A+B combos persistently in `localStorage` (per model)
+  - Click a saved pair to instantly restore both selections + enable Mirror
+  - Delete pairs with the ✕ button
+
+### 📷 Camera & Lens Effects
+- **Focal Length**: simulate lenses from 20mm to 200mm
+- **Barrel Distortion**: wide-angle / fisheye look
+- **Bokeh / DOF**: simulated depth-of-field blur
+- **Vignette**: edge darkening
+- **Chromatic Aberration**: RGB channel shift on the borders
+- **Reset**: restore all lens parameters to defaults
+
+### 🎨 UI & Layout
+- **Glassmorphism** design with blur, gradients, and subtle borders
+- **Bring to Front**: clicking any panel automatically raises its z-index
+- **Vertical Spacing Toggle (↕)**: bottom-right icon switches between Normal and Spacious modes
+- **Status Toast**: smooth contextual feedback messages
+
+### 🔌 ComfyUI Integration
+
+The **3D Poser** node emits the composed scene and a camera-aligned multimodal control pack. All spatial outputs share the same dimensions and camera, so they can be routed independently into modern multi-ControlNet, adapter, regional-prompting, reference, or img2img workflows.
+
+| Output | Description |
+|---|---|
+| `pose_image` | Full scene render as composed in the editor |
+| `background_image` | Clean background plate, or black when no background is loaded |
+| `scene_json` | Versioned scene metadata: camera, objects, lighting, lens, rig transforms, and control-pack summary |
+| `prompt_hint` | Prompt guidance generated from camera, objects, rig state, and available controls |
+| `width` / `height` | Render dimensions in pixels |
+| `shaded_mesh_image` | Clean shaded object/body render on black, without helpers, grid, floor, or background; intended for direct 3D-pose adapters |
+| `openpose_image` | Exact model-projected OpenPose-style body and hand controls; no pose detector is used |
+| `depth_image` | Linear camera-depth control image fitted to the visible scene objects; near is white and far is black |
+| `normal_image` | Camera-space surface-normal control image |
+| `color_id_image` | Stable instance-color visualization generated from exact object labels |
+| `object_masks` | MASK batch in the object order documented by `control_pack_json` |
+| `alpha_mask` | Combined foreground silhouette mask |
+| `pose_keypoints_json` | OpenPose-compatible JSON with exact projected body and hand keypoints |
+| `control_pack_json` | Binary-free manifest: object order, labels, dimensions, depth range, pass availability, and recommended use |
+
+`scene_json` uses schema `poser3d-scene/v1`; control metadata uses `poser3d-control-pack/v1`. Bone rotations are exported as quaternions (`[x, y, z, w]`) even though the editor UI presents X/Y/Z degree sliders. Scene metadata and control planes are sent automatically by auto-sync and with **Send to node** / **Send + Run**; there is no separate JSON export/import step.
+
+#### Companion nodes
+
+| Node | Purpose |
+|---|---|
+| **3D Poser | Mask Selector** | Select one object/body mask from `object_masks` by index or object name for masking, inpainting, or regional prompting |
+| **3D Poser | Keypoint Formatter** | Convert exact projected keypoints into compact/OpenPose JSON, CSV, or `POSE_KEYPOINT` format for compatible controlnet-aux/OpenPose tooling |
+| **3D Poser | Region Composer** | Composite `object_masks` into a stable instance-color region map plus region metadata |
+| **3D Poser | Control Pack Info** | Inspect dimensions, object count, people count, available passes, and recommended wiring |
+
+These nodes only format and route exact control data. They intentionally do **not** reimplement ControlNet application, sampling, Flux/SDXL/Anima adapters, IP-Adapter, or regional sampling; use the diffusion nodes you already prefer.
+
+#### Recommended 2026 wiring patterns
+
+- **Universal baseline:** `openpose_image` + `depth_image` into separate ControlNets. This is the safest cross-family spatial-control recipe.
+- **Hard poses/occlusion:** add `normal_image` as an optional third control when OpenPose + depth is insufficient; do not assume more controls always improve results.
+- **Direct 3D-body adapters:** use `shaded_mesh_image` only with an adapter specifically documented for shaded 3D-body input.
+- **Backend-native control:** use the generated workflow templates in `workflows/` for Flux 3 Klein references, Krea 2 native pose control, MOSS region/depth control, Ming reference editing, and Anima shaded-mesh 3D-pose control.
+- **Multi-object/multi-character identity:** use `object_masks`, `color_id_image`, or **3D Poser | Region Composer** with your preferred regional-prompting nodes.
+- **Keypoint workflows:** use **3D Poser | Keypoint Formatter** when a node expects `POSE_KEYPOINT` or OpenPose JSON instead of a rendered control image.
+
+Exact model choice remains workflow-dependent. Use current model cards for SDXL/Flux/Krea/MOSS/Ming/Anima control-type mappings rather than hard-coded community assumptions. In particular, Anima 3D-pose adapters expect `shaded_mesh_image`; Anima regional adapters are a separate color-layout mechanism and are not OpenPose or pose adapters.
+
+- **Flip Horizontal**: mirrors all spatial images, masks, and keypoint x coordinates consistently
+- **Re-execution**: `fingerprint_inputs` forces re-evaluation on every queue run
+- **No silent fallbacks**: queueing before any auto-sync/manual send fails with a clear node error instead of emitting a black frame
+- **Auto-sync**: pushes editor changes into the node automatically; can be disabled in the dock
+- **Workflow persistence**: pose, body variant, camera, resolution, lighting, lens, object transforms, active object selection, embedded custom GLB/GLTF assets, and background images serialize into ComfyUI workflow node properties and restore when the workflow is reloaded. Binary assets are workflow-only and are not emitted in backend `scene_json` outputs; embedding is capped at 16 MiB per asset and 24 MiB total to keep workflows usable
+- **Send to node**: manually sends the current render and aligned control pack to the node via POST
+- **Send + Run**: sends the current state, then queues the ComfyUI workflow
+- **Save to /input**: exports the pose as `poser3d_pose.png` to ComfyUI's input folder
+- **Offline runtime**: required Three.js files are vendored under `frontend/vendor/`; the editor does not depend on a CDN
+
+---
+
+## 📦 Installation and workspace layout
+
+The canonical editable source for this workspace is:
+
+```text
+F:\CascadeProjects\ComfyUI-3D-Pose-Editor
+```
+
+`C:\Users\richk\CascadeProjects` is a directory junction to the same `F:\CascadeProjects` root. Treat either spelling as the same workspace, but prefer the canonical `F:\CascadeProjects` path.
+
+ComfyUI discovers this package through custom_nodes/NodeRig (legacy package directory). This directory is a runtime deployment, not the editable project. Deploy changed files from the canonical workspace without replacing saved runtime assets. Restart ComfyUI after Python changes and find 3D Poser under 3D/Pose. The legacy NodeRing/NodeRig node IDs, schemas, and routes are registered as hidden compatibility aliases for existing workflows; new graphs use the Poser3D node IDs and /Poser3D routes.
+
+---
+
+## 🔗 Data Flow
+
+```
+[3D Editor (iframe N)] ──(aligned PNG passes + scene/control JSON + node_id)──► [POST /Poser3D]
+                                                                                         │
+                                                                           Poser3D per-node state
+                                                                                         │
+                                                                          [ComfyUI Queue Prompt]
+                                                                                         │
+        ┌──────────────────────┬──────────────────────┬──────────────────────┬───────────┴───────────┐
+ [pose/shaded images]   [openpose/depth/normal]   [object/color/alpha]   [scene/keypoint/control JSON]
+        │                      │                      │                      │
+ reference/img2img/     ControlNet/adapters      masks/regional/color    formatter/inspector/
+ direct mesh adapters                          prompting workflows     metadata workflows
+```
+
+Each node's iframe learns its graph `node_id` from the host extension (a
+postMessage handshake) and tags its pushes with it, so several 3D Poser
+nodes on one canvas hold independent poses. Pushes without `node_id` fall back
+to a shared slot so headless/external clients still work.
+
+---
+
+## 🗂️ Project Structure
+
+```
+ComfyUI-3D-Pose-Editor/
+├── node.py            # Core ComfyUI node — outputs, image/control decoding, metadata normalization
+├── companions.py      # Mask/keypoint/region/control-pack companion nodes
+├── __init__.py        # HTTP server routes (REST API)
+├── web/
+│   └── Poser3DUI.js   # ComfyUI LiteGraph integration (iframe injection)
+├── frontend/
+│   ├── index.html     # UI layout
+│   ├── app.js         # 3D scene, OrbitControls, model loading, exports, scene metadata
+│   ├── controlPasses.js# Aligned OpenPose/depth/normal/label control-pass rendering
+│   ├── skeletonRig.js # Bone detection, selection, pose controls, saved pairs, rig metadata
+│   ├── lensCamera.js  # Camera simulation, lens effects, lens metadata
+│   └── style.css      # Glassmorphism design system
+└── assets/
+    ├── models/        # Persisted GLB/GLTF files
+    └── characters/    # Built-in character presets
+```
+
+---
+
+## 🛠️ Dependencies
+
+- [Three.js r128](https://threejs.org/) — 3D rendering engine (vendored locally; no CDN dependency)
+- [Python 3.x](https://www.python.org/) + Pillow, NumPy, PyTorch (via ComfyUI)
+- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) with **V3 node API** support (`comfy_entrypoint` / `io.ComfyNode`)
+
+---
+
+## 📄 License
+
+Apache License 2.0 — see `LICENSE`. Modifications retain the upstream copyright/license notices and the bundled MakeHuman CC0 asset documentation.
