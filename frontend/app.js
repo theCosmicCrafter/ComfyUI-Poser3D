@@ -350,17 +350,24 @@ if (btnLoadModel && modelUploadInput) {
 
 // ============================================================
 // MOUSE DRAG — move the ACTIVE object selected in the scene graph
-// Left button: drag the active object
+// Left button: drag the active object across the ground plane
+// Hold Shift before dragging to adjust object height instead
 // Left button with no active object: Orbit/Rotate (default behavior)
 // ============================================================
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 const dragPlane = new THREE.Plane();
+const verticalDragPlane = new THREE.Plane();
 const planeIntersect = new THREE.Vector3();
 const dragOffset = new THREE.Vector3();
+const dragStartPosition = new THREE.Vector3();
+const worldUp = new THREE.Vector3(0, 1, 0);
+const cameraFlatNormal = new THREE.Vector3();
 
 let isDragging = false;
 let dragTarget = null;
+let dragVertical = false;
+let verticalGrabOffsetY = 0;
 
 function setMouseFromEvent(e) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -371,7 +378,8 @@ function setMouseFromEvent(e) {
 window.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
 
-    // If no object is selected in the list, let OrbitControls operate normally
+    // Pose editing owns the pointer while the rig is visible. Use the rig badge's
+    // Move object button first; it hides the rig and enables whole-object placement.
     if (!activeItem || e.target !== renderer.domElement || (window.SkeletonRig?.isActive() && window.SkeletonRig.isVisible())) return;
 
     setMouseFromEvent(e);
@@ -384,15 +392,32 @@ window.addEventListener("pointerdown", (e) => {
     if (intersects.length > 0) {
         isDragging = true;
         dragTarget = activeItem.root;
+        dragVertical = e.shiftKey;
         controls.enabled = false;
+        dragStartPosition.copy(dragTarget.position);
 
-        dragPlane.setFromNormalAndCoplanarPoint(
-            camera.getWorldDirection(dragPlane.normal),
-            dragTarget.position
-        );
-
-        if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-            dragOffset.copy(planeIntersect).sub(dragTarget.position);
+        if (dragVertical) {
+            // Height adjustment uses a vertical plane facing the camera, but only
+            // applies the Y component so lateral character placement stays stable.
+            camera.getWorldDirection(cameraFlatNormal);
+            cameraFlatNormal.y = 0;
+            if (cameraFlatNormal.lengthSq() < 1e-6) cameraFlatNormal.set(0, 0, 1);
+            cameraFlatNormal.normalize();
+            verticalDragPlane.setFromNormalAndCoplanarPoint(cameraFlatNormal, dragTarget.position);
+            verticalGrabOffsetY = 0;
+            if (raycaster.ray.intersectPlane(verticalDragPlane, planeIntersect)) {
+                verticalGrabOffsetY = planeIntersect.y - dragTarget.position.y;
+            }
+        } else {
+            // Normal placement stays on the ground plane through the object root:
+            // horizontal mouse movement changes X/Z, including depth, without
+            // accidentally lifting the character off the floor.
+            dragPlane.setFromNormalAndCoplanarPoint(worldUp, dragTarget.position);
+            dragOffset.set(0, 0, 0);
+            if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+                dragOffset.copy(planeIntersect).sub(dragTarget.position);
+                dragOffset.y = 0;
+            }
         }
     }
 });
@@ -401,6 +426,7 @@ window.addEventListener("pointerup", () => {
     if (!isDragging) return;
     isDragging = false;
     dragTarget = null;
+    dragVertical = false;
     controls.enabled = true;
     markSceneDirty();
 });
@@ -411,8 +437,16 @@ window.addEventListener("pointermove", (e) => {
     setMouseFromEvent(e);
 
     raycaster.setFromCamera(mouse, camera);
-    if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-        dragTarget.position.copy(planeIntersect.sub(dragOffset));
+    if (dragVertical) {
+        if (raycaster.ray.intersectPlane(verticalDragPlane, planeIntersect)) {
+            dragTarget.position.x = dragStartPosition.x;
+            dragTarget.position.z = dragStartPosition.z;
+            dragTarget.position.y = planeIntersect.y - verticalGrabOffsetY;
+        }
+    } else if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
+        dragTarget.position.x = planeIntersect.x - dragOffset.x;
+        dragTarget.position.z = planeIntersect.z - dragOffset.z;
+        dragTarget.position.y = dragStartPosition.y;
     }
 });
 

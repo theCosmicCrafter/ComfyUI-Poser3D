@@ -18,7 +18,7 @@
             if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=4.19">
+    <link rel="stylesheet" href="style.css?v=4.20">
     <!-- Three.js CDN -->
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
@@ -40,6 +40,7 @@
         <div class="scene-panel-header">
             <span>Scene hierarchy</span>
         </div>
+        <div class="scene-panel-hint">Select an object, choose <b>Move object</b>, then drag it across the ground. Hold Shift before dragging to adjust height.</div>
         <ul class="scene-list" id="scene-list">
             <li class="scene-empty">No objects in the scene.</li>
         </ul>
@@ -167,8 +168,8 @@
 
     <!-- WebGL Canvas will be injected here by app.js -->
     <script src="controlPasses.js?v=1.5"></script>
-    <script src="app.js?v=4.26"></script>
-    <script src="skeletonRig.js?v=4.29"></script>
+    <script src="app.js?v=4.27"></script>
+    <script src="skeletonRig.js?v=4.30"></script>
     <script src="lensCamera.js?v=1.9"></script>
 </body>
 </html>
