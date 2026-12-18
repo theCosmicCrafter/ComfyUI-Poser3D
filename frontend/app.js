@@ -1,20 +1,3 @@
-function poser3dStorageGet(key, legacyKey) {
-    let value = localStorage.getItem(key);
-    if (value === null && legacyKey) {
-        value = localStorage.getItem(legacyKey);
-        // Copy forward without deleting the legacy entry, so any older cached
-        // editor copy can still read its existing user data once.
-        if (value !== null) {
-            try { localStorage.setItem(key, value); } catch (_) {}
-        }
-    }
-    return value;
-}
-
-function poser3dStorageSet(key, value) {
-    localStorage.setItem(key, value);
-}
-
 // ============================================================
 // RENDERER + SCENE + CAMERA
 // ============================================================
@@ -51,7 +34,7 @@ fillLight.position.set(-4, 3, -4);
 scene.add(fillLight);
 
 // Apply saved light preference
-const savedLight = poser3dStorageGet("poser3d_light", "noderig_light");
+const savedLight = localStorage.getItem("poser3d_light");
 if (savedLight !== null) {
     const lv = parseFloat(savedLight);
     dirLight.intensity = lv;
@@ -460,7 +443,10 @@ function updateResolution() {
     const topReserve   = cramped ? 56 : 0;
     const dockReserve  = cramped && dockEl  ? dockEl.offsetHeight + 20 : 0;
     const panelReserve = cramped && panelEl ? panelEl.offsetWidth + 28 : 0;
-    const lensReserve  = cramped ? (lensEl ? lensEl.offsetWidth + 28 : 243) : 0;
+    // The floating lens panel is allowed to overlap the scene edge. Reserving
+    // its full width would needlessly shrink the embedded preview even while
+    // the panel is collapsed.
+    const lensReserve  = 0;
     const dockChromeReserve = dockEl ? dockEl.offsetHeight + 18 : 28;
     document.documentElement.style.setProperty("--dock-reserve", `${dockChromeReserve}px`);
 
@@ -613,7 +599,7 @@ if (btnSaveInput) {
 let POSER3D_NODE_ID = "";
 let _nodeIdResolve = null;
 window.addEventListener("message", (event) => {
-    if (event.data?.type === "poser3d:node_id" || event.data?.type === "noderig:node_id") {
+    if (event.data?.type === "poser3d:node_id") {
         POSER3D_NODE_ID = String(event.data.node_id ?? "");
         if (_nodeIdResolve) {
             const r = _nodeIdResolve;
@@ -812,7 +798,6 @@ function buildSceneMetadata(nodeId, options = {}) {
 }
 
 window.Poser3DSceneMetadata = { build: buildSceneMetadata };
-window.NodeRigSceneMetadata = window.Poser3DSceneMetadata;
 
 // ============================================================
 // WORKFLOW STATE RESTORE — rehydrate pose/camera/settings saved
@@ -987,7 +972,7 @@ function restoreBackgroundState(sceneData) {
 }
 
 function restoreSceneState(sceneData) {
-    if (!sceneData || !["poser3d-scene/v1", "noderig-scene/v1"].includes(sceneData.schema)) return true;
+    if (!sceneData || !["poser3d-scene/v1"].includes(sceneData.schema)) return true;
 
     const render = sceneData.render || {};
     if (resSelector && render.width && render.height) {
@@ -1076,7 +1061,7 @@ function beginSceneRestore(sceneData) {
 }
 
 window.addEventListener("message", (event) => {
-    if ((event.data?.type === "poser3d:restore_scene" || event.data?.type === "noderig:restore_scene") && event.data.scene) {
+    if (event.data?.type === "poser3d:restore_scene" && event.data.scene) {
         beginSceneRestore(event.data.scene);
     }
 });
@@ -1088,7 +1073,7 @@ async function sendMemoryToNode() {
     renderForExport();
     const dataURL = renderer.domElement.toDataURL("image/png");
     const node_id = await ensureNodeId();
-    const controlBundle = (window.Poser3DControlPasses || window.NodeRigControlPasses)?.capture({
+    const controlBundle = window.Poser3DControlPasses?.capture({
         scene,
         camera,
         renderer,
@@ -1158,7 +1143,6 @@ function markSceneDirty() {
 }
 
 window.Poser3DSceneChanged = markSceneDirty;
-window.NodeRigSceneChanged = markSceneDirty;
 
 const autoSyncToggle = document.getElementById("autosync-toggle");
 if (autoSyncToggle) {

@@ -24,15 +24,15 @@ assets_path = os.path.join(base_dir, "assets")
 server.PromptServer.instance.app.add_routes([
     web.static('/poser3d_ui', frontend_path),
     web.static('/poser3d_assets', assets_path),
-    # Legacy routes remain registered so pre-rebrand embedded editors and external scripts keep working.
+    # Pre-rebrand embedded editors and external scripts still use these routes.
     web.static('/noderig_ui', frontend_path),
     web.static('/noderig_assets', assets_path)
 ])
 
 import folder_paths
 
-@server.PromptServer.instance.routes.post("/NodeRing")
-async def node_ring_post(request):
+@server.PromptServer.instance.routes.post("/Poser3D")
+async def poser3d_post(request):
     try:
         data = await request.json()
         if "image_base64" in data:
@@ -60,12 +60,12 @@ async def node_ring_post(request):
         return web.json_response({"status": "error", "message": str(e)}, status=500)
 
 
-@server.PromptServer.instance.routes.get("/NodeRing/GLBStatus")
+@server.PromptServer.instance.routes.get("/Poser3D/GLBStatus")
 async def poser3d_glb_status(request):
     filepath = os.path.join(base_dir, "assets", "models", "last_loaded.glb")
     return web.json_response({"exists": os.path.exists(filepath)})
 
-@server.PromptServer.instance.routes.post("/NodeRing/SaveInput")
+@server.PromptServer.instance.routes.post("/Poser3D/SaveInput")
 async def poser3d_save_input(request):
     try:
         data = await request.json()
@@ -86,7 +86,7 @@ async def poser3d_save_input(request):
     except Exception as e:
         return web.json_response({"status": "error", "message": str(e)}, status=500)
 
-@server.PromptServer.instance.routes.post("/NodeRing/UploadGLB")
+@server.PromptServer.instance.routes.post("/Poser3D/UploadGLB")
 async def poser3d_upload_glb(request):
     try:
         reader = await request.multipart()
@@ -110,7 +110,7 @@ async def poser3d_upload_glb(request):
     except Exception as e:
         return web.json_response({"status": "error", "message": str(e)}, status=500)
 
-@server.PromptServer.instance.routes.post("/NodeRing/ClearGLB")
+@server.PromptServer.instance.routes.post("/Poser3D/ClearGLB")
 async def poser3d_clear_glb(request):
     try:
         filepath = os.path.join(base_dir, "assets", "models", "last_loaded.glb")
@@ -121,13 +121,12 @@ async def poser3d_clear_glb(request):
         return web.json_response({"status": "error", "message": str(e)}, status=500)
 
 
-# Branded route aliases. The legacy /NodeRing routes above remain live for
-# compatibility with saved embedded editors and external scripts.
-server.PromptServer.instance.routes.post("/Poser3D")(node_ring_post)
-server.PromptServer.instance.routes.get("/Poser3D/GLBStatus")(poser3d_glb_status)
-server.PromptServer.instance.routes.post("/Poser3D/SaveInput")(poser3d_save_input)
-server.PromptServer.instance.routes.post("/Poser3D/UploadGLB")(poser3d_upload_glb)
-server.PromptServer.instance.routes.post("/Poser3D/ClearGLB")(poser3d_clear_glb)
+# Legacy route aliases for saved embedded editors and external scripts.
+server.PromptServer.instance.routes.post("/NodeRing")(poser3d_post)
+server.PromptServer.instance.routes.get("/NodeRing/GLBStatus")(poser3d_glb_status)
+server.PromptServer.instance.routes.post("/NodeRing/SaveInput")(poser3d_save_input)
+server.PromptServer.instance.routes.post("/NodeRing/UploadGLB")(poser3d_upload_glb)
+server.PromptServer.instance.routes.post("/NodeRing/ClearGLB")(poser3d_clear_glb)
 
 WEB_DIRECTORY = "./web"
 

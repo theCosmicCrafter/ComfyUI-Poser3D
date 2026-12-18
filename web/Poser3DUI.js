@@ -11,21 +11,22 @@ const iframeToNode = new Map();
 // the guards below because the current frontend's Vue-side resize path never
 // calls node.onResize and workflow restore bypasses it entirely.
 const NODE_MIN_SIZE = [440, 480];
+const DEFAULT_NODE_SIZE = [720, 1080];
+const PRIOR_OUTPUT_HEAVY_DEFAULT_SIZE = [720, 840];
 const EDITOR_MIN_HEIGHT = 340;
 
 window.addEventListener("message", (event) => {
     if (!event.source || !event.data?.type) return;
     for (const [iframe, node] of iframeToNode) {
         if (iframe.contentWindow !== event.source) continue;
-        if (event.data.type === "poser3d:request_node_id" || event.data.type === "noderig:request_node_id") {
-            const replyType = event.data.type === "noderig:request_node_id" ? "noderig:node_id" : "poser3d:node_id";
+        if (event.data.type === "poser3d:request_node_id") {
             event.source.postMessage(
-                { type: replyType, node_id: String(node.id) },
+                { type: "poser3d:node_id", node_id: String(node.id) },
                 "*"
             );
             return;
         }
-        if ((event.data.type === "poser3d:scene_state" || event.data.type === "noderig:scene_state") && event.data.scene) {
+        if (event.data.type === "poser3d:scene_state" && event.data.scene) {
             const serialized = JSON.stringify(event.data.scene);
             if (node.properties?.poser3d_scene_state !== serialized) {
                 node.properties = node.properties || {};
@@ -41,7 +42,7 @@ app.registerExtension({
     name: "Poser3D.3DViewer",
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
         // Find our python class name
-        if (nodeData.name === "Poser3D" || nodeData.name === "NodeRing") {
+        if (nodeData.name === "Poser3D") {
             // Keep the original onNodeCreated if any
             const onNodeCreated = nodeType.prototype.onNodeCreated;
 
@@ -151,7 +152,7 @@ app.registerExtension({
                 // still serializes with the workflow, but does not become a
                 // backend prompt input or visible widget row.
                 const sendStoredSceneState = () => {
-                    let scene = this.properties?.poser3d_scene_state ?? this.properties?.noderig_scene_state;
+                    let scene = this.properties?.poser3d_scene_state;
                     if (!scene || !iframe.contentWindow) return;
                     try {
                         if (typeof scene === "string") scene = JSON.parse(scene);
@@ -159,8 +160,6 @@ app.registerExtension({
                         // plain JSON before posting across the iframe boundary.
                         const scenePayload = JSON.parse(JSON.stringify(scene));
                         iframe.contentWindow.postMessage({ type: "poser3d:restore_scene", scene: scenePayload }, "*");
-                        // Compatibility for a browser-cached pre-rebrand iframe.
-                        iframe.contentWindow.postMessage({ type: "noderig:restore_scene", scene: scenePayload }, "*");
                     } catch (err) {
                         console.warn("3D Poser: ignoring invalid serialized scene state", err);
                     }
@@ -189,11 +188,15 @@ app.registerExtension({
                 // ResizeObserver on the iframe for Vue-side resizes that
                 // bypass onResize entirely.
                 this.min_size = [...NODE_MIN_SIZE];
-                this.setSize([720, 840]);
+                this.setSize([...DEFAULT_NODE_SIZE]);
 
                 const enforceMinSize = () => {
                     const w = this.size?.[0] ?? 0;
                     const h = this.size?.[1] ?? 0;
+                    if (w === PRIOR_OUTPUT_HEAVY_DEFAULT_SIZE[0] && h === PRIOR_OUTPUT_HEAVY_DEFAULT_SIZE[1]) {
+                        this.setSize([...DEFAULT_NODE_SIZE]);
+                        return;
+                    }
                     if (w < NODE_MIN_SIZE[0] || h < NODE_MIN_SIZE[1]) {
                         this.setSize([
                             Math.max(w, NODE_MIN_SIZE[0]),

@@ -2,11 +2,13 @@
 
 ## Validation
 
+The main **3D Poser** node intentionally stays compact so the embedded preview remains large. It emits the composed pose/background, metadata, dimensions, prompt hint, and one in-memory `control_pack`. Add **3D Poser | Control Pack Expander** only when a graph needs OpenPose/depth/normal/shaded-mesh images, object masks, keypoints, or control-pack JSON.
+
 - `3d-poser-control-pack-validation.json` — validation/inspection graph. It previews the aligned pass images, routes masks through the companion nodes, formats structured keypoints, and summarizes the control pack. Use this first to confirm 3D Poser is producing correct control data.
 
 ## Backend-specific 2026 templates
 
-These workflows are generated against the local 2026 ComfyUI node schemas. They all use the same pattern: pose the scene in **3D Poser**, press **Send + Run**, and the backend receives camera-aligned control data. The `PrimitiveStringMultiline` node is the user-editable subject/style prompt; 3D Poser's `prompt_hint` is concatenated after it.
+These workflows are generated against the local 2026 ComfyUI node schemas. They all use the same pattern: pose the scene in **3D Poser**, press **Send + Run**, and connect its `control_pack` output through **3D Poser | Control Pack Expander** when the backend needs camera-aligned control planes. The `PrimitiveStringMultiline` node is the user-editable subject/style prompt; 3D Poser's `prompt_hint` is concatenated after it.
 
 | Workflow | Backend path | What 3D Poser supplies | Strength of control |
 |---|---|---|---|

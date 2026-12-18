@@ -515,12 +515,20 @@
                 hidden.forEach((object) => { object.visible = true; });
             }
         };
-        if (window.SkeletonRig && typeof window.SkeletonRig.withoutHelpers === "function") {
-            return window.SkeletonRig.withoutHelpers(drawCapture);
+        const lensPostprocessWasEnabled = window.LensCamera && typeof window.LensCamera.suspendPostprocess === "function"
+            ? window.LensCamera.suspendPostprocess()
+            : false;
+        try {
+            if (window.SkeletonRig && typeof window.SkeletonRig.withoutHelpers === "function") {
+                return window.SkeletonRig.withoutHelpers(drawCapture);
+            }
+            return drawCapture();
+        } finally {
+            if (window.LensCamera && typeof window.LensCamera.restorePostprocess === "function") {
+                window.LensCamera.restorePostprocess(lensPostprocessWasEnabled);
+            }
         }
-        return drawCapture();
     }
 
     window.Poser3DControlPasses = { capture: captureControlPack };
-    window.NodeRigControlPasses = window.Poser3DControlPasses;
 })();

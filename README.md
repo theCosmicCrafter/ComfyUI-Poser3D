@@ -3,7 +3,7 @@
 
 **3D Poser** is a full 3D pose and skeleton editor integrated directly into **ComfyUI** as a custom node. It runs inside an `iframe` within the ComfyUI interface and communicates with the AI pipeline, sending pose renders as images to downstream nodes.
 
-**Provenance:** this is a standalone third-party-derived ComfyUI custom-node package based on [WizarDiego/NodeRig](https://github.com/WizarDiego/NodeRig). It is not part of Cosmic Nodes. The upstream license text is retained in `LICENSE`; bundled character-asset provenance and its CC0 license are documented in `assets/characters/README.md`.
+**Provenance:** this is a standalone third-party-derived ComfyUI custom-node package based on an Apache-2.0 3D pose editor codebase. It is not part of Cosmic Nodes. The upstream license text is retained in `LICENSE`; bundled character-asset provenance and its CC0 license are documented in `assets/characters/README.md`.
 
 ---
 
@@ -56,11 +56,12 @@ The editor chrome follows the ComfyUI light/dark palette live when embedded and 
   - Delete pairs with the ✕ button
 
 ### 📷 Camera & Lens Effects
-- **Focal Length**: simulate lenses from 20mm to 200mm
-- **Barrel Distortion**: wide-angle / fisheye look
-- **Bokeh / DOF**: simulated depth-of-field blur
-- **Vignette**: edge darkening
-- **Chromatic Aberration**: RGB channel shift on the borders
+- **Focal Length**: scene-relevant camera framing from 14mm to 200mm
+- **Barrel Distortion / fisheye**: visual lens reference only
+- **Bokeh / DOF**: visual aperture reference only; it does not change masks or pose structure
+- **Vignette**: visual edge-darkening reference only
+- **Chromatic Aberration**: visual RGB-channel-shift reference only
+- Reference-only optical effects are excluded from control-pass capture
 - **Reset**: restore all lens parameters to defaults
 
 ### 🎨 UI & Layout
@@ -71,15 +72,19 @@ The editor chrome follows the ComfyUI light/dark palette live when embedded and 
 
 ### 🔌 ComfyUI Integration
 
-The **3D Poser** node emits the composed scene and a camera-aligned multimodal control pack. All spatial outputs share the same dimensions and camera, so they can be routed independently into modern multi-ControlNet, adapter, regional-prompting, reference, or img2img workflows.
+The **3D Poser** editor node stays compact so its embedded preview remains large. It emits the composed scene, background, metadata, prompt hint, dimensions, and one in-memory `control_pack`. Connect `control_pack` to **3D Poser | Control Pack Expander** only when the workflow needs control planes or masks.
 
-| Output | Description |
+| Main output | Description |
 |---|---|
 | `pose_image` | Full scene render as composed in the editor |
 | `background_image` | Clean background plate, or black when no background is loaded |
 | `scene_json` | Versioned scene metadata: camera, objects, lighting, lens, rig transforms, and control-pack summary |
 | `prompt_hint` | Prompt guidance generated from camera, objects, rig state, and available controls |
 | `width` / `height` | Render dimensions in pixels |
+| `control_pack` | In-memory aligned control data for the Control Pack Expander |
+
+| Expander output | Description |
+|---|---|
 | `shaded_mesh_image` | Clean shaded object/body render on black, without helpers, grid, floor, or background; intended for direct 3D-pose adapters |
 | `openpose_image` | Exact model-projected OpenPose-style body and hand controls; no pose detector is used |
 | `depth_image` | Linear camera-depth control image fitted to the visible scene objects; near is white and far is black |
@@ -90,12 +95,13 @@ The **3D Poser** node emits the composed scene and a camera-aligned multimodal c
 | `pose_keypoints_json` | OpenPose-compatible JSON with exact projected body and hand keypoints |
 | `control_pack_json` | Binary-free manifest: object order, labels, dimensions, depth range, pass availability, and recommended use |
 
-`scene_json` uses schema `poser3d-scene/v1`; control metadata uses `poser3d-control-pack/v1`. Bone rotations are exported as quaternions (`[x, y, z, w]`) even though the editor UI presents X/Y/Z degree sliders. Scene metadata and control planes are sent automatically by auto-sync and with **Send to node** / **Send + Run**; there is no separate JSON export/import step.
+All expanded spatial outputs share the same dimensions and camera, so they can be routed independently into modern multi-ControlNet, adapter, regional-prompting, reference, or img2img workflows. `scene_json` uses schema `poser3d-scene/v1`; control metadata uses `poser3d-control-pack/v1`. Bone rotations are exported as quaternions (`[x, y, z, w]`) even though the editor UI presents X/Y/Z degree sliders. Scene metadata and control planes are sent automatically by auto-sync and with **Send to node** / **Send + Run**; there is no separate JSON export/import step.
 
 #### Companion nodes
 
 | Node | Purpose |
 |---|---|
+| **3D Poser | Control Pack Expander** | Expand `control_pack` into control images, masks, keypoints, and manifest JSON only when needed |
 | **3D Poser | Mask Selector** | Select one object/body mask from `object_masks` by index or object name for masking, inpainting, or regional prompting |
 | **3D Poser | Keypoint Formatter** | Convert exact projected keypoints into compact/OpenPose JSON, CSV, or `POSE_KEYPOINT` format for compatible controlnet-aux/OpenPose tooling |
 | **3D Poser | Region Composer** | Composite `object_masks` into a stable instance-color region map plus region metadata |
@@ -114,6 +120,26 @@ These nodes only format and route exact control data. They intentionally do **no
 
 Exact model choice remains workflow-dependent. Use current model cards for SDXL/Flux/Krea/MOSS/Ming/Anima control-type mappings rather than hard-coded community assumptions. In particular, Anima 3D-pose adapters expect `shaded_mesh_image`; Anima regional adapters are a separate color-layout mechanism and are not OpenPose or pose adapters.
 
+#### Native Krea 2 pose control
+
+The `3D/Pose/Control` pose-control nodes implement the pose-control idea inside ComfyUI's native model and sampler path. They intentionally do not use the standalone `Krea2PoseSampler` runtime or its node names.
+
+- **3D Poser | Pose Control Loader** loads `krea2-pose-control\krea2-pose-control-mix025.safetensors` as native fused transformer LoRA patches on a Krea 2 `MODEL`.
+- **3D Poser | Pose Control Encode** encodes the exact `openpose_image` through the Krea/Qwen image VAE, normally sized from the target latent.
+- **3D Poser | Pose Control Apply** adds the encoded control latent through Krea's input projection while preserving ComfyUI memory management, quantized weights, optimized attention, and the normal `KSampler`.
+
+Recommended graph:
+
+```text
+UNETLoader (Krea 2 fp8) -> Pose Control Loader -> Pose Control Apply -> KSampler
+3D Poser control_pack -> Control Pack Expander openpose_image -> Pose Control Encode -> Pose Control Apply
+target latent -> Pose Control Encode latent input
+```
+
+Use `workflows/3d-poser-krea2-native-pose-template.json` as the current template. This path avoids the standalone runtime's bf16 checkpoint expansion and duplicate Qwen text-encoder load. The control projection contribution is computed once per execution/device/dtype and reused across sampling steps rather than projected repeatedly.
+
+The pose-control artifact remains a third-party research artifact. Validate visual quality before production use; do not use the legacy standalone pose sampler as the performance baseline.
+
 - **Flip Horizontal**: mirrors all spatial images, masks, and keypoint x coordinates consistently
 - **Re-execution**: `fingerprint_inputs` forces re-evaluation on every queue run
 - **No silent fallbacks**: queueing before any auto-sync/manual send fails with a clear node error instead of emitting a black frame
@@ -123,29 +149,6 @@ Exact model choice remains workflow-dependent. Use current model cards for SDXL/
 - **Send + Run**: sends the current state, then queues the ComfyUI workflow
 - **Save to /input**: exports the pose as `poser3d_pose.png` to ComfyUI's input folder
 - **Offline runtime**: required Three.js files are vendored under `frontend/vendor/`; the editor does not depend on a CDN
-
-#### Native Krea 2 pose control
-
-The `3D/Pose/Control` nodes implement the pose-control idea inside ComfyUI's native model and sampler path. They intentionally do not use the standalone `Krea2PoseSampler` runtime or its node names.
-
-| Node | Purpose |
-|---|---|
-| **3D Poser \| Pose Control Loader** | Loads `krea2-pose-control\krea2-pose-control-mix025.safetensors` as native fused transformer LoRA patches on a Krea 2 `MODEL` |
-| **3D Poser \| Pose Control Encode** | Encodes the exact `openpose_image` through the Krea/Qwen image VAE, normally sized from the target latent |
-| **3D Poser \| Pose Control Apply** | Adds the encoded control latent through Krea's input projection while preserving ComfyUI memory management, quantized weights, optimized attention, and the normal `KSampler` |
-
-Recommended graph:
-
-```text
-UNETLoader (Krea 2 fp8) -> Pose Control Loader -> Pose Control Apply -> KSampler
-3D Poser openpose_image -> Pose Control Encode -> Pose Control Apply
-target latent -> Pose Control Encode latent input
-```
-
-Use `workflows/3d-poser-krea2-native-pose-template.json` as the current template. This path avoids the standalone runtime's bf16 checkpoint expansion and duplicate Qwen text-encoder load. The control projection contribution is computed once per execution/device/dtype and reused across sampling steps rather than projected repeatedly.
-
-The pose-control artifact remains a third-party research artifact. Validate visual quality before production use; do not use the legacy standalone pose sampler as the performance baseline.
-
 
 ---
 
@@ -159,7 +162,7 @@ F:\CascadeProjects\NodeRig
 
 `C:\Users\richk\CascadeProjects` is a directory junction to the same `F:\CascadeProjects` root. Treat either spelling as the same workspace, but prefer the canonical `F:\CascadeProjects` path.
 
-ComfyUI discovers this package through `custom_nodes/NodeRig`, which is a junction to the canonical editable source. Restart ComfyUI after Python changes and find 3D Poser under `3D/Pose`. The legacy NodeRing/NodeRig node IDs, schemas, and routes are registered as hidden compatibility aliases for existing workflows; new graphs use the Poser3D node IDs and /Poser3D routes.
+ComfyUI discovers this package through `custom_nodes/Poser3D`, which is a junction to the canonical editable source. `F:\CascadeProjects\ComfyUI-3D-Pose-Editor` is also a compatibility junction to the same source. Restart ComfyUI after Python changes and find 3D Poser under `3D/Pose`. New graphs use Poser3D node IDs and `/Poser3D` routes; legacy NodeRing/NodeRig IDs remain hidden deprecated compatibility aliases for existing workflows.
 
 ---
 
@@ -191,7 +194,7 @@ to a shared slot so headless/external clients still work.
 ```
 NodeRig/
 ├── node.py            # Core ComfyUI node — outputs, image/control decoding, metadata normalization
-├── companions.py      # Mask/keypoint/region/control-pack companion nodes
+├── companions.py      # Control-pack/mask/keypoint/region companion nodes
 ├── pose_control.py    # Native Krea 2 pose-control loader, encoder, and injection nodes
 ├── tests/             # Offline regression tests
 ├── __init__.py        # HTTP server routes (REST API)

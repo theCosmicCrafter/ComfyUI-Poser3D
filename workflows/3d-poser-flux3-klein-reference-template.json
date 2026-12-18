@@ -1,8 +1,8 @@
 {
   "id": "3e51fe8e-9e6e-42b6-a2bc-ebf194bb35e2",
   "revision": 0,
-  "last_node_id": 14,
-  "last_link_id": 19,
+  "last_node_id": 15,
+  "last_link_id": 20,
   "nodes": [
     {
       "id": 1,
@@ -74,58 +74,12 @@
           "links": null
         },
         {
-          "localized_name": "shaded_mesh_image",
-          "name": "shaded_mesh_image",
-          "type": "IMAGE",
-          "links": null
-        },
-        {
-          "localized_name": "openpose_image",
-          "name": "openpose_image",
-          "type": "IMAGE",
-          "links": null
-        },
-        {
-          "localized_name": "depth_image",
-          "name": "depth_image",
-          "type": "IMAGE",
-          "links": null
-        },
-        {
-          "localized_name": "normal_image",
-          "name": "normal_image",
-          "type": "IMAGE",
-          "links": null
-        },
-        {
-          "localized_name": "color_id_image",
-          "name": "color_id_image",
-          "type": "IMAGE",
-          "links": null
-        },
-        {
-          "localized_name": "object_masks",
-          "name": "object_masks",
-          "type": "MASK",
-          "links": null
-        },
-        {
-          "localized_name": "alpha_mask",
-          "name": "alpha_mask",
-          "type": "MASK",
-          "links": null
-        },
-        {
-          "localized_name": "pose_keypoints_json",
-          "name": "pose_keypoints_json",
-          "type": "STRING",
-          "links": null
-        },
-        {
-          "localized_name": "control_pack_json",
-          "name": "control_pack_json",
-          "type": "STRING",
-          "links": null
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "links": [
+            20
+          ]
         }
       ],
       "widgets_values": [
@@ -991,6 +945,88 @@
       "widgets_values_named": {
         "filename_prefix": "3DPoser/flux3_klein_reference"
       }
+    },
+    {
+      "id": 15,
+      "type": "Poser3DControlPackExpander",
+      "pos": [
+        778,
+        38
+      ],
+      "size": [
+        300,
+        250
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DControlPackExpander"
+      },
+      "inputs": [
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "link": 20
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "shaded_mesh_image",
+          "name": "shaded_mesh_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "openpose_image",
+          "name": "openpose_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "depth_image",
+          "name": "depth_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "normal_image",
+          "name": "normal_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "color_id_image",
+          "name": "color_id_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "object_masks",
+          "name": "object_masks",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "alpha_mask",
+          "name": "alpha_mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "pose_keypoints_json",
+          "name": "pose_keypoints_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "control_pack_json",
+          "name": "control_pack_json",
+          "type": "STRING",
+          "links": null
+        }
+      ]
     }
   ],
   "links": [
@@ -1145,6 +1181,14 @@
       14,
       0,
       "IMAGE"
+    ],
+    [
+      20,
+      1,
+      6,
+      15,
+      0,
+      "POSER3D_CONTROL_PACK"
     ]
   ],
   "groups": [],

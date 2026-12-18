@@ -296,8 +296,6 @@
         forceSkeletonUpdate();
         if (typeof window.Poser3DSceneChanged === "function") {
             window.Poser3DSceneChanged();
-        } else if (typeof window.NodeRigSceneChanged === "function") {
-            window.NodeRigSceneChanged();
         }
     }
 
@@ -1650,7 +1648,7 @@
     // ============================================================
 
     function loadSavedPairs() {
-        var raw = poser3dStorageGet("poser3d_saved_pairs", "noderig_saved_pairs");
+        var raw = localStorage.getItem("poser3d_saved_pairs");
         if (raw) {
             try {
                 savedPairs = JSON.parse(raw);
@@ -2551,8 +2549,8 @@
 
     function loadPersistedData() {
         try {
-            var p = poser3dStorageGet("Poser3D_SavedPoses_v1", "NodeRig_SavedPoses_v1");
-            var g = poser3dStorageGet("Poser3D_SavedGroups_v1", "NodeRig_SavedGroups_v1");
+            var p = localStorage.getItem("Poser3D_SavedPoses_v1");
+            var g = localStorage.getItem("Poser3D_SavedGroups_v1");
             if (p) savedPoses = JSON.parse(p);
             if (g) savedGroups = JSON.parse(g);
             console.log("[SkeletonRig] Data loaded successfully.");

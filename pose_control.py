@@ -407,8 +407,8 @@ class Poser3DPoseControlEncode(io.ComfyNode):
                 io.Latent.Input("latent", optional=True, tooltip="Target latent used for size matching."),
             ],
             outputs=[
-                io.Latent.Output(display_name="control_latent"),
-                io.Image.Output(display_name="encoded_control_image"),
+                io.Latent.Output("control_latent", display_name="control_latent"),
+                io.Image.Output("encoded_control_image", display_name="encoded_control_image"),
             ],
         )
 
