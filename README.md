@@ -157,7 +157,7 @@ UNETLoader (Krea 2 fp8) -> Pose Control Loader -> Pose Control Apply -> KSampler
 target latent -> Pose Control Encode latent input
 ```
 
-Use `workflows/3d-poser-krea2-native-pose-template.json` as the current template. This path avoids the standalone runtime's bf16 checkpoint expansion and duplicate Qwen text-encoder load. The control projection contribution is computed once per execution/device/dtype and reused across sampling steps rather than projected repeatedly.
+Use `workflows/3d-poser-krea2-native-pose-template.json` as the current template. This path avoids the standalone runtime's bf16 checkpoint expansion and duplicate Qwen text-encoder load. The control projection contribution is computed once per execution/device/dtype and reused across sampling steps rather than projected repeatedly. A bounded frozen-format PoseBridge regression passed on 2026-12-18 using `tools/run_krea_posebridge_regression.py`.
 
 The pose-control artifact remains a third-party research artifact. Validate visual quality before production use; do not use the legacy standalone pose sampler as the performance baseline.
 
