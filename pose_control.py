@@ -147,13 +147,36 @@ def _read_pose_control_spec(state_dict, model_patcher):
             "The selected file is not a compatible pose-control artifact: "
             f"no expanded first projection with shape ({out_features}, {expected_in}) was found."
         )
+    image_weight = expanded[:, :image_features].detach().cpu().contiguous().clone()
     control_weight = expanded[:, image_features:].detach().cpu().contiguous().clone()
+    bias_key = weight_key[:-len("weight")] + "bias" if weight_key.endswith("weight") else None
+    first_bias = state_dict.get(bias_key) if bias_key else None
+    if not (torch.is_tensor(first_bias) and tuple(first_bias.shape) == (out_features,)):
+        first_bias = None
+        bias_key = None
+        for candidate, value in state_dict.items():
+            if (
+                torch.is_tensor(value)
+                and value.ndim == 1
+                and tuple(value.shape) == (out_features,)
+                and candidate.endswith(("first.bias", "img_in.bias"))
+            ):
+                bias_key, first_bias = candidate, value
+                break
+    if first_bias is None:
+        raise RuntimeError(
+            "The selected file is not a compatible pose-control artifact: "
+            f"no expanded first projection bias with shape ({out_features},) was found."
+        )
     return {
         "first_weight_key": weight_key,
+        "first_bias_key": bias_key,
         "out_features": out_features,
         "image_features": image_features,
         "control_features": expected_in - image_features,
+        "image_weight": image_weight,
         "control_weight": control_weight,
+        "first_bias": first_bias.detach().cpu().contiguous().clone(),
     }
 
 
@@ -186,7 +209,10 @@ def _prepare_control_image(image, channel_mode, normalize, invert):
         image = (image - minimum) / (maximum - minimum).clamp_min(EPS)
 
     if invert:
-        image = 1.0 - image
+        raise RuntimeError(
+            "invert is not valid for native Poser3D pose control: it inverts the black control background "
+            "and the OpenPose color encoding. Keep invert disabled; use a depth-specific pipeline for inverted depth experiments."
+        )
     return image.clamp(0.0, 1.0)
 
 
@@ -249,22 +275,16 @@ def _patchify_control_latent(samples, patch, expected_features):
 
 
 class Poser3DPoseInputProjection(torch.nn.Module):
-    def __init__(self, control_tokens, control_weight, control_strength):
+    def __init__(self, control_tokens, image_weight, control_weight, first_bias, control_strength):
         super().__init__()
         self.control_tokens = control_tokens.detach().cpu().contiguous()
+        self.image_weight = image_weight.detach().cpu().contiguous()
         self.control_weight = control_weight.detach().cpu().contiguous()
+        self.first_bias = first_bias.detach().cpu().contiguous()
         self.control_strength = float(control_strength)
         self.control_features = int(self.control_tokens.shape[-1])
         self.token_count = int(self.control_tokens.shape[1])
         self._runtime_cache = {}
-        object.__setattr__(self, "_original_first", None)
-
-    @property
-    def original_first(self):
-        return object.__getattribute__(self, "_original_first")
-
-    def set_original_first(self, original_first):
-        object.__setattr__(self, "_original_first", original_first)
 
     def _projected_control(self, device, dtype):
         key = ("projected_control", str(device), dtype)
@@ -276,10 +296,18 @@ class Poser3DPoseInputProjection(torch.nn.Module):
             self._runtime_cache[key] = value
         return value
 
+    def _image_projection_parameters(self, device, dtype):
+        key = ("image_projection", str(device), dtype)
+        value = self._runtime_cache.get(key)
+        if value is None:
+            value = (
+                self.image_weight.to(device=device, dtype=dtype),
+                self.first_bias.to(device=device, dtype=dtype),
+            )
+            self._runtime_cache[key] = value
+        return value
+
     def forward(self, image_tokens):
-        original_first = self.original_first
-        if original_first is None:
-            raise RuntimeError("3D Poser pose-control projection has no base input projection.")
         if image_tokens.shape[-1] != self.control_features:
             raise RuntimeError(
                 f"pose-control feature mismatch: model input has {image_tokens.shape[-1]}, "
@@ -291,13 +319,13 @@ class Poser3DPoseInputProjection(torch.nn.Module):
                 f"model input has {image_tokens.shape[1]}."
             )
 
-        output = original_first(image_tokens)
+        image_weight, first_bias = self._image_projection_parameters(image_tokens.device, image_tokens.dtype)
+        output = F.linear(image_tokens, image_weight, first_bias)
         control = comfy.utils.repeat_to_batch_size(
             self._projected_control(image_tokens.device, image_tokens.dtype), image_tokens.shape[0]
         )
         output[:, :self.token_count] += control
         return output
-
 
 def _target_token_count(x, patch):
     if x.ndim not in (4, 5):
@@ -306,8 +334,8 @@ def _target_token_count(x, patch):
     return ((height + patch - 1) // patch) * ((width + patch - 1) // patch)
 
 
-def _make_pose_control_wrapper(control_tokens, control_weight, control_strength):
-    projection = Poser3DPoseInputProjection(control_tokens, control_weight, control_strength)
+def _make_pose_control_wrapper(control_tokens, image_weight, control_weight, first_bias, control_strength):
+    projection = Poser3DPoseInputProjection(control_tokens, image_weight, control_weight, first_bias, control_strength)
 
     def pose_control_wrapper(executor, *args, **kwargs):
         diffusion_model = executor.class_obj
@@ -324,17 +352,14 @@ def _make_pose_control_wrapper(control_tokens, control_weight, control_strength)
         previous_first = getattr(diffusion_model, "first", None)
         if previous_first is None:
             raise RuntimeError("The supplied MODEL does not expose a Krea first projection.")
-        projection.set_original_first(previous_first)
         diffusion_model.first = projection
         try:
             return executor(*args, **kwargs)
         finally:
             if getattr(diffusion_model, "first", None) is projection:
                 diffusion_model.first = previous_first
-            projection.set_original_first(None)
 
     return pose_control_wrapper
-
 
 class Poser3DPoseControlLoader(io.ComfyNode):
     @classmethod
@@ -395,14 +420,14 @@ class Poser3DPoseControlEncode(io.ComfyNode):
             description="Encode a 3D Poser pose render as the control latent used by native Krea 2 pose control.",
             search_aliases=["3D Poser", "pose control", "VAE encode", "OpenPose", "Krea"],
             inputs=[
-                io.Image.Input("control_image", tooltip="Normally the exact openpose_image output from 3D Poser."),
+                io.Image.Input("control_image", tooltip="Connect krea_pose_image from 3D Poser Krea Pose Renderer. Do not connect shaded_mesh_image."),
                 io.Vae.Input("vae", tooltip="Krea/Qwen image VAE."),
                 io.Combo.Input("resize", options=["match_latent_size", "keep_control_image_size"], default="match_latent_size", tooltip="Resize the control image to the pixel dimensions represented by the target latent."),
                 io.Combo.Input("upscale_method", options=["lanczos", "bicubic", "bilinear", "area", "nearest-exact"], default="lanczos"),
                 io.Combo.Input("crop", options=["center", "disabled"], default="center"),
                 io.Combo.Input("channel_mode", options=["rgb", "grayscale"], default="rgb"),
                 io.Combo.Input("normalize", options=["none", "per_image_minmax"], default="none"),
-                io.Boolean.Input("invert", default=False),
+                io.Boolean.Input("invert", default=False, tooltip="Deprecated guard: must remain disabled for native black-background OpenPose control."),
                 io.Combo.Input("batch_mode", options=["independent_images", "video_frames"], default="independent_images"),
                 io.Latent.Input("latent", optional=True, tooltip="Target latent used for size matching."),
             ],
@@ -465,6 +490,12 @@ class Poser3DPoseControlApply(io.ComfyNode):
         wrapper_type = comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL
         if patched_model.get_wrappers(wrapper_type, POSE_CONTROL_ATTACHMENT):
             raise RuntimeError("Pose control is already applied on this MODEL chain.")
-        wrapper = _make_pose_control_wrapper(tokens, spec["control_weight"], float(control_strength))
+        wrapper = _make_pose_control_wrapper(
+            tokens,
+            spec["image_weight"],
+            spec["control_weight"],
+            spec["first_bias"],
+            float(control_strength),
+        )
         patched_model.add_wrapper_with_key(wrapper_type, POSE_CONTROL_ATTACHMENT, wrapper)
         return io.NodeOutput(patched_model)

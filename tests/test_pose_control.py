@@ -97,20 +97,45 @@ class PoseControlMathTests(unittest.TestCase):
     def test_projection_adds_control_only_to_target_tokens(self):
         torch.manual_seed(7)
         tokens = torch.randn(1, 20, 64)
+        image_weight = torch.randn(96, 64)
+        first_bias = torch.randn(96)
         control_weight = torch.randn(96, 64)
-        projection = pc.Poser3DPoseInputProjection(tokens, control_weight, 1.0)
-        base = torch.nn.Linear(64, 96)
-        projection.set_original_first(base)
+        projection = pc.Poser3DPoseInputProjection(tokens, image_weight, control_weight, first_bias, 1.0)
         image_tokens = torch.randn(1, 24, 64)
         output = projection(image_tokens)
-        baseline = base(image_tokens)
+        baseline = torch.nn.functional.linear(image_tokens, image_weight, first_bias)
         self.assertGreater((output[:, :20] - baseline[:, :20]).abs().sum().item(), 0.0)
         self.assertEqual((output[:, 20:] - baseline[:, 20:]).abs().max().item(), 0.0)
+
+
+    def test_invert_is_rejected_for_native_pose_controls(self):
+        image = torch.zeros(1, 8, 8, 3)
+        with self.assertRaisesRegex(RuntimeError, "invert is not valid"):
+            pc._prepare_control_image(image, "rgb", "none", True)
 
     def test_target_token_count_uses_patch_grid(self):
         self.assertEqual(pc._target_token_count(torch.zeros(1, 16, 8, 10), 2), 20)
         self.assertEqual(pc._target_token_count(torch.zeros(1, 16, 1, 9, 11), 2), 30)
 
+
+
+    def test_krea_posebridge_renderer_uses_thin_body_lines_and_white_endpoints(self):
+        import companions
+
+        keypoints = []
+        coords = [
+            (512, 180), (512, 245), (450, 250), (420, 330), (405, 410),
+            (574, 250), (604, 330), (619, 410), (480, 500), (470, 620),
+            (465, 760), (544, 500), (554, 620), (560, 760),
+            (492, 165), (532, 165), (482, 170), (542, 170),
+        ]
+        for x, y in coords:
+            keypoints.extend([x, y, 1.0])
+        frame = {"canvas_width": 1024, "canvas_height": 1024, "people": [{"pose_keypoints_2d": keypoints}]}
+        image = companions.render_krea_posebridge_image(frame)
+        self.assertEqual(tuple(image.shape), (1, 1024, 1024, 3))
+        self.assertGreater(float(image.max()), 0.9)
+        self.assertGreater(int((image.sum(dim=-1) > 0).sum()), 100)
 
 class PoseControlArtifactTests(unittest.TestCase):
     def test_local_pose_artifact_contract_when_available(self):

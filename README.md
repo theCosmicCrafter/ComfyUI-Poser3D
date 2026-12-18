@@ -120,19 +120,40 @@ These nodes only format and route exact control data. They intentionally do **no
 
 Exact model choice remains workflow-dependent. Use current model cards for SDXL/Flux/Krea/MOSS/Ming/Anima control-type mappings rather than hard-coded community assumptions. In particular, Anima 3D-pose adapters expect `shaded_mesh_image`; Anima regional adapters are a separate color-layout mechanism and are not OpenPose or pose adapters.
 
+#### Bounded output-method audit (2026-12-18)
+
+These results come from the safe single-character audit scripts in `tools/` using the same exact pose at 1024x1024. They are wiring/compatibility results, not a quality benchmark.
+
+| Output / route | Audit result | Recommended use |
+|---|---|---|
+| `shaded_mesh_image` | **Pass** with Anima LLLite; strongest shaded-body pose fidelity in the audit | Use only with a direct 3D-body/pose adapter such as `AnimaLLLiteApply` |
+| `openpose_image` | **Pass** with Flux union OpenPose; best general-purpose single-control result | Use as the default general-purpose pose control; native Krea pose control should use the frozen-format `krea_pose_image` renderer |
+| `depth_image` | **Pass with caveats** with Flux union Depth; valid image but weaker exact-pose adherence when used alone | Prefer as a secondary control with OpenPose, not the only pose control |
+| `normal_image` | **Pass with caveats** with Flux union Normal; valid image and useful body-volume cue, but not exact enough alone | Optional secondary/tertiary control for difficult poses and occlusion |
+| `color_id_image` | **Pass as a silhouette/segment cue** in the Flux union segment test, but it is not a semantic ControlNet segmentation palette | Prefer **Region Composer** or masks for identity/regional work; do not treat raw color IDs as universal segmentation semantics |
+| `object_masks` | **Pass structurally**; in the single-body audit the one object mask is effectively the same silhouette as alpha | Use with **Mask Selector**, inpainting, or regional prompting; not a standalone pose control |
+| `alpha_mask` | **Pass** in Flux inpainting; the audit replaced the person while preserving the forest background | Use for localized inpainting and subject replacement |
+| `pose_keypoints_json` | **Partial**; `RenderPeopleKps` can redraw and generate from it, but the round trip is less faithful than direct `openpose_image` | Use for interpolation, diagnostics, or JSON-native tooling; prefer the direct OpenPose image for final image generation |
+| `control_pack_json` | **Not a diffusion control**; it is a binary-free manifest with object order and pass metadata | Use for inspection, mask ordering, and workflow logic |
+
+Two audit-specific compatibility notes:
+
+- `SDPoseDrawKeypoints` is not currently compatible with Poser3D keypoints because Poser3D does not synthesize the 70-point face landmark array that node expects. Use controlnet-aux `RenderPeopleKps` with `render_face=False`, or preferably use the direct `openpose_image`.
+- The `invert` option on native pose-control encoding is intentionally guarded and must remain disabled. Inversion turns the black control background white and corrupts the OpenPose color encoding, so it destroys the learned control signal rather than merely reversing depth polarity. Use a depth-specific pipeline for any inversion experiment.
+
 #### Native Krea 2 pose control
 
 The `3D/Pose/Control` pose-control nodes implement the pose-control idea inside ComfyUI's native model and sampler path. They intentionally do not use the standalone `Krea2PoseSampler` runtime or its node names.
 
 - **3D Poser | Pose Control Loader** loads `krea2-pose-control\krea2-pose-control-mix025.safetensors` as native fused transformer LoRA patches on a Krea 2 `MODEL`.
-- **3D Poser | Pose Control Encode** encodes the exact `openpose_image` through the Krea/Qwen image VAE, normally sized from the target latent.
+- **3D Poser | Pose Control Encode** encodes the exact `krea_pose_image` from **3D Poser | Krea Pose Renderer** through the Krea/Qwen image VAE, normally sized from the target latent. The renderer intentionally uses the frozen Krea PoseBridge raster format rather than the thicker general-purpose OpenPose visualization.
 - **3D Poser | Pose Control Apply** adds the encoded control latent through Krea's input projection while preserving ComfyUI memory management, quantized weights, optimized attention, and the normal `KSampler`.
 
 Recommended graph:
 
 ```text
 UNETLoader (Krea 2 fp8) -> Pose Control Loader -> Pose Control Apply -> KSampler
-3D Poser control_pack -> Control Pack Expander openpose_image -> Pose Control Encode -> Pose Control Apply
+3D Poser control_pack -> Krea Pose Renderer krea_pose_image -> Pose Control Encode -> Pose Control Apply
 target latent -> Pose Control Encode latent input
 ```
 

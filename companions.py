@@ -2,6 +2,7 @@ import colorsys
 import json
 import numpy as np
 import torch
+from PIL import Image, ImageDraw
 from comfy_api.latest import io
 
 
@@ -205,6 +206,82 @@ class Poser3DMaskSelector(io.ComfyNode):
         summary["selected_index"] = index
         summary["object_count"] = count
         return io.NodeOutput(object_masks[index:index + 1], index, count, json.dumps(summary, sort_keys=True, separators=(",", ":")))
+
+
+KREA_BODY_LIMBS = (
+    (1, 2), (1, 5), (2, 3), (3, 4), (5, 6), (6, 7),
+    (1, 8), (8, 9), (9, 10), (1, 11), (11, 12), (12, 13),
+    (0, 1), (0, 14), (0, 15), (14, 16), (15, 17),
+)
+KREA_BODY_COLORS = (
+    (255, 0, 0), (255, 85, 0), (255, 170, 0), (255, 255, 0),
+    (170, 255, 0), (85, 255, 0), (0, 255, 0), (0, 255, 85),
+    (0, 255, 170), (0, 255, 255), (0, 170, 255), (0, 85, 255),
+    (0, 0, 255), (85, 0, 255), (170, 0, 255), (255, 0, 255),
+    (255, 0, 170),
+)
+
+
+def render_krea_posebridge_image(frame):
+    width = int(frame.get("canvas_width", 0) or 0)
+    height = int(frame.get("canvas_height", 0) or 0)
+    if width < 1 or height < 1:
+        raise ValueError("pose keypoints do not include a valid canvas size")
+    canvas = Image.new("RGB", (width, height), (0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+    for person in frame.get("people", []):
+        values = person.get("pose_keypoints_2d") if isinstance(person, dict) else None
+        values = normalize_keypoints(values) or []
+        points = []
+        for index in range(18):
+            offset = index * 3
+            if offset + 2 >= len(values) or not values[offset + 2]:
+                points.append(None)
+                continue
+            x, y = float(values[offset]), float(values[offset + 1])
+            if not np.isfinite(x) or not np.isfinite(y):
+                points.append(None)
+                continue
+            points.append((int(round(x)), int(round(y))))
+        for index, (first, second) in enumerate(KREA_BODY_LIMBS):
+            start, end = points[first], points[second]
+            if start is not None and end is not None:
+                draw.line((start[0], start[1], end[0], end[1]), fill=KREA_BODY_COLORS[index], width=3)
+        for point in points:
+            if point is not None:
+                x, y = point
+                draw.ellipse((x - 4, y - 4, x + 4, y + 4), fill=(255, 255, 255))
+    pixels = np.asarray(canvas, dtype=np.float32) / 255.0
+    return torch.from_numpy(pixels).unsqueeze(0).contiguous()
+
+
+class Poser3DKreaPoseRenderer(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DKreaPoseRenderer",
+            display_name="3D Poser | Krea Pose Renderer",
+            category="3D/Pose/Control",
+            description="Render exact projected 3D Poser keypoints in the frozen Krea PoseBridge conditioning format.",
+            search_aliases=["3D Poser", "Krea", "PoseBridge", "pose control", "exact pose renderer"],
+            inputs=[
+                CONTROL_PACK_IO.Input("control_pack", tooltip="control_pack output directly from the 3D Poser node."),
+            ],
+            outputs=[
+                io.Image.Output("krea_pose_image", display_name="krea_pose_image", tooltip="Exact frozen Krea PoseBridge body raster: thin colored body limbs, white endpoints, no hand/face extensions."),
+                io.String.Output("pose_keypoints_json", display_name="pose_keypoints_json", tooltip="Source exact projected keypoints used for the render."),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, control_pack) -> io.NodeOutput:
+        if not isinstance(control_pack, dict):
+            raise ValueError("Connect the control_pack output from the 3D Poser node")
+        keypoints_json = control_pack.get("pose_keypoints_json")
+        if not isinstance(keypoints_json, str) or not keypoints_json:
+            keypoints_json = json.dumps(control_pack.get("keypoints", {"people": []}), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        frame = normalize_pose_frame(keypoints_json)
+        return io.NodeOutput(render_krea_posebridge_image(frame), keypoints_json)
 
 
 class Poser3DKeypointFormatter(io.ComfyNode):

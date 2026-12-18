@@ -14,6 +14,7 @@ from .companions import (
     Poser3DControlPackExpander,
     Poser3DControlPackInfo,
     Poser3DKeypointFormatter,
+    Poser3DKreaPoseRenderer,
     Poser3DMaskSelector,
     Poser3DRegionComposer,
 )
@@ -412,6 +413,7 @@ class Poser3DExtension(ComfyExtension):
             Poser3DControlPackExpander,
             Poser3DMaskSelector,
             Poser3DKeypointFormatter,
+            Poser3DKreaPoseRenderer,
             Poser3DRegionComposer,
             Poser3DControlPackInfo,
             Poser3DPoseControlLoader,
