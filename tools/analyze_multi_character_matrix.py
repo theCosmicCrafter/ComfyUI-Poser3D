@@ -78,7 +78,7 @@ def aggregate(cases, key):
     return rows
 
 
-def comparison_sheets(cases):
+def comparison_sheets(cases, stem):
     font = ImageFont.load_default()
     paths = []
     by_prompt = {}
@@ -119,7 +119,7 @@ def comparison_sheets(cases):
                 sheet.paste(thumb, (x, y + label_height))
             draw.text((4, y + 18), f"p{prompt_index + 1}: {scenario[:48]}", fill=(255, 220, 120), font=font)
             y += height + label_height
-        out = RESULTS / f"full-prompt-comparison-{sheet_index}.jpg"
+        out = RESULTS / f"{stem}-prompt-comparison-{sheet_index}.jpg"
         sheet.save(out, quality=88)
         paths.append(str(out))
     return paths
@@ -142,7 +142,9 @@ def main():
             case["actual_height"] = metrics["height"]
         if case.get("prompt_id"):
             item = history(case["prompt_id"])
-            case["execution_seconds"] = execution_seconds(item)
+            seconds = execution_seconds(item)
+            if seconds is not None or case.get("execution_seconds") is None:
+                case["execution_seconds"] = seconds
 
     analysis = {
         "case_count": len(cases),
@@ -170,9 +172,12 @@ def main():
             ),
         })
 
-    sheets = comparison_sheets(cases)
+    stem = report_path.stem
+    if stem.endswith("-report"):
+        stem = stem[:-7]
+    sheets = comparison_sheets(cases, stem)
     analysis["comparison_sheets"] = sheets
-    out = RESULTS / "full-analysis.json"
+    out = RESULTS / f"{stem}-analysis.json"
     out.write_text(json.dumps(analysis, indent=2), encoding="utf-8")
     print(json.dumps({key: analysis[key] for key in ("case_count", "success_count", "mean_execution_seconds", "by_character_count", "by_resolution")}, indent=2))
     print("analysis", out)
