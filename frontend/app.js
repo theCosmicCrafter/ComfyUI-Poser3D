@@ -411,6 +411,13 @@ function countMaterialTextures(material) {
     return textures;
 }
 
+function importUnitScaleForModel(model, fileName) {
+    if (modelExtension(fileName) !== "fbx") return 1;
+    const unitScaleFactor = Number(model?.userData?.fbxUnitScaleFactor);
+    const scale = (Number.isFinite(unitScaleFactor) && unitScaleFactor > 0 ? unitScaleFactor : 1) / 100;
+    return Math.max(0.000001, scale);
+}
+
 function inspectLoadedAsset(gltf, root, assetId, storageName, boneMap = null, sourceFileName = null) {
     let meshCount = 0;
     let skinnedMeshCount = 0;
@@ -465,7 +472,9 @@ function inspectLoadedAsset(gltf, root, assetId, storageName, boneMap = null, so
         core_joint_count: rigReport.core_joint_count,
         missing_joints: rigReport.missing_joints || [],
         missing_hand_keypoints: rigReport.missing_hand_keypoints || [],
-        manual_bone_map_count: boneMap && typeof boneMap === "object" ? Object.keys(boneMap).length : 0
+        manual_bone_map_count: boneMap && typeof boneMap === "object" ? Object.keys(boneMap).length : 0,
+        coordinate_scale_applied: metadataNumber(root?.userData?.poser3dImportUnitScale || 1, 6),
+        source_unit_scale_factor: extension === "fbx" ? metadataNumber(gltf?.scene?.userData?.fbxUnitScaleFactor || 1, 6) : null
     };
 }
 
@@ -486,17 +495,25 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
         }
     });
 
+    const importUnitScale = importUnitScaleForModel(model, sourceFileName);
     const alignmentGroup = new THREE.Group();
     alignmentGroup.name = `${storageName}_import_alignment`;
     alignmentGroup.userData.poser3dImportAlignment = true;
-    alignmentGroup.position.copy(center).negate();
-    alignmentGroup.add(model);
+    alignmentGroup.position.copy(center).multiplyScalar(importUnitScale).negate();
+
+    const unitScaleGroup = new THREE.Group();
+    unitScaleGroup.name = `${storageName}_unit_scale`;
+    unitScaleGroup.userData.poser3dUnitScale = importUnitScale;
+    unitScaleGroup.scale.setScalar(importUnitScale);
+    unitScaleGroup.add(model);
+    alignmentGroup.add(unitScaleGroup);
 
     const rootGroup = new THREE.Group();
     rootGroup.name = storageName;
+    rootGroup.userData.poser3dImportUnitScale = importUnitScale;
     rootGroup.add(alignmentGroup);
 
-    const size = box.getSize(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3()).multiplyScalar(importUnitScale);
     rootGroup.position.set(0, size.y / 2, 0);
 
     scene.add(rootGroup);
@@ -1986,8 +2003,9 @@ async function showSendReport() {
             : "Backend memory: no scene received for this node yet.",
         `Backend sent at: ${backendReport?.sent_at || "unknown"}.`,
         `Backend passes: ${backendReport?.passes?.length ? backendReport.passes.join(", ") : "none reported"}.`,
+        `Stored send validation: ${backendReport?.errors?.length || 0} error(s), ${backendReport?.warnings?.length || 0} warning(s).`,
         `Current editor: ${localReport.width}x${localReport.height}, ${localReport.object_count} visible object(s), ${localReport.rigged_object_count} rigged object(s).`,
-        `Current validation: ${localReport.validation.errors.length} error(s), ${localReport.validation.warnings.length} warning(s).`
+        `Current editor preflight (without a fresh control capture): ${localReport.validation.errors.length} error(s), ${localReport.validation.warnings.length} warning(s).`
     ], "No details available.", "send-report-muted");
     replaceListItems("send-report-errors", backendReport?.errors?.length ? backendReport.errors : localReport.validation.errors, "No validation errors.", "send-report-muted");
     replaceListItems("send-report-warnings", backendReport?.warnings?.length ? backendReport.warnings : localReport.validation.warnings, "No validation warnings.", "send-report-muted");

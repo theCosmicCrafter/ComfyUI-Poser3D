@@ -127,7 +127,9 @@ async def poser3d_upload_glb(request):
             if request.content_length and request.content_length > 256 * 1024 * 1024:
                 return web.json_response({"status": "error", "message": "Model upload exceeds the 256 MiB limit"}, status=413)
             # Save one persistent model at a time, preserving its original format.
-            filepath = os.path.join(base_dir, "assets", "models", f"last_loaded{extension}")
+            models_dir = os.path.join(base_dir, "assets", "models")
+            os.makedirs(models_dir, exist_ok=True)
+            filepath = os.path.join(models_dir, f"last_loaded{extension}")
             partial_path = filepath + ".partial"
             max_bytes = 256 * 1024 * 1024
             written = 0

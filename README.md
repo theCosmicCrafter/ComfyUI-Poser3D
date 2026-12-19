@@ -111,7 +111,7 @@ The browser editor owns the scene. ComfyUI cannot execute a pose until the edito
 
 ### Custom models, skins, and rigs
 
-Poser3D accepts `.glb`, `.gltf`, `.fbx`, and `.obj` uploads. FBX import is intended primarily for Mixamo-style pre-skinned humanoids; OBJ import is for static props and objects, not rigged characters. Blender, Mixamo-style, MakeHuman, VRoid/ReadyPlayerMe-style, and common UE-style bone names are normalized for IK and OpenPose projection where possible.
+Poser3D accepts `.glb`, `.gltf`, `.fbx`, and `.obj` uploads. FBX import is intended primarily for Mixamo-style pre-skinned humanoids; OBJ import is for static props and objects, not rigged characters. FBX unit metadata is honored, so centimeter-native rigs arrive at meter-scale scene size through an outer conversion wrapper without altering bones, skin weights, materials, or animation clips. Blender, Mixamo-style, MakeHuman, VRoid/ReadyPlayerMe-style, and common UE-style bone names are normalized for IK and OpenPose projection where possible.
 
 The **Keep skins/materials** toggle is on by default. Imported skins, textures, materials, bone names, skin weights, hierarchy, and animation clips are preserved; clay mode is a reversible neutral display mode rather than a conversion. Material mode is currently scene-level rather than per-object. Control passes always use deterministic semantic override materials, so OpenPose/depth/normal/label outputs remain aligned and material-independent in either display mode.
 

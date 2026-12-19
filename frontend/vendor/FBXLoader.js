@@ -785,6 +785,11 @@
 			}
 
 			sceneGraph.animations = animations;
+			const globalSettings = fbxTree.GlobalSettings || {};
+			const unitScaleFactor = globalSettings.UnitScaleFactor && typeof globalSettings.UnitScaleFactor.value === 'number' ? globalSettings.UnitScaleFactor.value : 1;
+			const originalUnitScaleFactor = globalSettings.OriginalUnitScaleFactor && typeof globalSettings.OriginalUnitScaleFactor.value === 'number' ? globalSettings.OriginalUnitScaleFactor.value : unitScaleFactor;
+			sceneGraph.userData.fbxUnitScaleFactor = unitScaleFactor;
+			sceneGraph.userData.fbxOriginalUnitScaleFactor = originalUnitScaleFactor;
 
 		} // parse nodes in FBXTree.Objects.Model
 

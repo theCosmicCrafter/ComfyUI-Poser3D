@@ -83,6 +83,15 @@ def main():
         assert "openpose" in backend["passes"], backend
         assert not any("already in flight" in warning for warning in backend["warnings"]), backend
 
+        routed_backend = dict(backend)
+        routed_backend["warnings"] = list(backend.get("warnings", [])) + ["synthetic stored warning for panel labeling"]
+        routed_backend["summary"] = "3D Poser last received a 1024x1024 scene with 1 object(s) and 1 posed body. Validation has 2 warning(s)."
+        page.route("**/Poser3D/Status*", lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(routed_backend),
+        ))
+
         page.click("#btn-check-send", force=True)
         page.wait_for_selector("#send-report-panel:not([hidden])", timeout=5000)
         page.wait_for_function(
@@ -90,7 +99,10 @@ def main():
             timeout=10000,
         )
         result["panel_summary"] = page.locator("#send-report-summary").inner_text()
+        result["panel_details"] = page.locator("#send-report-details").inner_text()
         assert "3D Poser last received" in result["panel_summary"], result["panel_summary"]
+        assert "Stored send validation: 0 error(s), 2 warning(s)." in result["panel_details"], result["panel_details"]
+        assert "Current editor preflight (without a fresh control capture):" in result["panel_details"], result["panel_details"]
 
         page.evaluate("""() => {
             window.__poser3dOriginalCapture = window.Poser3DControlPasses.capture;

@@ -172,6 +172,21 @@ def main():
             assert result["skinned_glb_report"]["animation_clip_count"] >= 1, result["skinned_glb_report"]
             assert result["skinned_glb_report"]["matched_core_joint_count"] >= 10, result["skinned_glb_report"]
 
+            result["import_dimensions"] = page.evaluate("""() => {
+                const measure = (predicate) => {
+                    const item = sceneRegistry.find(predicate);
+                    const box = new THREE.Box3().setFromObject(item.root);
+                    const size = box.getSize(new THREE.Vector3());
+                    return { x: size.x, y: size.y, z: size.z };
+                };
+                return {
+                    fbx: measure((entry) => entry.assetReport?.format === 'fbx'),
+                    glb: measure((entry) => entry.assetReport?.source_file_name === 'mixamo_fixture.glb')
+                };
+            }""")
+            assert result["import_dimensions"]["fbx"]["y"] < 3.0, result["import_dimensions"]
+            assert abs(result["import_dimensions"]["fbx"]["y"] - result["import_dimensions"]["glb"]["y"]) < 0.2, result["import_dimensions"]
+
             result["fbx_material_preservation"] = page.evaluate("""() => {
                 const item = sceneRegistry.find((entry) => entry.assetReport?.format === 'fbx');
                 let mesh = null;

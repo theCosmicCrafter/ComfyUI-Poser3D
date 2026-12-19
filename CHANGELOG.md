@@ -9,7 +9,7 @@
 - Expanded bone-name normalization and aliases for common Mixamo, MakeHuman, VRoid/ReadyPlayerMe-style, Blender/UE-style skeletons.
 - Partial-rig OpenPose export: usable core joints are emitted while missing joints are zero-confidence and explicitly reported instead of silently dropping the person.
 - Serialized per-object manual canonical-bone maps, exposed initially through `window.Poser3DBoneMapping` and restored with workflows.
-- FBX and OBJ import through vendored Three.js loaders; FBX targets Mixamo-style pre-skinned characters, while OBJ imports static objects.
+- FBX and OBJ import through vendored Three.js loaders; FBX targets Mixamo-style pre-skinned characters and applies FBX unit metadata so centimeter-native rigs arrive at meter-scale scene size, while OBJ imports static objects.
 - Persistent model upload handling now preserves the original `.glb`, `.gltf`, `.fbx`, or `.obj` extension instead of treating every upload as GLB.
 - Imported original materials are no longer mutated for editor display; clay mode uses a separate shared override material instead.
 - Imported model node transforms are no longer overwritten during initial centering; Poser3D uses its own alignment wrapper around the imported scene instead.
@@ -18,6 +18,8 @@
 
 - Control-pass rendering uses deterministic traversal order so display-material mode cannot alter shaded/depth/normal alignment through renderer material sorting.
 - Workflow asset restore uses the correct loader for embedded GLB/GLTF/FBX/OBJ data.
+- Model upload creates the runtime `assets/models` directory when absent instead of failing a first clean install upload.
+- Last-send diagnostics now distinguish stored-send validation counts from current-editor preflight counts.
 
 ## Unreleased — Phase 1 diagnostics
 
