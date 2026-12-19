@@ -86,6 +86,85 @@ class Poser3D(io.ComfyNode):
             cls.control_bundles.pop(oldest_id, None)
 
     @classmethod
+    def describe_node_state(cls, node_id=""):
+        node_id = str(node_id or "")
+        if node_id and node_id in cls.poses:
+            pose_b64, bg_b64 = cls.poses.get(node_id, ("", ""))
+            metadata = cls.scene_metadata.get(node_id, {})
+            bundle = cls.control_bundles.get(node_id, {})
+        elif not node_id:
+            pose_b64, bg_b64 = cls.latest_pose_b64, cls.latest_bg_b64
+            metadata = cls.latest_scene_metadata
+            bundle = cls.latest_control_bundle
+        else:
+            pose_b64, bg_b64, metadata, bundle = "", "", {}, {}
+
+        if not pose_b64:
+            return {
+                "node_id": node_id,
+                "has_pose": False,
+                "has_background": False,
+                "control_pack_available": False,
+                "summary": "3D Poser has not received a scene yet.",
+            }
+
+        if not isinstance(metadata, dict):
+            metadata = {}
+        render = metadata.get("render") if isinstance(metadata.get("render"), dict) else {}
+        control_summary = metadata.get("control_pack") if isinstance(metadata.get("control_pack"), dict) else {}
+        send_report = metadata.get("send_report") if isinstance(metadata.get("send_report"), dict) else {}
+        validation = send_report.get("validation") if isinstance(send_report.get("validation"), dict) else {}
+
+        normalized_bundle = cls.normalize_control_bundle(bundle)
+        pass_names = control_summary.get("passes")
+        if not isinstance(pass_names, list):
+            pass_names = send_report.get("passes")
+        if not isinstance(pass_names, list):
+            pass_names = list(normalized_bundle.get("passes", {}).keys())
+        pass_names = [str(name) for name in pass_names]
+
+        objects = metadata.get("objects") if isinstance(metadata.get("objects"), list) else []
+        object_value = control_summary.get("object_count")
+        if object_value is None:
+            object_value = send_report.get("object_count")
+        people_value = control_summary.get("people_count")
+        if people_value is None:
+            people_value = send_report.get("people_count")
+        object_count = cls.nonnegative_int(object_value, len(objects))
+        people_count = cls.nonnegative_int(people_value, len(normalized_bundle.get("keypoints", {}).get("people", [])))
+        width_fallback = cls.positive_int(control_summary.get("width"), cls.positive_int(send_report.get("width"), normalized_bundle.get("width", 0)))
+        height_fallback = cls.positive_int(control_summary.get("height"), cls.positive_int(send_report.get("height"), normalized_bundle.get("height", 0)))
+        width = cls.positive_int(render.get("width"), width_fallback)
+        height = cls.positive_int(render.get("height"), height_fallback)
+        errors = validation.get("errors") if isinstance(validation.get("errors"), list) else []
+        warnings = validation.get("warnings") if isinstance(validation.get("warnings"), list) else []
+        dimensions = f"{width}x{height}" if width and height else "unknown dimensions"
+        summary = (
+            f"3D Poser last received a {dimensions} scene with {object_count} object(s) and "
+            f"{people_count} posed bod{'y' if people_count == 1 else 'ies'}."
+        )
+        if errors:
+            summary += f" Validation has {len(errors)} error(s)."
+        elif warnings:
+            summary += f" Validation has {len(warnings)} warning(s)."
+
+        return {
+            "node_id": node_id,
+            "has_pose": True,
+            "has_background": bool(bg_b64),
+            "control_pack_available": bool(normalized_bundle),
+            "width": width,
+            "height": height,
+            "object_count": object_count,
+            "people_count": people_count,
+            "passes": pass_names,
+            "sent_at": send_report.get("sent_at") or metadata.get("sent_at") or "",
+            "errors": errors,
+            "warnings": warnings,
+            "summary": summary,
+        }
+
+    @classmethod
     def define_schema(cls):
         return io.Schema(
             node_id="Poser3D",
@@ -203,6 +282,14 @@ class Poser3D(io.ComfyNode):
         except (TypeError, ValueError):
             return int(fallback)
         return number if number > 0 else int(fallback)
+
+    @staticmethod
+    def nonnegative_int(value, fallback):
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return int(fallback)
+        return number if number >= 0 else int(fallback)
 
     @staticmethod
     def normalize_scene_metadata(scene):

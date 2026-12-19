@@ -1,0 +1,198 @@
+# 3D Poser LLM Operating Guide
+
+This guide is for AI agents and automation that operate 3D Poser inside ComfyUI. It describes the reliable control flow, what each output means, and how to diagnose common failures without guessing.
+
+## Core operating model
+
+3D Poser is stateful. The browser editor owns the scene; the ComfyUI node only executes the last scene committed to backend memory.
+
+Never assume that what is visible in the editor is what ComfyUI will use. Always use one of these commit paths before queueing:
+
+1. Let auto-sync finish after the final edit.
+2. Click **Send to node** for an explicit commit.
+3. Click **Send + Run** to commit and queue in the correct order.
+4. Automation may POST the editor state to `/Poser3D`, but browser UI automation is normally easier and safer.
+
+After a send, verify with:
+
+```http
+GET /Poser3D/Status?node_id=<comfy-node-id>
+```
+
+The status response intentionally excludes image payloads. It reports:
+
+- `has_pose` and `has_background`
+- `width` / `height`
+- `object_count` / `people_count`
+- captured pass names
+- `sent_at`
+- validation errors and warnings
+- a concise human-readable `summary`
+
+If `has_pose` is false, do not queue the workflow. Open the editor, build or restore the scene, send it, then re-check status.
+
+## Reliable operating procedure
+
+### 1. Inspect the node state first
+
+Before changing anything, call `/Poser3D/Status?node_id=<id>`. If the node ID is unknown, the endpoint can be queried without `node_id`, but that uses the global fallback memory slot and is less precise in workflows containing multiple 3D Poser nodes.
+
+Treat these as blockers:
+
+- `has_pose: false`
+- validation `errors` containing any entries
+- dimensions that do not match the workflow expectation
+- `object_count` or `people_count` inconsistent with the requested scene
+
+Treat warnings as triage signals, not automatic failures.
+
+### 2. Build or restore the scene in the editor
+
+Use the editor UI in this order:
+
+1. Choose output width and height.
+2. Set **Characters** to the intended number of built-in characters.
+3. Select one character at a time in **Scene hierarchy**.
+4. Choose its body variant with **Body**.
+5. Apply a pose preset, then refine bones or IK targets.
+6. Use **Move object** for ground placement; hold Shift before dragging for height.
+7. Use **Facing / yaw** for whole-object orientation.
+8. Repeat for each character.
+9. Add a background plate only when the workflow intentionally uses it.
+
+For seated poses, prefer **Seated (three-quarter)** or rotate the character to roughly 45°/side-facing. OpenPose does not encode whether a person faces toward or away from the camera; metadata and prompt wording can help, but the raster control itself is direction-ambiguous.
+
+### 3. Validate before sending
+
+Click **Last send** in the editor. The panel combines local validation with the backend's last received state.
+
+Errors that must be fixed before queueing:
+
+- no visible scene objects
+- invalid render dimensions
+- renderer or control-capture failure
+
+Warnings to review:
+
+- no rigged or skinned object visible
+- rigged objects produce no OpenPose people
+- partial OpenPose keypoint mapping
+- auto-sync disabled
+- a send currently in flight
+- custom `.gltf` assets that may not be portable
+- portable asset data omitted because of workflow-size limits
+- missing node identity in standalone/test contexts
+
+### 4. Commit once, then verify once
+
+Use **Send + Run** for normal interactive work. Automation that does not click **Send + Run** should:
+
+1. trigger **Send to node** or POST `/Poser3D`
+2. wait for completion
+3. call `/Poser3D/Status`
+4. confirm dimensions/counts/passes and zero validation errors
+5. only then queue the ComfyUI prompt
+
+This prevents the classic stale-frame race where ComfyUI executes the previous scene.
+
+## Output wiring guide
+
+The main **3D Poser** node emits a pose reference image, optional background, scene metadata JSON, prompt hint, dimensions, and a control pack. Use **3D Poser | Control Pack Expander** to expand the control pack.
+
+### Baseline pose control
+
+For most SD1.5/SDXL/Flux-style workflows:
+
+1. connect `openpose_image` to an OpenPose-compatible ControlNet branch
+2. connect `depth_image` to a depth-compatible ControlNet branch
+3. keep strengths independent and moderate
+4. reduce depth strength if results become stiff or overly constrained
+
+### Optional geometric control
+
+Use `normal_image` as a third cue only for difficult occlusion, overlap, twisting, or foreshortening. More controls are not automatically better.
+
+### Direct mesh/body adapters
+
+Use `shaded_mesh_image` only for adapters trained on shaded 3D body or mesh input, such as compatible Anima 3D-pose adapters. Do not feed it into an OpenPose or depth ControlNet.
+
+### Masks and regions
+
+`object_masks` is a MASK batch. Its order is defined by `control_pack_json.objects[].mask_index`.
+
+Use:
+
+- **3D Poser | Mask Selector** for one object by index or name
+- **3D Poser | Region Composer** for color-region workflows
+- `alpha_mask` when the entire foreground should be inpainted or composited
+
+### Structured keypoints
+
+Use **3D Poser | Keypoint Formatter** when downstream nodes expect OpenPose JSON or a `POSE_KEYPOINT` object instead of raster images.
+
+Use **3D Poser | Krea Pose Renderer** for the native Krea pose-control route. It renders the exact projected keypoints in the thin-line format expected by that pose-control pipeline.
+
+### Metadata is not diffusion input
+
+`scene_json`, `control_pack_json`, and `pose_keypoints_json` are structured metadata/interoperability outputs. Do not connect them to ControlNet image inputs. Use image, mask, or tensor outputs for diffusion control.
+
+## Material and asset semantics
+
+Bundled mannequins use a deliberately neutral clay-like editor appearance. That makes pose, silhouette, occlusion, and contact easier to inspect and keeps the control passes consistent.
+
+Custom GLB/GLTF imports are preserved as loaded by three.js. Poser3D does not intentionally re-skin, re-bind, rename bones, strip animations, or replace custom model materials. Control passes still use controlled override materials because OpenPose/depth/normal/label passes are semantic control planes, not beauty renders.
+
+Prefer self-contained `.glb` files. External `.gltf` files can depend on sibling `.bin` and texture files that are not automatically portable inside a ComfyUI workflow.
+
+## Custom rig expectations
+
+A custom humanoid rig can produce OpenPose-style output when its bones are recognizable through Poser3D's supported aliases. Best results come from rigs with conventional hips/spine/neck/head, shoulder/arm/hand, and leg/foot chains.
+
+Important limitations:
+
+- Non-humanoid props do not produce OpenPose people, but still appear in depth, normal, shaded, label, mask, and alpha passes.
+- Rigs without skinned meshes can move bones/helpers without deforming visible geometry.
+- Partial bone-name matches can produce partial keypoint mapping warnings.
+- Hand keypoints require finger bones.
+- Facial keypoints are coarse orientation approximations, not expression capture.
+- Poser3D currently accepts GLB/GLTF assets; it is not an FBX importer.
+
+When a custom rig fails, inspect the validation warning first. Do not assume the diffusion backend is at fault.
+
+## Multi-character semantics
+
+The **Characters** selector controls only built-in mannequins, up to four. Custom uploaded models remain ordinary objects and are not counted by that selector.
+
+Every visible rigged object can become a separate OpenPose person on one aligned canvas. The exact-count prompt hint is derived from visible built-in characters. Hidden objects are excluded.
+
+Character facing is explicit scene metadata, but OpenPose images do not encode front/back direction. For important orientation, use a combination of:
+
+- unambiguous pose silhouette
+- camera angle
+- facing metadata in `scene_json` / keypoint entries
+- prompt wording
+- depth/normal secondary controls
+
+## Failure triage
+
+| Symptom | Most likely cause | Correct action |
+|---|---|---|
+| `has_pose` false | scene never sent or ComfyUI restarted | open editor, send scene, re-check status |
+| Generated image uses old pose | queued before send completed | use Send + Run or verify status before queueing |
+| OpenPose image empty | no compatible rigged object visible | inspect validation warnings and bone compatibility |
+| Skeleton incomplete | partial bone mapping or missing finger bones | inspect partial-keypoint warning; use object/depth controls if appropriate |
+| Dimension mismatch error | resolution changed after last send | re-send current editor state before queueing |
+| Extra/missing people | wrong character count or hidden-object confusion | check `object_count`, `people_count`, exact-count prompt hint, and scene hierarchy visibility |
+| Person faces wrong direction | OpenPose front/back ambiguity | use three-quarter/side view, facing metadata, prompt guidance, or depth/normal cues |
+| Workflow works locally but not elsewhere | external `.gltf` resources or omitted portable asset | repack as self-contained `.glb` or include required assets |
+| ControlNet output ignores pose | wrong control image for adapter | verify openpose vs depth vs shaded-mesh wiring |
+| Result is stiff or overconstrained | too many/too strong controls | reduce depth/normal strength or shorten control scheduling |
+| Status endpoint returns 404 after update | Python node code requires ComfyUI restart | restart ComfyUI and retry |
+
+## Automation safety rules
+
+- Do not cancel, reorder, or mutate ComfyUI jobs owned by another process.
+- Do not run GPU-heavy validation merely to inspect metadata; `/Poser3D/Status` is non-rendering and cheap.
+- Do not assume a POST response means downstream diffusion has run; it only means the node memory was updated.
+- Do not use the global fallback memory slot as a reliable multi-node synchronization mechanism.
+- Keep original user assets recoverable. Do not overwrite or delete imported models as part of diagnostics.

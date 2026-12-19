@@ -571,6 +571,90 @@ canvas {
 }
 
 /* ============================================================
+   SEND REPORT PANEL
+   ============================================================ */
+.send-report-panel {
+    position: fixed;
+    right: 14px;
+    bottom: calc(var(--dock-reserve, 66px) + 12px);
+    width: min(360px, calc(100vw - 28px));
+    max-height: min(58vh, 520px);
+    overflow-y: auto;
+    z-index: 38;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: 0 12px 36px var(--shadow-color);
+    padding: 10px 12px 12px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+.send-report-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: -2px -4px 8px;
+    padding: 4px 4px 7px;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-size: 10px;
+}
+
+.send-report-header button {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--button-border);
+    border-radius: 50%;
+    background: var(--button-bg);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.send-report-header button:hover {
+    background: var(--button-hover);
+    color: var(--text-primary);
+}
+
+.send-report-summary {
+    color: var(--text-primary);
+    font-weight: 650;
+    margin-bottom: 8px;
+}
+
+.send-report-section {
+    margin-top: 8px;
+    color: var(--accent-text);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.send-report-section--error { color: var(--red); }
+.send-report-section--warning { color: var(--amber); }
+
+.send-report-panel ul {
+    margin: 4px 0 0 16px;
+    padding: 0;
+}
+
+.send-report-panel li {
+    margin: 3px 0;
+}
+
+.send-report-muted {
+    opacity: 0.62;
+}
+
+/* ============================================================
    STATUS TOAST
    ============================================================ */
 .status {

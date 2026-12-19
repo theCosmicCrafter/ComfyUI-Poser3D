@@ -19,7 +19,7 @@
             if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=4.21">
+    <link rel="stylesheet" href="style.css?v=4.22">
     <!-- Three.js CDN -->
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
@@ -77,6 +77,10 @@
             <button id="btn-send-memory" class="dock-btn dock-btn--send" title="Commit the exact current scene now; usually unnecessary while Auto-sync is enabled">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2L15 22 11 13 2 9l20-7z"/></svg>
                 <span id="send-memory-label">Send to node</span>
+            </button>
+            <button id="btn-check-send" class="dock-btn dock-btn--status" title="Show what this ComfyUI node last received and what needs attention">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span id="check-send-label">Last send</span>
             </button>
             <button id="btn-generate" class="dock-btn dock-btn--accent" title="Commit the exact current scene, then queue this ComfyUI workflow">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -205,6 +209,21 @@
         <span class="hud-value" id="hud-dist-val">0.00</span>
     </div>
 
+    <!-- Last-send diagnostics -->
+    <div id="send-report-panel" class="send-report-panel" hidden>
+        <div class="send-report-header">
+            <span>Last send diagnostics</span>
+            <button id="btn-close-send-report" type="button" aria-label="Close last-send diagnostics">×</button>
+        </div>
+        <div id="send-report-summary" class="send-report-summary">No report loaded.</div>
+        <div class="send-report-section">Details</div>
+        <ul id="send-report-details"></ul>
+        <div class="send-report-section send-report-section--error">Errors</div>
+        <ul id="send-report-errors"></ul>
+        <div class="send-report-section send-report-section--warning">Warnings</div>
+        <ul id="send-report-warnings"></ul>
+    </div>
+
     <!-- Status Toast -->
     <div id="status-message" class="status"></div>
 
@@ -222,7 +241,7 @@
 
     <!-- WebGL Canvas will be injected here by app.js -->
     <script src="controlPasses.js?v=1.7"></script>
-    <script src="app.js?v=4.31"></script>
+    <script src="app.js?v=4.35"></script>
     <script src="skeletonRig.js?v=4.32"></script>
     <script src="lensCamera.js?v=1.9"></script>
 </body>

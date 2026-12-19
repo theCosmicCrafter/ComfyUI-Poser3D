@@ -227,13 +227,14 @@ Local bounded validation on the current development machine produced:
 - Strict scene-count failures remained possible in crowd-inviting prompts because models may add uncontrolled background people.
 - Dark scene prompts remained model/prompt-sensitive; lighting wording alone did not reliably rescue night alley/cabin scenes.
 
-These are validation results for this node pack's control path, not a universal speed or quality guarantee. Your model, sampler, resolution, and control stack will change both. Detailed notes are in [`docs/validation.md`](docs/validation.md); release changes are summarized in [`CHANGELOG.md`](CHANGELOG.md).
+These are validation results for this node pack's control path, not a universal speed or quality guarantee. Your model, sampler, resolution, and control stack will change both. Detailed notes are in [`docs/validation.md`](docs/validation.md); automation and agent operating procedures are in [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md); release changes are summarized in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | `3D Poser has no pose to output` | Press **Send + Run** or **Send to node** before queueing; check Auto-sync |
+| Unsure what ComfyUI received | Use the editor/node **Check last send** control or query `/Poser3D/Status?node_id=<id>` |
 | Output uses an old pose after changing resolution | Send again; all control passes are resolution-locked |
 | Controls are black after ComfyUI restart | Restart clears memory; send the scene again |
 | Characters face away when you expected front-facing | Set explicit **Facing / yaw**, concatenate `prompt_hint`, and prefer 45°/side for seated poses |

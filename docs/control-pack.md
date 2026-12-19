@@ -111,3 +111,15 @@ Model files are intentionally not bundled or auto-downloaded. Large control mode
 ```
 
 Binary PNG data is transported internally through `/Poser3D` but is not repeated inside `control_pack_json`; ComfyUI outputs carry the decoded tensors.
+
+## Diagnostics
+
+**3D Poser | Control Pack Info** keeps its original outputs (`width`, `height`, `object_count`, `people_count`, `summary`). When the input is full `scene_json` containing a `send_report`, the summary additionally reports the send timestamp, validation error/warning counts, and the individual validation messages. Manifest-only `control_pack_json` input remains valid and simply omits send-report details when they are not present.
+
+For backend memory inspection without decoding image payloads, query:
+
+```text
+GET /Poser3D/Status?node_id=<comfy-node-id>
+```
+
+Use that endpoint before queueing automated workflows; it is the lightweight way to confirm that ComfyUI received the intended scene.

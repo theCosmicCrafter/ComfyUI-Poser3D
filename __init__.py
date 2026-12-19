@@ -57,6 +57,12 @@ async def poser3d_post(request):
         return web.json_response({"status": "error", "message": str(e)}, status=500)
 
 
+@server.PromptServer.instance.routes.get("/Poser3D/Status")
+async def poser3d_status(request):
+    node_id = str(request.rel_url.query.get("node_id", "") or "")
+    return web.json_response(Poser3D.describe_node_state(node_id))
+
+
 @server.PromptServer.instance.routes.get("/Poser3D/GLBStatus")
 async def poser3d_glb_status(request):
     filepath = os.path.join(base_dir, "assets", "models", "last_loaded.glb")

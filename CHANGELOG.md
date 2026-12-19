@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Phase 1 diagnostics
+
+### Added
+
+- Pre-send validation with structured errors/warnings for empty scenes, invalid dimensions, missing rigs/skinning, partial keypoint mapping, stale-sync risk, control-capture failure, and portable-asset concerns.
+- Last-send diagnostics in the embedded editor plus a compact **Check last send** host-node widget.
+- `GET /Poser3D/Status` backend memory inspection without exposing image payloads.
+- Send reports embedded in scene metadata and surfaced through `3D Poser | Control Pack Info` when present.
+- `docs/LLM-GUIDE.md` for agent/automation operating procedures, wiring semantics, custom-rig expectations, and failure triage.
+
+### Fixed / hardened
+
+- **Send + Run** now blocks queueing when validation or control capture reports errors instead of silently using a bad/stale control state.
+
 ## v0.2.0-beta — 2026-12-19
 
 ### Added

@@ -416,7 +416,8 @@ class Poser3DControlPackInfo(io.ComfyNode):
 
     @classmethod
     def execute(cls, control_pack_json) -> io.NodeOutput:
-        pack = extract_control_pack(control_pack_json)
+        source = parse_json_object(control_pack_json, "control_pack_json")
+        pack = extract_control_pack(source)
         width = int(pack.get("width", 0) or 0)
         height = int(pack.get("height", 0) or 0)
         objects = control_objects(pack)
@@ -424,10 +425,25 @@ class Poser3DControlPackInfo(io.ComfyNode):
         people_count = int(pack.get("people_count", 0) or 0)
         passes = pack.get("passes", [])
         passes_text = ", ".join(passes) if isinstance(passes, list) and passes else "no aligned passes"
-        summary = "\n".join([
+        lines = [
             f"3D Poser control pack: {width}x{height}, {object_count} object(s), {people_count} posed bodie(s).",
             f"Available passes: {passes_text}.",
-            "Recommended wiring: openpose_image and depth_image into separate ControlNets; use object_masks with 3D Poser Mask Selector or Region Composer for regional prompting.",
-        ])
-        return io.NodeOutput(width, height, object_count, people_count, summary)
+        ]
+
+        report = source.get("send_report") if isinstance(source.get("send_report"), dict) else pack.get("send_report")
+        if not isinstance(report, dict):
+            report = {}
+        validation = report.get("validation") if isinstance(report.get("validation"), dict) else source.get("validation")
+        if not isinstance(validation, dict):
+            validation = pack.get("validation") if isinstance(pack.get("validation"), dict) else {}
+        errors = validation.get("errors") if isinstance(validation.get("errors"), list) else []
+        warnings = validation.get("warnings") if isinstance(validation.get("warnings"), list) else []
+        sent_at = str(report.get("sent_at") or source.get("sent_at") or "")
+        if sent_at or errors or warnings:
+            lines.append(f"Send report: {sent_at or 'timestamp unavailable'}; validation has {len(errors)} error(s) and {len(warnings)} warning(s).")
+            lines.extend(f"Error: {error}" for error in errors)
+            lines.extend(f"Warning: {warning}" for warning in warnings)
+
+        lines.append("Recommended wiring: openpose_image and depth_image into separate ControlNets; use object_masks with 3D Poser Mask Selector or Region Composer for regional prompting.")
+        return io.NodeOutput(width, height, object_count, people_count, "\n".join(lines))
 

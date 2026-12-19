@@ -129,7 +129,58 @@ app.registerExtension({
                     schemeObserver.disconnect();
                 };
 
-                // Add the widget as a DOM widget in LiteGraph. The row is
+                const statusButton = document.createElement("button");
+                statusButton.type = "button";
+                statusButton.textContent = "Check last send";
+                statusButton.title = "Query the backend memory snapshot for this node";
+                Object.assign(statusButton.style, {
+                    width: "100%",
+                    minHeight: "24px",
+                    border: "1px solid rgba(127,127,127,0.35)",
+                    borderRadius: "6px",
+                    background: "rgba(127,127,127,0.12)",
+                    color: "inherit",
+                    cursor: "pointer",
+                    fontSize: "11px",
+                    lineHeight: "1.25",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                });
+                statusButton.addEventListener("click", async () => {
+                    const idleLabel = "Check last send";
+                    statusButton.disabled = true;
+                    statusButton.textContent = "Checking last send…";
+                    try {
+                        const response = await fetch(`/Poser3D/Status?node_id=${encodeURIComponent(String(this.id))}`, { cache: "no-store" });
+                        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                        const report = await response.json();
+                        const summary = report.summary || "No 3D Poser status summary available.";
+                        statusButton.textContent = summary;
+                        statusButton.title = [
+                            summary,
+                            report.sent_at ? `Sent at: ${report.sent_at}` : "Sent at: unknown",
+                            report.errors?.length ? `Errors: ${report.errors.join(" | ")}` : "Errors: none",
+                            report.warnings?.length ? `Warnings: ${report.warnings.join(" | ")}` : "Warnings: none",
+                        ].join("\n");
+                    } catch (error) {
+                        statusButton.textContent = "Last-send status unavailable — restart ComfyUI?";
+                        statusButton.title = `Could not query /Poser3D/Status: ${error.message}`;
+                    } finally {
+                        statusButton.disabled = false;
+                        setTimeout(() => {
+                            if (!statusButton.disabled) statusButton.textContent = idleLabel;
+                        }, 8000);
+                    }
+                });
+                this.addDOMWidget("Poser3DStatus", "button", statusButton, {
+                    serialize: false,
+                    hideOnZoom: false,
+                    margin: 4,
+                    getMinHeight: () => 24,
+                });
+
+                // Add the editor widget as a DOM widget in LiteGraph. The row is
                 // growable and uncapped, so the layout hands it every pixel
                 // left under the rows above — the editor fills the node's
                 // content area at any size instead of clipping or floating.
