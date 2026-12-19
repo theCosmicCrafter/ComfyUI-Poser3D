@@ -68,6 +68,24 @@
                 </select>
                 <button type="button" id="btn-add-primitive" title="Add a simple primitive for scene layout and occlusion control">Add</button>
             </div>
+            <div class="primitive-add-row" title="Attach a prop/object to a character hand, foot, or head while preserving its current offset">
+                <select id="constraint-object-select" title="Object to attach"></select>
+                <select id="constraint-bone-select" title="Attachment/contact point">
+                    <option value="left_hand">Left hand</option>
+                    <option value="right_hand">Right hand</option>
+                    <option value="left_foot">Left foot</option>
+                    <option value="right_foot">Right foot</option>
+                    <option value="head">Head</option>
+                </select>
+                <button type="button" id="btn-attach-constraint" title="Attach selected object at its current offset">Attach</button>
+            </div>
+            <div class="primitive-add-row">
+                <button type="button" id="btn-pin-contact" title="Pin the selected hand/foot at its current position as a contact constraint">Pin contact</button>
+                <label class="scene-layout-toggle" for="layout-aids-toggle" title="Show safe character-region and layout bounds">
+                    <input type="checkbox" id="layout-aids-toggle">
+                    <span>Layout aids</span>
+                </label>
+            </div>
         </div>
         <div id="asset-restore-panel" class="asset-restore-panel" hidden>
             <div class="asset-restore-header">Asset restore issues</div>
@@ -122,6 +140,14 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                 <span id="check-send-label">Last send</span>
             </button>
+            <button id="btn-undo" class="dock-btn" type="button" disabled title="Undo the last scene/pose edit (Ctrl+Z)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+                <span id="undo-label">Undo</span>
+            </button>
+            <button id="btn-redo" class="dock-btn" type="button" disabled title="Redo the last undone scene/pose edit (Ctrl+Y)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+                <span id="redo-label">Redo</span>
+            </button>
             <button id="btn-generate" class="dock-btn dock-btn--accent" title="Commit the exact current scene, then queue this ComfyUI workflow">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                 <span id="generate-label">Send + Run</span>
@@ -131,13 +157,16 @@
         <div class="dock-divider"></div>
 
         <!-- Scene render settings -->
-        <div class="dock-group">
+        <div class="dock-group dock-group--row">
             <label class="dock-label" for="res-selector">Resolution</label>
             <select id="res-selector" class="res-dropdown">
                 <option value="1024x1024">1024 × 1024</option>
                 <option value="720x960">720 × 960</option>
                 <option value="1024x720">1024 × 720</option>
             </select>
+            <button id="btn-frame-selected" class="dock-btn" type="button" title="Move the camera to frame the selected object">Frame selected</button>
+            <button id="btn-frame-all" class="dock-btn" type="button" title="Move the camera to frame every visible scene object">Frame all</button>
+            <button id="btn-render-camera-lock" class="dock-btn" type="button" title="Lock the output/render camera while continuing to move the editor camera">Render cam: free</button>
         </div>
 
         <div class="dock-group">
@@ -205,6 +234,9 @@
             <button id="btn-bg-load" class="dock-btn dock-btn--bg" title="Load a PNG/JPG image">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                 <span id="bg-load-label">+ Image</span>
+            </button>
+            <button id="btn-fit-bg-resolution" class="dock-btn" type="button" title="Set output dimensions to match the loaded background image">
+                Fit output
             </button>
             <button id="btn-bg-export-toggle" class="dock-btn bg-export-toggle" style="display:none;" title="Include background in export">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -288,8 +320,8 @@
 
     <!-- WebGL Canvas will be injected here by app.js -->
     <script src="controlPasses.js?v=1.14"></script>
-    <script src="app.js?v=4.54"></script>
-    <script src="skeletonRig.js?v=4.35"></script>
+    <script src="app.js?v=4.59"></script>
+    <script src="skeletonRig.js?v=4.44"></script>
     <script src="lensCamera.js?v=1.9"></script>
 </body>
 </html>

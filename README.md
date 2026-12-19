@@ -29,6 +29,8 @@
 - Every rigged character is captured as a separate OpenPose person and object mask.
 - Whole-object placement and facing are explicit editor controls, not prompt guesses.
 - Optional **Plan view** provides a simplified top-down layout camera, object labels, and half-unit grid snapping.
+- Editor-scoped undo/redo covers pose, object, camera, resolution, and scene-constraint edits without conflating them with ComfyUI graph undo.
+- Deterministic analytic two-bone IK solves normal arm/leg chains exactly while preserving limb lengths; iterative IK remains the fallback for irregular rigs.
 - Objects can carry stable IDs, semantic tags, roles, descriptions, primitive type, and lock state in additive workflow/control metadata.
 - The editor emits exact projected keypoints; no pose detector is guessing joints back from a screenshot.
 - OpenPose, depth, normal, shaded mesh, color ID, masks, and keypoints share the same camera and dimensions.
@@ -109,11 +111,28 @@ The browser editor owns the scene. ComfyUI cannot execute a pose until the edito
 - **Lock object** keeps the object selectable but blocks accidental dragging, facing changes, body replacement, scaling, whole-object gizmo movement, and rig/pose edits.
 - The Tag, Role, and Description fields are additive scene metadata for automation and downstream organization. They do not alter diffusion output by themselves.
 - Box, sphere, cylinder, and plane primitives can be added as simple layout blockers/occluders. They are scene objects rather than editable modeling geometry.
+- Props can be attached to hands, feet, or head bones with their current relative offset preserved. Hand/foot contact pins hold simple contact targets and report residual error as editor diagnostics; these are deterministic layout aids, not a physics engine.
+- Safe character-region layout aids show object bounds for spacing and overlap inspection. They contain no anatomical or NSFW interaction logic.
 
 ![Adult and adjustable child mannequins posed together](docs/images/editor-child-adjustable.png)
 
 - **Facing / yaw** rotates the whole selected object. Front, 45°, side, and back presets are provided.
 - Orientation is stored as the object quaternion in workflow metadata and restored with the scene.
+
+
+### Interaction, framing, and output cameras
+
+- **Undo** / **Redo** (or Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z) restore editor scene and pose transactions. Drag gestures are coalesced so one drag is one undo step. Deleted imported models and replaced backgrounds can be restored through a bounded in-memory asset cache without embedding large assets in every history entry.
+- The pose library includes **hand-shape presets** — Open, Relaxed, Fist, Point, and Thumbs Up — for rigs with compatible finger bones. Apply them to both hands or either side, then use **Mirror pose** for a one-click left/right pose swap on recognized paired humanoid bones.
+- **Frame selected** and **Frame all** fit the editor camera to visible object bounds. **Fit output** matches output dimensions to a loaded background image, adding a custom resolution entry when necessary.
+- **Render cam: free/locked** separates output framing from editor inspection. While free, the render camera follows the editor camera. Lock it before navigating around the scene: pose images and every control pass continue to use the frozen render camera, a frustum helper appears in the editor, and a small output-preview inset is shown. Unlocking re-syncs output framing to the current editor camera.
+- IK dragging and the automation API use deterministic analytic two-bone IK for normal two-segment hand/foot chains. Overreach is clamped to maximum limb extension, bend direction is preserved where possible, and the iterative solver remains available as fallback.
+
+### Attachments, contact pins, and layout aids
+
+In **Scene hierarchy**, choose a prop and an attachment point, then click **Attach**. The prop preserves its current bone-local offset and follows subsequent hand/foot/head motion. **Pin contact** stores the current position of the selected hand/foot as a contact constraint and keeps solving that effector toward the target after later pose edits. Constraints serialize into workflow metadata, restore with the scene, participate in undo/redo, and respect object locks.
+
+**Layout aids** draw safe bounding boxes around characters and add character-region diagnostics to metadata. Diagnostics include attachment/contact counts, maximum residuals, per-constraint target/error data, and region bounds. These aids are intended for layout, occlusion, contact consistency, and family-safe scene construction; they are not physics simulation or NSFW interaction logic.
 
 ### Custom models, skins, and rigs
 
@@ -152,7 +171,7 @@ The compact **3D Poser** node emits:
 |---|---|
 | `pose_image` | Full composed editor render for reference, img2img, or visual inspection |
 | `background_image` | Background plate only, or black when none is loaded |
-| `scene_json` | Versioned scene metadata: camera, objects, stable IDs, semantics, lock state, scene-building settings, lighting, lens, rig transforms, facing, pose labels, projected object bounds, and control-pack summary |
+| `scene_json` | Versioned scene metadata: editor/render cameras, objects, stable IDs, semantics, lock state, scene-building settings, attachments/contact constraints, lighting, lens, rig transforms, facing, pose labels, projected object bounds, and control-pack summary |
 | `prompt_hint` | Generated count/facing/spatial prompt guidance |
 | `width` / `height` | Render dimensions |
 | `control_pack` | In-memory aligned control data for **3D Poser \| Control Pack Expander** |

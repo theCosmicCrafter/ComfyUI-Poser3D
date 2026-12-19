@@ -9,6 +9,80 @@ const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerH
 camera.position.set(-2, 3, 9);
 camera.lookAt(0, 1.5, 0);
 
+// Output framing is captured from a separate render camera. It follows the
+// editor while unlocked, then freezes when locked so inspection/navigation
+// cannot accidentally change the control passes sent to ComfyUI.
+const renderCamera = camera.clone();
+let renderCameraLocked = false;
+const renderCameraHelper = new THREE.CameraHelper(renderCamera);
+renderCameraHelper.visible = false;
+renderCameraHelper.userData.poser3dEnvironment = true;
+renderCameraHelper.name = "__Poser3DRenderCameraHelper__";
+scene.add(renderCameraHelper);
+
+function syncRenderCameraFromEditor() {
+    renderCamera.position.copy(camera.position);
+    renderCamera.quaternion.copy(camera.quaternion);
+    renderCamera.up.copy(camera.up);
+    renderCamera.fov = camera.fov;
+    renderCamera.aspect = camera.aspect;
+    renderCamera.near = camera.near;
+    renderCamera.far = camera.far;
+    renderCamera.updateProjectionMatrix();
+    renderCamera.updateMatrixWorld(true);
+}
+
+function syncRenderCameraState() {
+    if (!renderCameraLocked) syncRenderCameraFromEditor();
+    renderCameraHelper.visible = renderCameraLocked;
+    if (renderCameraLocked) renderCameraHelper.update();
+}
+
+function setRenderCameraLocked(locked, options = {}) {
+    const next = locked === true;
+    if (next && !renderCameraLocked) syncRenderCameraFromEditor();
+    renderCameraLocked = next;
+    syncRenderCameraState();
+    const button = document.getElementById("btn-render-camera-lock");
+    if (button) {
+        button.textContent = next ? "Render cam: locked" : "Render cam: free";
+        button.classList.toggle("dock-btn--active", next);
+    }
+    if (options.markDirty !== false && typeof markSceneDirty === "function") markSceneDirty();
+    if (options.announce !== false && typeof showStatus === "function") showStatus(next ? "Render camera locked" : "Render camera follows editor");
+    return renderCameraLocked;
+}
+
+function exactVectorState(vector) {
+    return [vector.x, vector.y, vector.z];
+}
+
+function exactQuaternionState(quaternion) {
+    return [quaternion.x, quaternion.y, quaternion.z, quaternion.w];
+}
+
+function renderCameraState() {
+    return {
+        locked: renderCameraLocked,
+        position: exactVectorState(renderCamera.position),
+        quaternion: exactQuaternionState(renderCamera.quaternion),
+        fov: renderCamera.fov,
+        aspect: renderCamera.aspect
+    };
+}
+
+function captureRenderControlBundle(options = {}) {
+    syncRenderCameraState();
+    return window.Poser3DControlPasses?.capture({
+        scene,
+        camera: renderCamera,
+        renderer,
+        registry: sceneRegistry,
+        width: options.width || targetWidth,
+        height: options.height || targetHeight
+    }) || null;
+}
+
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -268,6 +342,41 @@ const PORTABLE_ASSET_FILE_LIMIT = 16 * 1024 * 1024;
 const PORTABLE_ASSET_TOTAL_LIMIT = 24 * 1024 * 1024;
 const portableAssets = new Map();
 
+// Removed assets stay available to editor undo/redo through a bounded orphan
+// cache. They are not written into workflow metadata unless reactivated.
+const RETAINED_ORPHANED_ASSET_LIMIT = 12;
+const RETAINED_ORPHANED_ASSET_BYTE_LIMIT = 96 * 1024 * 1024;
+const retainedOrphanedAssetIds = [];
+
+function portableAssetByteSize(asset) {
+    if (!asset) return 0;
+    if (Number.isFinite(asset.size)) return asset.size;
+    return typeof asset.data_url === "string" ? Math.floor(asset.data_url.length * 0.75) : 0;
+}
+
+function unretainOrphanedAsset(assetId) {
+    const index = retainedOrphanedAssetIds.indexOf(assetId);
+    if (index !== -1) retainedOrphanedAssetIds.splice(index, 1);
+}
+
+function pruneRetainedOrphanedAssets() {
+    const retainedBytes = () => retainedOrphanedAssetIds.reduce((sum, id) => sum + portableAssetByteSize(portableAssets.get(id)), 0);
+    while (retainedOrphanedAssetIds.length > RETAINED_ORPHANED_ASSET_LIMIT || retainedBytes() > RETAINED_ORPHANED_ASSET_BYTE_LIMIT) {
+        const evicted = retainedOrphanedAssetIds.shift();
+        if (!evicted) break;
+        if (!sceneRegistry.some((entry) => entry.assetId === evicted) && currentBgAsset?.id !== evicted) {
+            portableAssets.delete(evicted);
+        }
+    }
+}
+
+function retainOrphanedAsset(assetId) {
+    if (!assetId || !portableAssets.has(assetId)) return;
+    unretainOrphanedAsset(assetId);
+    retainedOrphanedAssetIds.push(assetId);
+    pruneRetainedOrphanedAssets();
+}
+
 // ============================================================
 // SCENE GRAPH UI
 // ============================================================
@@ -412,6 +521,7 @@ window.Poser3DObjects = {
 
 function refreshSceneGraph() {
     sceneListEl.innerHTML = "";
+    populateConstraintObjectOptions();
 
     if (sceneRegistry.length === 0) {
         sceneListEl.innerHTML = '<li class="scene-empty">No objects in the scene.</li>';
@@ -456,6 +566,7 @@ function refreshSceneGraph() {
 
         sceneListEl.appendChild(li);
     });
+    populateConstraintObjectOptions();
     updateFacingControls();
 }
 
@@ -499,6 +610,7 @@ function registerObject(root, name, assetId = null) {
         locked: false
     };
     sceneRegistry.push(item);
+    if (assetId) unretainOrphanedAsset(assetId);
     setActiveItem(item); // auto-select the newly loaded object
     refreshSceneGraph();
     return item;
@@ -1024,6 +1136,10 @@ function loadBodyVariant(key, pose, options = {}) {
         }
         refreshSceneGraph();
         enforceCharacterCount(desiredBuiltInCharacterCount);
+        if (historyStartupBaselinePending) {
+            historyStartupBaselinePending = false;
+            setTimeout(resetHistoryBaseline, 120);
+        }
     }, undefined, () => {
         bodyLoadsPending = Math.max(0, bodyLoadsPending - 1);
         const request = characterLoadState.get(characterIndex);
@@ -1156,6 +1272,10 @@ fetch("/Poser3D/GLBStatus", { cache: "no-store" })
         const persistedFormat = status.format || "glb";
         loadModelAsset(`${persistedUrl}?t=${Date.now()}`, persistedFormat, (loadedModel) => {
             insertGLTFIntoScene(loadedModel, "last_loaded", true, "last_loaded", null, status.file_name || null);
+            if (historyStartupBaselinePending) {
+                historyStartupBaselinePending = false;
+                setTimeout(resetHistoryBaseline, 120);
+            }
             console.log("Previous model restored.");
         }, () => {
             setDesiredCharacterCount(1);
@@ -1344,6 +1464,9 @@ function updateResolution() {
 
     camera.aspect = targetWidth / targetHeight;
     camera.updateProjectionMatrix();
+    renderCamera.aspect = camera.aspect;
+    renderCamera.updateProjectionMatrix();
+    syncRenderCameraState();
 
     // At cramped iframe sizes the floating chrome (scene panel, dock, brand
     // chip) would cover the centered canvas — letterbox the viewport into
@@ -1393,6 +1516,486 @@ if (window.ResizeObserver) {
 }
 updateResolution();
 
+// ============================================================
+// CAMERA FRAMING + BACKGROUND-FIT CONTROLS
+// ============================================================
+const btnFrameSelected = document.getElementById("btn-frame-selected");
+const btnFrameAll = document.getElementById("btn-frame-all");
+const btnFitBackgroundResolution = document.getElementById("btn-fit-bg-resolution");
+
+function frameableSceneItems(selectedOnly) {
+    const items = selectedOnly && activeItem?.root ? [activeItem] : sceneRegistry;
+    return items.filter((item) => item?.root && item.root.visible !== false);
+}
+
+function unionObjectBounds(items) {
+    const union = new THREE.Box3();
+    const scratch = new THREE.Box3();
+    let found = false;
+    items.forEach((item) => {
+        scratch.setFromObject(item.root);
+        if (scratch.isEmpty()) return;
+        if (!found) union.copy(scratch);
+        else union.union(scratch);
+        found = true;
+    });
+    return found ? union : null;
+}
+
+function frameSceneItems(items, label) {
+    const bounds = unionObjectBounds(items);
+    if (!bounds) {
+        showStatus("No visible object to frame", "error");
+        return false;
+    }
+    const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+    const center = sphere.center;
+    const radius = Math.max(sphere.radius, 0.05);
+    const currentDirection = camera.position.clone().sub(controls.target);
+    if (currentDirection.lengthSq() < 1e-8) currentDirection.set(0.7, 0.35, 1);
+    currentDirection.normalize();
+
+    // Bounding-sphere fitting is conservative at grazing angles, then one
+    // projected-corner correction tightens it without changing view direction.
+    const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
+    let distance = radius / Math.tan(Math.min(verticalFov, horizontalFov) / 2) * 1.12;
+    for (let iteration = 0; iteration < 3; iteration++) {
+        controls.target.copy(center);
+        camera.position.copy(center).addScaledVector(currentDirection, distance);
+        camera.lookAt(controls.target);
+        camera.updateMatrixWorld(true);
+        let maxX = 0;
+        let maxY = 0;
+        for (const x of [bounds.min.x, bounds.max.x]) {
+            for (const y of [bounds.min.y, bounds.max.y]) {
+                for (const z of [bounds.min.z, bounds.max.z]) {
+                    const projected = new THREE.Vector3(x, y, z).project(camera);
+                    if (Number.isFinite(projected.x) && Number.isFinite(projected.y)) {
+                        maxX = Math.max(maxX, Math.abs(projected.x));
+                        maxY = Math.max(maxY, Math.abs(projected.y));
+                    }
+                }
+            }
+        }
+        const needed = Math.max(maxX / 0.90, maxY / 0.90);
+        if (needed > 1.001) distance *= needed * 1.04;
+        else if (needed < 0.68) distance *= Math.max(needed / 0.78, 0.72);
+        else break;
+    }
+    controls.target.copy(center);
+    camera.position.copy(center).addScaledVector(currentDirection, distance);
+    camera.lookAt(controls.target);
+    controls.update();
+    markSceneDirty();
+    showStatus(label);
+    return true;
+}
+
+function frameSelectedObject() {
+    return frameSceneItems(frameableSceneItems(true), activeItem?.root ? `Framed ${activeItem.name}` : "No object selected");
+}
+
+function frameAllObjects() {
+    return frameSceneItems(frameableSceneItems(false), "Framed all scene objects");
+}
+
+function backgroundImageDimensions() {
+    const image = scene.background?.image;
+    const width = Number(currentBgAsset?.width || image?.naturalWidth || image?.width);
+    const height = Number(currentBgAsset?.height || image?.naturalHeight || image?.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 2 || height < 2) return null;
+    return { width: Math.round(width), height: Math.round(height) };
+}
+
+function ensureResolutionOption(width, height) {
+    if (!resSelector) return;
+    const value = `${width}x${height}`;
+    if (![...resSelector.options].some((option) => option.value === value)) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = `${width} × ${height}`;
+        resSelector.appendChild(option);
+    }
+    resSelector.value = value;
+}
+
+function fitResolutionToBackground() {
+    const dimensions = backgroundImageDimensions();
+    if (!dimensions) {
+        showStatus("Load a background image before fitting output dimensions", "error");
+        return false;
+    }
+    let { width, height } = dimensions;
+    const largest = Math.max(width, height);
+    if (largest > 2048) {
+        const scale = 2048 / largest;
+        width = Math.max(8, Math.round(width * scale / 8) * 8);
+        height = Math.max(8, Math.round(height * scale / 8) * 8);
+    }
+    ensureResolutionOption(width, height);
+    updateResolution();
+    markSceneDirty();
+    showStatus(`Output fitted to background: ${width} × ${height}`);
+    return true;
+}
+
+if (btnFrameSelected) btnFrameSelected.addEventListener("click", frameSelectedObject);
+if (btnFrameAll) btnFrameAll.addEventListener("click", frameAllObjects);
+if (btnFitBackgroundResolution) {
+    btnFitBackgroundResolution.disabled = true;
+    btnFitBackgroundResolution.addEventListener("click", fitResolutionToBackground);
+}
+
+window.Poser3DFraming = {
+    frameSelected: frameSelectedObject,
+    frameAll: frameAllObjects,
+    fitToBackground: fitResolutionToBackground
+};
+
+const btnRenderCameraLock = document.getElementById("btn-render-camera-lock");
+if (btnRenderCameraLock) {
+    btnRenderCameraLock.addEventListener("click", () => setRenderCameraLocked(!renderCameraLocked));
+}
+
+window.Poser3DCamera = {
+    isLocked: function () { return renderCameraLocked; },
+    setLocked: setRenderCameraLocked,
+    renderCameraState: renderCameraState,
+    captureControlBundle: captureRenderControlBundle,
+    helperVisible: function () { return renderCameraHelper.visible === true; },
+    sync: syncRenderCameraState
+};
+
+// ============================================================
+// CONSTRAINTS — prop attachments, contact pins, and layout aids
+// ============================================================
+let sceneConstraints = [];
+let layoutAidsEnabled = false;
+const layoutAidHelpers = new Map();
+const constraintObjectSelect = document.getElementById("constraint-object-select");
+const constraintBoneSelect = document.getElementById("constraint-bone-select");
+const btnAttachConstraint = document.getElementById("btn-attach-constraint");
+const btnPinContact = document.getElementById("btn-pin-contact");
+const layoutAidsToggle = document.getElementById("layout-aids-toggle");
+
+function normalizedConstraintBoneName(name) {
+    return String(name || "").toLowerCase().replace(/^mixamorig\d*:/, "").replace(/[\s_:\-.]/g, "");
+}
+
+function constraintBoneKey(effectorName) {
+    const normalized = normalizedConstraintBoneName(effectorName);
+    if (["lefthand", "handl", "leftwrist"].includes(normalized)) return "left_wrist";
+    if (["righthand", "handr", "rightwrist"].includes(normalized)) return "right_wrist";
+    if (["leftfoot", "footl", "leftankle"].includes(normalized)) return "left_ankle";
+    if (["rightfoot", "footr", "rightankle"].includes(normalized)) return "right_ankle";
+    if (normalized === "head") return "head";
+    return null;
+}
+
+function findSceneItemById(objectId) {
+    return sceneRegistry.find((item) => String(item.id) === String(objectId)) || null;
+}
+
+function findConstraintHost(options = {}) {
+    if (options.hostObjectId || options.objectId) {
+        const explicit = findSceneItemById(options.hostObjectId || options.objectId);
+        if (explicit) return explicit;
+    }
+    if (activeItem?.isPoserCharacter) return activeItem;
+    return sceneRegistry.find((item) => item.isPoserCharacter) || null;
+}
+
+function findEffectorBoneInItem(item, effectorName) {
+    if (!item?.root) return null;
+    const key = constraintBoneKey(effectorName);
+    if (!key) return null;
+    const bones = [];
+    item.root.traverse((child) => { if (child.isBone) bones.push(child); });
+    const mappedName = item.boneMap?.[key];
+    if (mappedName) {
+        const mapped = bones.find((bone) => bone.name === mappedName);
+        if (mapped) return mapped;
+    }
+    const wanted = {
+        left_wrist: ["handl", "lefthand"],
+        right_wrist: ["handr", "righthand"],
+        left_ankle: ["footl", "leftfoot"],
+        right_ankle: ["footr", "rightfoot"],
+        head: ["head"]
+    }[key] || [];
+    return bones.find((bone) => wanted.includes(normalizedConstraintBoneName(bone.name))) || null;
+}
+
+function constraintVector(vector) {
+    return [vector.x, vector.y, vector.z];
+}
+
+function constraintQuaternion(quaternion) {
+    return [quaternion.x, quaternion.y, quaternion.z, quaternion.w];
+}
+
+function constraintFailure(reason) {
+    return { ok: false, reason };
+}
+
+function createAttachmentConstraint(objectId, effectorName, options = {}) {
+    const item = findSceneItemById(objectId);
+    if (!item) return constraintFailure("object-not-found");
+    if (item.locked) return constraintFailure("object-locked");
+    const host = findConstraintHost(options);
+    if (!host || host === item) return constraintFailure("host-not-found");
+    if (host.locked) return constraintFailure("host-locked");
+    const bone = findEffectorBoneInItem(host, effectorName);
+    if (!bone) return constraintFailure("effector-not-found");
+
+    host.root.updateMatrixWorld(true);
+    item.root.updateMatrixWorld(true);
+    bone.updateMatrixWorld(true);
+    const worldPosition = item.root.getWorldPosition(new THREE.Vector3());
+    const worldQuaternion = item.root.getWorldQuaternion(new THREE.Quaternion());
+    const localPosition = bone.worldToLocal(worldPosition.clone());
+    const boneQuaternion = bone.getWorldQuaternion(new THREE.Quaternion());
+    const localQuaternion = boneQuaternion.clone().invert().multiply(worldQuaternion);
+    const constraint = {
+        id: `attachment-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        type: "attachment",
+        object_id: String(item.id),
+        host_object_id: String(host.id),
+        effector: constraintBoneKey(effectorName),
+        bone_name: bone.name,
+        offset_position: constraintVector(localPosition),
+        offset_quaternion: constraintQuaternion(localQuaternion),
+        enabled: true,
+        residual: 0
+    };
+    sceneConstraints = sceneConstraints.filter((entry) => !(entry.type === "attachment" && entry.object_id === constraint.object_id));
+    sceneConstraints.push(constraint);
+    refreshConstraintDiagnostics();
+    markSceneDirty();
+    showStatus(`${item.name} attached to ${bone.name}`);
+    return { ok: true, constraint };
+}
+
+function pinContactConstraint(effectorName, targetPosition = null, options = {}) {
+    const host = findConstraintHost(options);
+    if (!host) return constraintFailure("host-not-found");
+    if (host.locked) return constraintFailure("host-locked");
+    const bone = findEffectorBoneInItem(host, effectorName);
+    if (!bone) return constraintFailure("effector-not-found");
+    bone.updateMatrixWorld(true);
+    const target = Array.isArray(targetPosition)
+        ? new THREE.Vector3().fromArray(targetPosition)
+        : (targetPosition?.clone ? targetPosition.clone() : bone.getWorldPosition(new THREE.Vector3()));
+    const key = constraintBoneKey(effectorName);
+    const constraint = {
+        id: `contact-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        type: "contact",
+        host_object_id: String(host.id),
+        effector: key,
+        bone_name: bone.name,
+        target: constraintVector(target),
+        tolerance: Number.isFinite(options.tolerance) ? options.tolerance : 0.01,
+        enabled: true,
+        residual: 0
+    };
+    sceneConstraints = sceneConstraints.filter((entry) => !(entry.type === "contact" && entry.host_object_id === constraint.host_object_id && entry.effector === key));
+    sceneConstraints.push(constraint);
+    applyContactConstraint(constraint);
+    markSceneDirty();
+    showStatus(`${key.replace("_", " ")} contact pinned`);
+    return { ok: true, constraint };
+}
+
+function applyAttachmentConstraint(constraint) {
+    if (constraint.enabled === false) return;
+    const item = findSceneItemById(constraint.object_id);
+    const host = findSceneItemById(constraint.host_object_id);
+    if (!item || !host) return;
+    const bone = findEffectorBoneInItem(host, constraint.effector) || (() => {
+        let found = null;
+        host.root.traverse((child) => { if (child.isBone && child.name === constraint.bone_name) found = child; });
+        return found;
+    })();
+    if (!bone) return;
+    bone.updateMatrixWorld(true);
+    item.root.updateMatrixWorld(true);
+
+    const desiredWorldPosition = new THREE.Vector3().fromArray(constraint.offset_position).applyMatrix4(bone.matrixWorld);
+    const beforeWorldPosition = item.root.getWorldPosition(new THREE.Vector3());
+    constraint.residual = beforeWorldPosition.distanceTo(desiredWorldPosition);
+
+    const parent = item.root.parent || scene;
+    parent.updateMatrixWorld(true);
+    const desiredLocalPosition = desiredWorldPosition.clone();
+    parent.worldToLocal(desiredLocalPosition);
+    item.root.position.copy(desiredLocalPosition);
+
+    const boneWorldQuaternion = bone.getWorldQuaternion(new THREE.Quaternion());
+    const desiredWorldQuaternion = boneWorldQuaternion.multiply(new THREE.Quaternion().fromArray(constraint.offset_quaternion));
+    const parentWorldQuaternion = parent.getWorldQuaternion(new THREE.Quaternion());
+    item.root.quaternion.copy(parentWorldQuaternion.invert().multiply(desiredWorldQuaternion));
+    item.root.updateMatrixWorld(true);
+}
+
+function applyContactConstraint(constraint) {
+    if (constraint.enabled === false) return;
+    const host = findSceneItemById(constraint.host_object_id);
+    if (!host) return;
+    const bone = findEffectorBoneInItem(host, constraint.effector) || (() => {
+        let found = null;
+        host.root.traverse((child) => { if (child.isBone && child.name === constraint.bone_name) found = child; });
+        return found;
+    })();
+    if (!bone) return;
+    const target = new THREE.Vector3().fromArray(constraint.target);
+    const chainLength = constraint.effector === "head" ? 2 : 3;
+    window.SkeletonRig?.solveDynamicIK?.(bone, target, chainLength, 4);
+    bone.updateMatrixWorld(true);
+    constraint.residual = bone.getWorldPosition(new THREE.Vector3()).distanceTo(target);
+}
+
+function applySceneConstraints() {
+    sceneConstraints.forEach((constraint) => {
+        if (constraint.type === "attachment") applyAttachmentConstraint(constraint);
+        else if (constraint.type === "contact") applyContactConstraint(constraint);
+    });
+}
+
+function characterLayoutRegions() {
+    return sceneRegistry.filter((item) => item.isPoserCharacter && item.root?.visible !== false).map((item) => {
+        const box = new THREE.Box3().setFromObject(item.root);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        return {
+            object_id: String(item.id),
+            name: item.name,
+            character_index: item.characterIndex,
+            center: vectorMetadata(center),
+            size: vectorMetadata(size),
+            min: vectorMetadata(box.min),
+            max: vectorMetadata(box.max)
+        };
+    });
+}
+
+function refreshConstraintDiagnostics() {
+    const attachments = sceneConstraints.filter((entry) => entry.type === "attachment").map((entry) => ({
+        id: entry.id,
+        object_id: entry.object_id,
+        host_object_id: entry.host_object_id,
+        effector: entry.effector,
+        residual: +(entry.residual || 0).toFixed(5),
+        enabled: entry.enabled !== false
+    }));
+    const contacts = sceneConstraints.filter((entry) => entry.type === "contact").map((entry) => ({
+        id: entry.id,
+        host_object_id: entry.host_object_id,
+        effector: entry.effector,
+        target: entry.target.slice(0, 3),
+        tolerance: entry.tolerance,
+        residual: +(entry.residual || 0).toFixed(5),
+        within_tolerance: (entry.residual || 0) <= (entry.tolerance || 0.01) + 0.025,
+        enabled: entry.enabled !== false
+    }));
+    return {
+        schema: "poser3d-constraints/v1",
+        attachment_count: attachments.length,
+        contact_count: contacts.length,
+        max_attachment_residual: attachments.reduce((best, entry) => Math.max(best, entry.residual), 0),
+        max_contact_residual: contacts.reduce((best, entry) => Math.max(best, entry.residual), 0),
+        attachments,
+        contacts,
+        character_regions: characterLayoutRegions(),
+        layout_aids_enabled: layoutAidsEnabled
+    };
+}
+
+function serializedConstraints() {
+    return sceneConstraints.map((entry) => JSON.parse(JSON.stringify({ ...entry, residual: undefined })));
+}
+
+function updateLayoutAids() {
+    const characters = sceneRegistry.filter((item) => item.isPoserCharacter && item.root);
+    const activeIds = new Set(characters.map((item) => String(item.id)));
+    layoutAidHelpers.forEach((helper, id) => {
+        if (!layoutAidsEnabled || !activeIds.has(id)) {
+            scene.remove(helper);
+            layoutAidHelpers.delete(id);
+        }
+    });
+    if (!layoutAidsEnabled) return;
+    characters.forEach((item) => {
+        const id = String(item.id);
+        let helper = layoutAidHelpers.get(id);
+        if (!helper) {
+            helper = new THREE.Box3Helper(new THREE.Box3(), 0x56c2ff);
+            helper.userData.poser3dEnvironment = true;
+            helper.name = `__Poser3DLayoutAid_${id}__`;
+            layoutAidHelpers.set(id, helper);
+            scene.add(helper);
+        }
+        helper.box.setFromObject(item.root);
+        helper.visible = item.root.visible !== false;
+    });
+}
+
+function setLayoutAidsVisible(enabled, options = {}) {
+    layoutAidsEnabled = enabled === true;
+    if (layoutAidsToggle) layoutAidsToggle.checked = layoutAidsEnabled;
+    updateLayoutAids();
+    if (options.markDirty !== false) markSceneDirty();
+    return layoutAidsEnabled;
+}
+
+function populateConstraintObjectOptions() {
+    if (!constraintObjectSelect) return;
+    const previous = constraintObjectSelect.value;
+    constraintObjectSelect.replaceChildren();
+    const objects = sceneRegistry.filter((item) => !item.isPoserCharacter);
+    if (!objects.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "No prop objects";
+        constraintObjectSelect.appendChild(option);
+        return;
+    }
+    objects.forEach((item) => {
+        const option = document.createElement("option");
+        option.value = String(item.id);
+        option.textContent = item.name;
+        constraintObjectSelect.appendChild(option);
+    });
+    if (objects.some((item) => String(item.id) === previous)) constraintObjectSelect.value = previous;
+}
+
+if (btnAttachConstraint) {
+    btnAttachConstraint.addEventListener("click", () => {
+        createAttachmentConstraint(constraintObjectSelect?.value, constraintBoneSelect?.value || "left_hand");
+    });
+}
+if (btnPinContact) {
+    btnPinContact.addEventListener("click", () => {
+        pinContactConstraint(constraintBoneSelect?.value || "left_hand");
+    });
+}
+if (layoutAidsToggle) {
+    layoutAidsToggle.addEventListener("change", () => setLayoutAidsVisible(layoutAidsToggle.checked));
+}
+
+window.Poser3DConstraints = {
+    list: function () { return serializedConstraints(); },
+    createAttachment: createAttachmentConstraint,
+    pinContact: pinContactConstraint,
+    diagnostics: refreshConstraintDiagnostics,
+    clear: function (options = {}) {
+        sceneConstraints = [];
+        if (options.markDirty !== false && !options.silent) markSceneDirty();
+    },
+    setLayoutAidsVisible,
+    layoutAidsVisible: function () { return layoutAidsEnabled; },
+    apply: applySceneConstraints
+};
 
 // Compact embedded-node wording: the dock wraps at narrow widths, so long
 // action labels are shortened while their tooltips retain the full meaning.
@@ -1589,15 +2192,24 @@ function buildSendReport(controlBundle = null, options = {}) {
 // ============================================================
 function renderForExport() {
     const draw = () => {
-        if (bgExportEnabled) {
-            // Include the background in the output
-            renderer.render(scene, camera);
-        } else {
-            // Visual-only background — export with a solid color
-            const savedBg = scene.background;
-            scene.background = SCENE_BG_SOLID;
-            renderer.render(scene, camera);
-            scene.background = savedBg;
+        const helperWasVisible = renderCameraHelper.visible;
+        const layoutAidVisibility = [...layoutAidHelpers.values()].map((helper) => helper.visible);
+        renderCameraHelper.visible = false;
+        [...layoutAidHelpers.values()].forEach((helper) => { helper.visible = false; });
+        try {
+            if (bgExportEnabled) {
+                // Include the background in the output
+                renderer.render(scene, renderCamera);
+            } else {
+                // Visual-only background — export with a solid color
+                const savedBg = scene.background;
+                scene.background = SCENE_BG_SOLID;
+                renderer.render(scene, renderCamera);
+                scene.background = savedBg;
+            }
+        } finally {
+            renderCameraHelper.visible = helperWasVisible;
+            [...layoutAidHelpers.values()].forEach((helper, index) => { helper.visible = layoutAidVisibility[index]; });
         }
     };
     if (window.SkeletonRig && typeof window.SkeletonRig.withoutHelpers === "function") {
@@ -1803,6 +2415,17 @@ function cameraMetadata() {
     };
 }
 
+function renderCameraMetadata() {
+    syncRenderCameraState();
+    return {
+        locked: renderCameraLocked,
+        position: vectorMetadata(renderCamera.position),
+        quaternion: quaternionMetadata(renderCamera.quaternion),
+        fov: metadataNumber(renderCamera.fov, 2),
+        aspect: metadataNumber(renderCamera.aspect, 5)
+    };
+}
+
 function objectMetadata() {
     return sceneRegistry.map((item) => {
         const bonePose = captureBonePose(item.root);
@@ -1823,7 +2446,7 @@ function objectMetadata() {
             facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
             facing_label: item.isPoserCharacter ? facingLabel(objectYawDegrees(item)) : null,
             visible: item.root.visible !== false,
-            spatial: window.Poser3DControlPasses?.projectObjectSpatial?.(item, camera, targetWidth, targetHeight) || undefined,
+            spatial: window.Poser3DControlPasses?.projectObjectSpatial?.(item, renderCamera, targetWidth, targetHeight) || undefined,
             material_mode: currentMaterialMode(),
             asset_report: item.assetReport || undefined,
             animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
@@ -1861,6 +2484,7 @@ function buildPromptHint(camera, objects, rig) {
 
 function buildSceneMetadata(nodeId, options = {}) {
     const includePortableAssets = options.includePortableAssets === true;
+    syncRenderCameraState();
     const camera = cameraMetadata();
     const objects = objectMetadata();
     const rig = window.SkeletonRig?.getPoseMetadata?.() || { active: false, bone_count: 0, bones: [] };
@@ -1878,6 +2502,7 @@ function buildSceneMetadata(nodeId, options = {}) {
             background_included: bgExportEnabled
         },
         camera,
+        render_camera: renderCameraMetadata(),
         lighting: {
             key_intensity: metadataNumber(dirLight.intensity, 3),
             ambient_intensity: metadataNumber(ambientLight.intensity, 3)
@@ -1903,6 +2528,12 @@ function buildSceneMetadata(nodeId, options = {}) {
             plan_view: planViewEnabled,
             grid_snap: gridSnapEnabled,
             grid_step: PLAN_GRID_STEP
+        },
+        constraints: {
+            schema: "poser3d-constraints/v1",
+            constraints: serializedConstraints(),
+            layout_aids_enabled: layoutAidsEnabled,
+            diagnostics: refreshConstraintDiagnostics()
         },
         objects,
         active_object: activeItem ? {
@@ -2022,7 +2653,7 @@ function removeRegistryItem(item) {
     if (activeItem === item) setActiveItem(null);
     if (bodyItem === item) bodyItem = builtInCharacters()[0] || null;
     if (item.assetId && !sceneRegistry.some((entry) => entry.assetId === item.assetId)) {
-        portableAssets.delete(item.assetId);
+        retainOrphanedAsset(item.assetId);
     }
 }
 
@@ -2036,7 +2667,7 @@ function ensureWorkflowAssets(sceneData) {
             clearAssetRestoreIssue(`missing-${assetId}`);
             return;
         }
-        const asset = assets[assetId];
+        const asset = assets[assetId] || portableAssets.get(assetId);
         const objectName = objectState.name || asset?.file_name || asset?.name || assetId;
         if (!asset?.data_url) {
             waiting = true;
@@ -2139,6 +2770,7 @@ function updateBackgroundControls(hasBackground) {
     if (btnBgRemove) btnBgRemove.style.display = hasBackground ? "" : "none";
     if (btnBgExportToggle) btnBgExportToggle.style.display = hasBackground ? "" : "none";
     if (btnBgLoad) btnBgLoad.style.opacity = hasBackground ? "0.65" : "";
+    if (btnFitBackgroundResolution) btnFitBackgroundResolution.disabled = !hasBackground;
 }
 
 function restoreBackgroundState(sceneData) {
@@ -2147,7 +2779,7 @@ function restoreBackgroundState(sceneData) {
         if (currentBgBase64) {
             scene.background = SCENE_BG_SOLID;
             currentBgBase64 = "";
-            if (currentBgAsset) portableAssets.delete(currentBgAsset.id);
+            if (currentBgAsset) retainOrphanedAsset(currentBgAsset.id);
             currentBgAsset = null;
         }
         bgExportEnabled = false;
@@ -2155,7 +2787,7 @@ function restoreBackgroundState(sceneData) {
         return;
     }
 
-    const asset = (sceneData.assets || {})[background.asset_id];
+    const asset = (sceneData.assets || {})[background.asset_id] || portableAssets.get(background.asset_id);
     if (!asset?.data_url) {
         const objectName = background.file_name || "background image";
         const reason = asset?.omitted_reason || "the workflow does not contain embedded image data for the background";
@@ -2172,8 +2804,13 @@ function restoreBackgroundState(sceneData) {
         restoredBackgroundKey = key;
         currentBgBase64 = asset.data_url;
         currentBgAsset = { ...asset };
+        unretainOrphanedAsset(asset.id);
         portableAssets.set(asset.id, currentBgAsset);
         new THREE.TextureLoader().load(asset.data_url, (texture) => {
+            if (currentBgAsset) {
+                currentBgAsset.width = currentBgAsset.width || texture.image?.naturalWidth || texture.image?.width || null;
+                currentBgAsset.height = currentBgAsset.height || texture.image?.naturalHeight || texture.image?.height || null;
+            }
             scene.background = texture;
             markSceneDirty();
         }, undefined, (error) => {
@@ -2196,10 +2833,7 @@ function restoreSceneState(sceneData) {
 
     const render = sceneData.render || {};
     if (resSelector && render.width && render.height) {
-        const value = `${render.width}x${render.height}`;
-        if ([...resSelector.options].some((option) => option.value === value) && resSelector.value !== value) {
-            resSelector.value = value;
-        }
+        ensureResolutionOption(Math.round(render.width), Math.round(render.height));
         updateResolution();
     }
 
@@ -2218,6 +2852,20 @@ function restoreSceneState(sceneData) {
 
     if (sceneData.lens && window.LensCamera?.setState) {
         window.LensCamera.setState(sceneData.lens);
+    }
+
+    if (sceneData.render_camera && typeof sceneData.render_camera === "object") {
+        const renderState = sceneData.render_camera;
+        setRenderCameraLocked(renderState.locked === true, { markDirty: false, announce: false });
+        if (arrayIsVector(renderState.position)) renderCamera.position.fromArray(renderState.position.slice(0, 3));
+        if (Array.isArray(renderState.quaternion) && renderState.quaternion.length >= 4) renderCamera.quaternion.fromArray(renderState.quaternion.slice(0, 4));
+        if (Number.isFinite(renderState.fov)) renderCamera.fov = renderState.fov;
+        renderCamera.aspect = targetWidth / targetHeight;
+        renderCamera.updateProjectionMatrix();
+        renderCamera.updateMatrixWorld(true);
+        syncRenderCameraState();
+    } else {
+        setRenderCameraLocked(false, { markDirty: false, announce: false });
     }
 
     restoreBackgroundState(sceneData);
@@ -2278,6 +2926,13 @@ function restoreSceneState(sceneData) {
         setPlanViewEnabled(building.plan_view === true, { announce: false, markDirty: false });
     }
 
+    const constraintState = sceneData.constraints || {};
+    sceneConstraints = Array.isArray(constraintState.constraints)
+        ? constraintState.constraints.map((entry) => ({ ...entry, residual: 0 }))
+        : [];
+    setLayoutAidsVisible(constraintState.layout_aids_enabled === true, { markDirty: false });
+    applySceneConstraints();
+
     sceneRegistry.forEach((entry) => entry.root.updateMatrixWorld(true));
     updateFacingControls();
     updateChildSizeControls();
@@ -2329,14 +2984,7 @@ async function sendMemoryToNode() {
     let controlBundle = null;
     let controlCaptureError = "";
     try {
-        controlBundle = window.Poser3DControlPasses?.capture({
-            scene,
-            camera,
-            renderer,
-            registry: sceneRegistry,
-            width: targetWidth,
-            height: targetHeight
-        }) || null;
+        controlBundle = captureRenderControlBundle({ width: targetWidth, height: targetHeight });
     } catch (error) {
         controlCaptureError = error?.message || String(error);
         console.warn("3D Poser control-pack capture failed:", error);
@@ -2425,6 +3073,216 @@ async function showSendReport() {
     replaceListItems("send-report-warnings", backendReport?.warnings?.length ? backendReport.warnings : localReport.validation.warnings, "No validation warnings.", "send-report-muted");
 }
 
+// ============================================================
+// EDITOR HISTORY — scene-scoped undo/redo snapshots. Snapshots use the
+// additive scene-metadata model and deliberately exclude embedded asset
+// data URLs so large GLBs/textures are not duplicated in memory.
+// ============================================================
+const HISTORY_LIMIT = 100;
+const HISTORY_COMMIT_DELAY = 35;
+let historyPast = [];
+let historyFuture = [];
+let historyCurrent = null;
+let historyTimer = null;
+let historyApplying = false;
+let historyStartupBaselinePending = true;
+
+function cloneHistoryState(state) {
+    return JSON.parse(JSON.stringify(state));
+}
+
+function captureExactBonePose(root) {
+    const bones = [];
+    root?.traverse?.((object) => {
+        if (!object.isBone) return;
+        bones.push({
+            name: object.name || object.uuid,
+            parent: object.parent && object.parent.isBone ? (object.parent.name || object.parent.uuid) : null,
+            position: exactVectorState(object.position),
+            quaternion: exactQuaternionState(object.quaternion),
+            scale: exactVectorState(object.scale)
+        });
+    });
+    return bones;
+}
+
+function captureHistoryState() {
+    const state = buildSceneMetadata("editor-history");
+    delete state.prompt_hint;
+    delete state.assets;
+    // Per-object bone poses above are authoritative for history. The global
+    // rig metadata is intentionally rounded for transport and would otherwise
+    // overwrite exact bone transforms during undo/redo restore.
+    state.rig = { active: false, bone_count: 0, bones: [] };
+    state.camera.position = exactVectorState(camera.position);
+    state.camera.target = exactVectorState(controls.target);
+    state.render_camera = renderCameraState();
+    state.objects.forEach((entry, index) => {
+        const item = sceneRegistry[index];
+        if (!item || String(item.id) !== String(entry.object_id)) return;
+        entry.position = exactVectorState(item.root.position);
+        entry.quaternion = exactQuaternionState(item.root.quaternion);
+        entry.scale = exactVectorState(item.root.scale);
+        const bonePose = captureExactBonePose(item.root);
+        if (bonePose.length) entry.bone_pose = bonePose;
+    });
+    return cloneHistoryState(state);
+}
+
+function historyStateKey(state) {
+    return JSON.stringify(state);
+}
+
+function updateHistoryButtons() {
+    const undoButton = document.getElementById("btn-undo");
+    const redoButton = document.getElementById("btn-redo");
+    if (undoButton) undoButton.disabled = historyPast.length === 0;
+    if (redoButton) redoButton.disabled = historyFuture.length === 0;
+}
+
+function resetHistoryBaseline() {
+    try {
+        historyCurrent = captureHistoryState();
+    } catch (error) {
+        console.warn("3D Poser history baseline capture failed:", error);
+        historyCurrent = null;
+    }
+    historyPast = [];
+    historyFuture = [];
+    updateHistoryButtons();
+}
+
+function commitHistory() {
+    if (historyApplying) return false;
+    let next;
+    try {
+        next = captureHistoryState();
+    } catch (error) {
+        console.warn("3D Poser history capture failed:", error);
+        return false;
+    }
+    if (!historyCurrent) {
+        historyCurrent = next;
+        updateHistoryButtons();
+        return false;
+    }
+    if (historyStateKey(next) === historyStateKey(historyCurrent)) return false;
+    historyPast.push(historyCurrent);
+    while (historyPast.length > HISTORY_LIMIT) historyPast.shift();
+    historyFuture = [];
+    historyCurrent = next;
+    updateHistoryButtons();
+    return true;
+}
+
+function scheduleHistoryCommit() {
+    if (historyApplying) return;
+    clearTimeout(historyTimer);
+    historyTimer = setTimeout(commitHistory, HISTORY_COMMIT_DELAY);
+}
+
+let historyRestoreToken = 0;
+
+function applyHistoryState(state) {
+    const next = cloneHistoryState(state);
+    const token = ++historyRestoreToken;
+    let attempts = 0;
+    historyApplying = true;
+
+    const finish = (completed) => {
+        if (token !== historyRestoreToken) return;
+        historyApplying = false;
+        historyCurrent = next;
+        updateHistoryButtons();
+        markSceneDirty();
+        if (!completed) console.warn("3D Poser history restore timed out waiting for asynchronous scene assets.");
+    };
+
+    const attempt = () => {
+        if (token !== historyRestoreToken) return;
+        attempts += 1;
+        let restored = false;
+        try {
+            restored = restoreSceneState(next);
+        } catch (error) {
+            console.warn("3D Poser history restore failed:", error);
+        }
+        if (restored) {
+            finish(true);
+        } else if (attempts >= 40) {
+            finish(false);
+        } else {
+            setTimeout(attempt, 150);
+        }
+    };
+    attempt();
+}
+
+function undoHistory() {
+    if (!historyPast.length || !historyCurrent) return false;
+    clearTimeout(historyTimer);
+    commitHistory();
+    const previous = historyPast.pop();
+    if (!previous) return false;
+    historyFuture.push(historyCurrent);
+    while (historyFuture.length > HISTORY_LIMIT) historyFuture.shift();
+    applyHistoryState(previous);
+    showStatus("Undo");
+    return true;
+}
+
+function redoHistory() {
+    if (!historyFuture.length || !historyCurrent) return false;
+    clearTimeout(historyTimer);
+    commitHistory();
+    const next = historyFuture.pop();
+    if (!next) return false;
+    historyPast.push(historyCurrent);
+    while (historyPast.length > HISTORY_LIMIT) historyPast.shift();
+    applyHistoryState(next);
+    showStatus("Redo");
+    return true;
+}
+
+function historyContainsAssetData(value) {
+    if (!value || typeof value !== "object") return false;
+    if (typeof value.data_url === "string" && value.data_url.startsWith("data:")) return true;
+    return Object.values(value).some((entry) => historyContainsAssetData(entry));
+}
+
+window.Poser3DHistory = {
+    undo: undoHistory,
+    redo: redoHistory,
+    commit: commitHistory,
+    reset: resetHistoryBaseline,
+    canUndo: () => historyPast.length > 0,
+    canRedo: () => historyFuture.length > 0,
+    debugInfo: () => ({
+        entries: historyPast.length,
+        redoEntries: historyFuture.length,
+        containsPortableAssetData: historyContainsAssetData(historyCurrent) || historyPast.some(historyContainsAssetData) || historyFuture.some(historyContainsAssetData)
+    })
+};
+
+const btnUndoHistory = document.getElementById("btn-undo");
+const btnRedoHistory = document.getElementById("btn-redo");
+if (btnUndoHistory) btnUndoHistory.addEventListener("click", undoHistory);
+if (btnRedoHistory) btnRedoHistory.addEventListener("click", redoHistory);
+window.addEventListener("keydown", (event) => {
+    if (!event.ctrlKey || event.altKey) return;
+    const targetTag = event.target?.tagName;
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(targetTag) || event.target?.isContentEditable) return;
+    const key = event.key.toLowerCase();
+    const isUndo = key === "z" && !event.shiftKey;
+    const isRedo = key === "y" || (key === "z" && event.shiftKey);
+    if (!isUndo && !isRedo) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isUndo) undoHistory();
+    else redoHistory();
+}, true);
+updateHistoryButtons();
+
 // ComfyUI users expect Run to use the node's current state. Sync editor
 // changes automatically after interactions settle; the manual Send button
 // remains available as an explicit fallback.
@@ -2453,6 +3311,7 @@ async function autoSyncScene() {
 }
 
 function markSceneDirty() {
+    scheduleHistoryCommit();
     if (!autoSyncEnabled) return;
     clearTimeout(autoSyncTimer);
     autoSyncTimer = setTimeout(autoSyncScene, 800);
@@ -2580,9 +3439,7 @@ if (btnConfirmClear && modal) {
         dragTarget = null;
         controls.enabled = true;
 
-        for (const [id, asset] of portableAssets) {
-            if (asset.kind === "model") portableAssets.delete(id);
-        }
+        pruneRetainedOrphanedAssets();
         refreshSceneGraph();
 
         fetch("/Poser3D/ClearGLB", { method: "POST" }).catch(() => {});
@@ -2650,9 +3507,10 @@ if (btnBgLoad && bgUploadInput) {
         // Convert to Base64 to synchronize with the node
         const reader = new FileReader();
         reader.onload = (re) => {
+            const previousBackgroundId = currentBgAsset?.id || null;
             currentBgBase64 = String(re.target.result || "");
             currentBgAsset = {
-                id: "background",
+                id: `background-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
                 kind: "background",
                 name: file.name.replace(/\.[^/.]+$/, "") || "background",
                 file_name: file.name,
@@ -2663,6 +3521,8 @@ if (btnBgLoad && bgUploadInput) {
                 data_url: currentBgBase64
             };
             portableAssets.set(currentBgAsset.id, currentBgAsset);
+            unretainOrphanedAsset(currentBgAsset.id);
+            if (previousBackgroundId && previousBackgroundId !== currentBgAsset.id) retainOrphanedAsset(previousBackgroundId);
             // Immediately synchronize with the server for the node secondary output
             syncBgWithBackend();
             markSceneDirty();
@@ -2673,9 +3533,14 @@ if (btnBgLoad && bgUploadInput) {
         const loader = new THREE.TextureLoader();
         loader.load(url, (texture) => {
             URL.revokeObjectURL(url);
+            if (currentBgAsset) {
+                currentBgAsset.width = texture.image?.naturalWidth || texture.image?.width || null;
+                currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
+            }
             scene.background = texture;
             if (btnBgRemove)       btnBgRemove.style.display       = "";
             if (btnBgExportToggle) btnBgExportToggle.style.display = "";
+            updateBackgroundControls(true);
             btnBgLoad.style.opacity = "0.65";
             showStatus(`Background '${file.name}' loaded.`);
         }, undefined, () => {
@@ -2707,7 +3572,7 @@ if (btnBgRemove) {
     btnBgRemove.addEventListener("click", () => {
         scene.background = SCENE_BG_SOLID;
         currentBgBase64 = ""; // Clear the background reference
-        if (currentBgAsset) portableAssets.delete(currentBgAsset.id);
+        if (currentBgAsset) retainOrphanedAsset(currentBgAsset.id);
         currentBgAsset = null;
         syncBgWithBackend(); // Synchronize the removal (sends an empty string)
         markSceneDirty();
@@ -2715,6 +3580,7 @@ if (btnBgRemove) {
         if (btnBgLoad)          btnBgLoad.style.opacity          = "";
         if (btnBgRemove)        btnBgRemove.style.display        = "none";
         if (btnBgExportToggle)  btnBgExportToggle.style.display  = "none";
+        updateBackgroundControls(false);
         // Reset the toggle when removing the background
         bgExportEnabled = false;
         btnBgExportToggle.classList.remove("bg-export-toggle--on");
@@ -2747,9 +3613,30 @@ function animate() {
     requestAnimationFrame(animate);
     if (document.hidden) return;
     controls.update();
+    applySceneConstraints();
+    updateLayoutAids();
+    syncRenderCameraState();
     updateHUD();
     updatePlanLabels();
     renderer.render(scene, camera);
+    if (renderCameraLocked) {
+        const width = renderer.domElement.width;
+        const height = renderer.domElement.height;
+        const insetWidth = Math.max(96, Math.floor(width * 0.22));
+        const insetHeight = Math.max(96, Math.floor(height * 0.22));
+        const insetX = Math.max(0, width - insetWidth - 8);
+        const insetY = 8;
+        const helperWasVisible = renderCameraHelper.visible;
+        renderCameraHelper.visible = false;
+        renderer.clearDepth();
+        renderer.setScissorTest(true);
+        renderer.setViewport(insetX, insetY, insetWidth, insetHeight);
+        renderer.setScissor(insetX, insetY, insetWidth, insetHeight);
+        renderer.render(scene, renderCamera);
+        renderer.setViewport(0, 0, width, height);
+        renderer.setScissorTest(false);
+        renderCameraHelper.visible = helperWasVisible;
+    }
 }
 animate();
 console.log("3D Poser initialized");

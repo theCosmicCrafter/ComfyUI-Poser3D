@@ -60,8 +60,13 @@ Use the editor UI in this order:
 8. Use **Plan view** for top-down layout when precise X/Z placement matters; **Snap grid** quantizes plan-view dragging to half-unit coordinates without changing the underlying scene-coordinate system.
 9. Use **Lock object** for objects that must remain selectable but immune to accidental dragging, facing, scaling, body replacement, whole-object gizmo movement, or rig edits.
 10. Add box/sphere/cylinder/plane primitives only as simple layout blockers or occluders; they are not a modeling system.
-11. Repeat for each character.
-12. Add a background plate only when the workflow intentionally uses it.
+11. Use undo/redo for editor transactions when correcting pose or layout mistakes; do not rely on ComfyUI graph undo for editor-internal pose edits.
+12. Use hand presets and mirror pose as deterministic starting points, then refine with bones or IK targets.
+13. Use frame selected/frame all for navigation, and lock the render camera before inspection moves that must not alter output framing.
+14. Attach props only after placing them in the desired relative position; the attachment preserves that bone-local offset.
+15. Pin hand/foot contacts when a contact point must survive subsequent pose edits, then inspect residual diagnostics instead of assuming exact contact.
+16. Repeat for each character.
+17. Add a background plate only when the workflow intentionally uses it.
 
 For seated poses, prefer **Seated (three-quarter)** or rotate the character to roughly 45°/side-facing. OpenPose does not encode whether a person faces toward or away from the camera; metadata and prompt wording can help, but the raster control itself is direction-ambiguous.
 
@@ -146,6 +151,32 @@ Use **3D Poser | Scene Data** when automation needs typed dimensions, aspect rat
 ### Metadata is not diffusion input
 
 `scene_json`, `control_pack_json`, and `pose_keypoints_json` are structured metadata/interoperability outputs. Do not connect them to ControlNet image inputs. Use image, mask, or tensor outputs for diffusion control.
+
+
+## Interaction automation APIs
+
+Prefer UI actions for normal operation. When browser automation needs deterministic control, these editor APIs are available:
+
+```js
+window.SkeletonRig.applyHandPreset("Fist", "left");
+window.SkeletonRig.mirrorPose();
+window.SkeletonRig.solveIKTarget("lefthand", [x, y, z], { itemId });
+window.Poser3DFraming.frameSelected();
+window.Poser3DFraming.frameAll();
+window.Poser3DFraming.fitToBackground();
+window.Poser3DCamera.setLocked(true);
+window.Poser3DConstraints.createAttachment(propObjectId, "left_hand", { hostObjectId });
+window.Poser3DConstraints.pinContact("left_foot", [x, y, z], { objectId: hostObjectId });
+window.Poser3DConstraints.diagnostics();
+```
+
+Operational rules:
+
+- `solveIKTarget` returns `{ ok, method, error, clamped, bone }`; `method: "analytic"` is the deterministic two-bone path and `iterative-fallback` indicates the irregular-chain fallback.
+- Locked objects reject rig, attachment, and contact mutation. Inspect the returned `reason` rather than retrying blindly.
+- Render-camera lock affects output captures, not editor navigation. Verify `window.Poser3DCamera.isLocked()` and metadata `render_camera.locked` when camera invariance matters.
+- Constraint residuals are diagnostics. A small residual can still be visually acceptable; a zero residual means the deterministic solver reached the target in scene units, not that physics/contact deformation occurred.
+- Constraints and layout aids are safe layout metadata. Do not use them to infer or generate sexual interaction content.
 
 ## Material and asset semantics
 
