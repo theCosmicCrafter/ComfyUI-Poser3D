@@ -388,6 +388,157 @@
         return { near, far, approximate: true, method: "skinned_mesh_vertex_bounds", space: "view", normalized: "camera_near_far" };
     }
 
+    function rounded(value, digits = 4) {
+        return Number.isFinite(value) ? +value.toFixed(digits) : null;
+    }
+
+    function vectorArray(vector, digits = 4) {
+        return [rounded(vector.x, digits), rounded(vector.y, digits), rounded(vector.z, digits)];
+    }
+
+    function semanticTagForItem(item) {
+        if (typeof item.semanticTag === "string" && item.semanticTag.trim()) return item.semanticTag.trim().slice(0, 80);
+        return item.isPoserCharacter ? "character" : "object";
+    }
+
+    function computeObjectWorldGeometry(item, camera) {
+        const root = item?.root;
+        if (!root) return null;
+        root.updateWorldMatrix(true, true);
+        camera.updateMatrixWorld(true);
+        const box = new THREE.Box3();
+        const viewMatrix = camera.matrixWorldInverse;
+        const vertex = new THREE.Vector3();
+        let depthNear = Infinity;
+        let depthFar = -Infinity;
+        let approximate = false;
+        let vertexCount = 0;
+
+        root.traverse((mesh) => {
+            if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
+            const position = mesh.geometry.attributes.position;
+            if (mesh.isSkinnedMesh && typeof mesh.boneTransform === "function") {
+                const stride = Math.max(1, Math.ceil(position.count / 20000));
+                approximate = approximate || stride > 1;
+                for (let index = 0; index < position.count; index += stride) {
+                    mesh.boneTransform(index, vertex);
+                    vertex.applyMatrix4(mesh.matrixWorld);
+                    box.expandByPoint(vertex);
+                    const depth = -vertex.clone().applyMatrix4(viewMatrix).z;
+                    if (Number.isFinite(depth)) {
+                        depthNear = Math.min(depthNear, depth);
+                        depthFar = Math.max(depthFar, depth);
+                    }
+                    vertexCount += 1;
+                }
+                return;
+            }
+            if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+            if (mesh.geometry.boundingBox && !mesh.geometry.boundingBox.isEmpty()) {
+                const meshBox = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+                box.union(meshBox);
+            }
+            const stride = Math.max(1, Math.ceil(position.count / 3000));
+            approximate = approximate || stride > 1;
+            for (let index = 0; index < position.count; index += stride) {
+                vertex.fromBufferAttribute(position, index).applyMatrix4(mesh.matrixWorld).applyMatrix4(viewMatrix);
+                const depth = -vertex.z;
+                if (Number.isFinite(depth)) {
+                    depthNear = Math.min(depthNear, depth);
+                    depthFar = Math.max(depthFar, depth);
+                }
+                vertexCount += 1;
+            }
+        });
+
+        if (box.isEmpty()) return null;
+        if (!Number.isFinite(depthNear) || !Number.isFinite(depthFar)) {
+            depthNear = camera.near;
+            depthFar = Math.max(camera.far, camera.near + 1);
+            approximate = true;
+        }
+        return { box, depthNear, depthFar, approximate, vertexCount };
+    }
+
+    function projectObjectSpatial(item, camera, width, height) {
+        const visible = Boolean(item?.root) && item.root.visible !== false;
+        const base = {
+            object_id: item?.id ?? null,
+            object_name: item?.name || item?.root?.name || null,
+            root_name: item?.root?.name || item?.name || null,
+            asset_id: item?.assetId || null,
+            character_index: item?.isPoserCharacter ? item.characterIndex : null,
+            semantic_tag: semanticTagForItem(item || {}),
+            visible,
+            world_bbox: null,
+            screen_bbox: null,
+            normalized_bbox: null,
+            corners_screen: [],
+            depth_range: null,
+            in_frame: false
+        };
+        const geometry = visible && item?.root ? computeObjectWorldGeometry(item, camera) : null;
+        if (!visible) return base;
+        if (!geometry) return base;
+
+        const box = geometry.box;
+        base.world_bbox = {
+            min: vectorArray(box.min),
+            max: vectorArray(box.max),
+            space: "world"
+        };
+        base.depth_range = {
+            near: rounded(geometry.depthNear),
+            far: rounded(geometry.depthFar),
+            space: "view",
+            approximate: geometry.approximate,
+            method: geometry.vertexCount ? "mesh_vertex_depth" : "camera_clip_fallback"
+        };
+
+        const projected = [];
+        for (const x of [box.min.x, box.max.x]) {
+            for (const y of [box.min.y, box.max.y]) {
+                for (const z of [box.min.z, box.max.z]) {
+                    const world = new THREE.Vector3(x, y, z);
+                    const viewDepth = -world.clone().applyMatrix4(camera.matrixWorldInverse).z;
+                    if (!Number.isFinite(viewDepth) || viewDepth <= 0.0001) continue;
+                    const ndc = world.clone().project(camera);
+                    if (![ndc.x, ndc.y, ndc.z].every(Number.isFinite)) continue;
+                    projected.push([(ndc.x + 1) * width / 2, (1 - ndc.y) * height / 2]);
+                }
+            }
+        }
+        base.corners_screen = projected.map((point) => [rounded(point[0], 3), rounded(point[1], 3)]);
+        if (!projected.length) return base;
+
+        const xs = projected.map((point) => point[0]);
+        const ys = projected.map((point) => point[1]);
+        const x0 = Math.min(...xs);
+        const y0 = Math.min(...ys);
+        const x1 = Math.max(...xs);
+        const y1 = Math.max(...ys);
+        base.screen_bbox = {
+            x0: rounded(x0, 3),
+            y0: rounded(y0, 3),
+            x1: rounded(x1, 3),
+            y1: rounded(y1, 3),
+            width: rounded(x1 - x0, 3),
+            height: rounded(y1 - y0, 3),
+            center: [rounded((x0 + x1) / 2, 3), rounded((y0 + y1) / 2, 3)]
+        };
+        base.normalized_bbox = {
+            x0: rounded(x0 / width, 6),
+            y0: rounded(y0 / height, 6),
+            x1: rounded(x1 / width, 6),
+            y1: rounded(y1 / height, 6),
+            width: rounded((x1 - x0) / width, 6),
+            height: rounded((y1 - y0) / height, 6),
+            center: [rounded((x0 + x1) / 2 / width, 6), rounded((y0 + y1) / 2 / height, 6)]
+        };
+        base.in_frame = x1 >= 0 && x0 <= width && y1 >= 0 && y0 <= height;
+        return base;
+    }
+
     function makeAnimaShadedMaterial() {
         const material = new THREE.MeshPhongMaterial({
             color: 0xd9b77f,
@@ -493,6 +644,8 @@
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             pose_label: item.poseLabel || null,
             facing_degrees: window.Poser3DFacing?.yawDegrees ? window.Poser3DFacing.yawDegrees(item) : null,
+            semantic_tag: semanticTagForItem(item),
+            visible: item.root.visible !== false,
             color: colorForIndex(index)
         }));
         registry.forEach((item, index) => {
@@ -573,6 +726,10 @@
                 scene.overrideMaterial = null;
 
                 const labelPass = captureLabelPass(renderer, scene, camera, visibleRegistry, width, height);
+                const spatialObjects = visibleRegistry.map((item) => projectObjectSpatial(item, camera, width, height));
+                labelPass.objects.forEach((entry, index) => {
+                    entry.spatial = spatialObjects[index] || null;
+                });
                 const people = visibleRegistry.map((item) => personKeypoints(item, camera, width, height)).filter(Boolean);
                 const keypoints = {
                     version: "poser3d-openpose/v1",
@@ -594,6 +751,19 @@
                         label_id: labelPass.dataUrl
                     },
                     objects: labelPass.objects,
+                    spatial: {
+                        schema: "poser3d-spatial/v1",
+                        coordinate_space: {
+                            screen_origin: "top_left",
+                            x_axis: "right",
+                            y_axis: "down",
+                            units: "pixels",
+                            bbox_edges: "continuous canvas coordinates in the range [0,width] x [0,height]"
+                        },
+                        width,
+                        height,
+                        objects: spatialObjects
+                    },
                     keypoints,
                     depth_range: {
                         near: +range.near.toFixed(4),
@@ -628,5 +798,5 @@
         }
     }
 
-    window.Poser3DControlPasses = { capture: captureControlPack, inspectRig, normalizeBoneMap };
+    window.Poser3DControlPasses = { capture: captureControlPack, inspectRig, normalizeBoneMap, projectObjectSpatial };
 })();

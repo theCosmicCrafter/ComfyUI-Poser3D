@@ -1,4 +1,5 @@
 import base64
+import copy
 import json
 import re
 from io import BytesIO
@@ -411,6 +412,42 @@ class Poser3D(io.ComfyNode):
                 person[key] = flip_flat(person.get(key))
         return flipped
 
+    @staticmethod
+    def flip_spatial_metadata(spatial, width):
+        if not isinstance(spatial, dict):
+            return spatial
+        flipped = copy.deepcopy(spatial)
+
+        def finite_number(value):
+            return value if isinstance(value, (int, float)) else None
+
+        screen = flipped.get("screen_bbox")
+        if isinstance(screen, dict):
+            x0 = finite_number(screen.get("x0"))
+            x1 = finite_number(screen.get("x1"))
+            if x0 is not None and x1 is not None:
+                screen["x0"], screen["x1"] = width - x1, width - x0
+            center = screen.get("center")
+            if isinstance(center, list) and center and isinstance(center[0], (int, float)):
+                center[0] = width - center[0]
+
+        normalized = flipped.get("normalized_bbox")
+        if isinstance(normalized, dict):
+            x0 = finite_number(normalized.get("x0"))
+            x1 = finite_number(normalized.get("x1"))
+            if x0 is not None and x1 is not None:
+                normalized["x0"], normalized["x1"] = 1.0 - x1, 1.0 - x0
+            center = normalized.get("center")
+            if isinstance(center, list) and center and isinstance(center[0], (int, float)):
+                center[0] = 1.0 - center[0]
+
+        corners = flipped.get("corners_screen")
+        if isinstance(corners, list):
+            for point in corners:
+                if isinstance(point, list) and point and isinstance(point[0], (int, float)):
+                    point[0] = width - point[0]
+        return flipped
+
     @classmethod
     def decode_control_bundle(cls, bundle, flip, width, height):
         bundle = cls.normalize_control_bundle(bundle)
@@ -437,6 +474,14 @@ class Poser3D(io.ComfyNode):
 
         object_entries = bundle.get("objects", []) if available else []
         object_entries = [entry for entry in object_entries if isinstance(entry, dict)]
+        if flip:
+            flipped_entries = []
+            for entry in object_entries:
+                copied = dict(entry)
+                if isinstance(copied.get("spatial"), dict):
+                    copied["spatial"] = cls.flip_spatial_metadata(copied["spatial"], width)
+                flipped_entries.append(copied)
+            object_entries = flipped_entries
         if label_img is not None:
             label_arr = np.array(label_img)
             labels = np.rint(label_arr[:, :, 0]).astype(np.int32)
@@ -463,19 +508,22 @@ class Poser3D(io.ComfyNode):
                 alpha = torch.zeros((1, height, width), dtype=torch.float32)
             color_arr = np.zeros((height, width, 3), dtype=np.uint8)
             manifest_objects = []
+            spatial_objects = []
             for mask_index, entry in enumerate(used_entries):
                 label = int(entry.get("label", mask_index + 1))
                 color = cls.parse_hex_color(entry.get("color"), cls.fallback_palette(mask_index))
                 color_arr[labels == label] = color
-                clean_entry = {key: entry.get(key) for key in ("index", "label", "id", "name", "root_name", "asset_id", "character_index", "body_variant", "color") if key in entry}
+                clean_entry = {key: entry.get(key) for key in ("index", "label", "id", "name", "root_name", "asset_id", "character_index", "body_variant", "pose_label", "facing_degrees", "semantic_tag", "visible", "color", "spatial") if key in entry}
                 clean_entry["mask_index"] = mask_index
                 manifest_objects.append(clean_entry)
+                spatial_objects.append(entry.get("spatial") if isinstance(entry.get("spatial"), dict) else None)
             color_id = torch.from_numpy(color_arr.astype(np.float32) / 255.0)[None,]
         else:
             object_masks = torch.zeros((1, height, width), dtype=torch.float32)
             alpha = torch.zeros((1, height, width), dtype=torch.float32)
             color_id = cls.black_image(width, height)
             manifest_objects = []
+            spatial_objects = []
 
         passes_available = sorted(bundle.get("passes", {}).keys()) if available else []
         people = keypoints.get("people", []) if isinstance(keypoints, dict) else []
@@ -486,6 +534,19 @@ class Poser3D(io.ComfyNode):
             "height": height,
             "object_count": len(manifest_objects),
             "objects": manifest_objects,
+            "spatial": {
+                "schema": "poser3d-spatial/v1",
+                "coordinate_space": (bundle.get("spatial", {}).get("coordinate_space") if available and isinstance(bundle.get("spatial"), dict) else {}) or {
+                    "screen_origin": "top_left",
+                    "x_axis": "right",
+                    "y_axis": "down",
+                    "units": "pixels",
+                    "bbox_edges": "continuous canvas coordinates in the range [0,width] x [0,height]"
+                },
+                "width": width,
+                "height": height,
+                "objects": spatial_objects,
+            },
             "people_count": len(people) if isinstance(people, list) else 0,
             "passes": passes_available,
             "depth_range": bundle.get("depth_range", {}) if available else {},

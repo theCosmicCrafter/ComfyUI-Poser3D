@@ -1502,6 +1502,7 @@ function objectMetadata() {
             facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
             facing_label: item.isPoserCharacter ? facingLabel(objectYawDegrees(item)) : null,
             visible: item.root.visible !== false,
+            spatial: window.Poser3DControlPasses?.projectObjectSpatial?.(item, camera, targetWidth, targetHeight) || undefined,
             material_mode: currentMaterialMode(),
             asset_report: item.assetReport || undefined,
             animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
