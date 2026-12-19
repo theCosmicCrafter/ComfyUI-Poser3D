@@ -45,6 +45,8 @@ Use `shaded_mesh_image` only for adapters explicitly trained on shaded 3D body o
 
 ### Multi-object scenes and regional prompting
 
+The editor's **Characters** selector creates up to four independent built-in mannequins on one canvas. Every rigged character is captured as a separate OpenPose person in the same combined control image and as a separate object mask. Built-in people and label objects carry stable `character_index` and `body_variant` metadata; custom uploaded models remain ordinary objects and are not counted by the selector.
+
 Use `object_masks` directly when a workflow accepts masks. Use **3D Poser | Region Composer** when a color-region workflow is easier to wire. `control_pack_json` defines the object order:
 
 ```text
@@ -101,7 +103,7 @@ Model files are intentionally not bundled or auto-downloaded. Large control mode
   "width": 720,
   "height": 960,
   "object_count": 1,
-  "objects": [{"mask_index": 0, "label": 1, "name": "Female mannequin", "color": "#ea3232"}],
+  "objects": [{"mask_index": 0, "label": 1, "name": "Female mannequin", "character_index": 1, "body_variant": "female", "color": "#ea3232"}],
   "people_count": 1,
   "passes": ["depth", "label_id", "normal", "openpose", "shaded_mesh"],
   "depth_range": {"near": 4.0, "far": 6.0, "space": "view", "normalized": "camera_near_far", "approximate": true}

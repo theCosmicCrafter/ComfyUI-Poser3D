@@ -361,7 +361,7 @@ class Poser3D(io.ComfyNode):
                 label = int(entry.get("label", mask_index + 1))
                 color = cls.parse_hex_color(entry.get("color"), cls.fallback_palette(mask_index))
                 color_arr[labels == label] = color
-                clean_entry = {key: entry.get(key) for key in ("index", "label", "id", "name", "root_name", "asset_id", "color") if key in entry}
+                clean_entry = {key: entry.get(key) for key in ("index", "label", "id", "name", "root_name", "asset_id", "character_index", "body_variant", "color") if key in entry}
                 clean_entry["mask_index"] = mask_index
                 manifest_objects.append(clean_entry)
             color_id = torch.from_numpy(color_arr.astype(np.float32) / 255.0)[None,]

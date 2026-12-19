@@ -13,6 +13,7 @@
 - WebGL viewport powered by **Three.js** with shadows and anti-aliasing
 - **OrbitControls**: Rotate (Left), Dolly (Scroll), Pan (Right)
 - Load **GLB / GLTF** models via dock upload; the latest model is persisted between sessions. Self-contained `.glb` files are the portable workflow format; `.gltf` files with external buffer/texture files cannot embed those external dependencies in a workflow
+- **Characters selector**: choose 0–4 built-in mannequin characters on one canvas; each is independently selectable, poseable, placed, persisted, and captured as a separate OpenPose person/object mask
 - **Scene Hierarchy Panel**: list, select, and remove scene objects; compact embedded nodes expose it through the **Scene** toggle instead of hiding object control
 - **Background Plate**: load PNG/JPG as backdrop; optional inclusion in exports
 - **Light Intensity Slider**: persisted in `localStorage`
@@ -32,7 +33,7 @@ The pose library now includes a deterministic, model-measured preset system rath
 
 These presets are starting points for posing, not locked poses: select any joint afterward and continue editing normally. Floor, kneeling, and swimming presets also correct foot orientation instead of leaving feet rigidly attached to the shin direction. The bundled Female and Male bodies share the same skeleton; switching bodies preserves the complete pose, including root height/offset. Presets require the standard bone names used by the bundled bodies; arbitrary custom rigs without those names can still be posed manually and saved as user poses.
 
-**Usage:** The default figure loads with its joints visible. Click a joint, then drag a rotation ring or use the X/Y/Z sliders to pose it.
+**Usage:** The default figure loads with its joints visible. Click a joint, then drag a rotation ring or use the X/Y/Z sliders to pose it. For multiple people, set **Characters** to the number of built-in mannequins, select each character in the scene hierarchy, pose it, and use **Move object** for whole-character placement. The Body selector changes the selected character; with multiple characters and no character selected, it sets the variant used by newly added characters.
 **Auto-sync** is enabled by default, so posing/camera/scene changes are pushed into the node automatically after interaction settles. Use **Send to node** as a manual fallback, or **Send + Run** to push the current pose and queue the workflow.
 The editor chrome follows the ComfyUI light/dark palette live when embedded and falls back to the operating-system preference when opened standalone.
 
@@ -95,7 +96,7 @@ The **3D Poser** editor node stays compact so its embedded preview remains large
 | `pose_keypoints_json` | OpenPose-compatible JSON with exact projected body and hand keypoints |
 | `control_pack_json` | Binary-free manifest: object order, labels, dimensions, depth range, pass availability, and recommended use |
 
-All expanded spatial outputs share the same dimensions and camera, so they can be routed independently into modern multi-ControlNet, adapter, regional-prompting, reference, or img2img workflows. `scene_json` uses schema `poser3d-scene/v1`; control metadata uses `poser3d-control-pack/v1`. Bone rotations are exported as quaternions (`[x, y, z, w]`) even though the editor UI presents X/Y/Z degree sliders. Scene metadata and control planes are sent automatically by auto-sync and with **Send to node** / **Send + Run**; there is no separate JSON export/import step.
+All expanded spatial outputs share the same dimensions and camera, so they can be routed independently into modern multi-ControlNet, adapter, regional-prompting, reference, or img2img workflows. `scene_json` uses schema `poser3d-scene/v1`; control metadata uses `poser3d-control-pack/v1`. Bone rotations are exported as quaternions (`[x, y, z, w]`) even though the editor UI presents X/Y/Z degree sliders; every rigged scene object carries its own `bone_pose`, so multiple characters restore independently. Scene metadata and control planes are sent automatically by auto-sync and with **Send to node** / **Send + Run**; there is no separate JSON export/import step.
 
 #### Companion nodes
 

@@ -83,6 +83,11 @@ let activeItem = null;   // registry object that is selected
 function setActiveItem(item) {
     if (activeItem === item) return;
     activeItem = item;
+    if (item?.isPoserCharacter) {
+        currentBodyKey = item.bodyVariant || currentBodyKey;
+        const selector = document.getElementById('body-selector');
+        if (selector && item.bodyVariant) selector.value = item.bodyVariant;
+    }
     window.dispatchEvent(new CustomEvent("poser3d:active-item-changed"));
 }
 
@@ -134,6 +139,7 @@ function refreshSceneGraph() {
         // Remove an individual object
         li.querySelector(".scene-item-remove").addEventListener("click", () => {
             removeRegistryItem(item);
+            if (item.isPoserCharacter) setDesiredCharacterCount(builtInCharacters().length);
             refreshSceneGraph();
             markSceneDirty();
             showStatus(`${item.name} removed from the scene`);
@@ -188,7 +194,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
             if (child.material) child.material.side = THREE.DoubleSide;
         }
     });
-    if (storageName === "BodyMannequin") normalizeMannequinMaterials(model);
+    if (String(storageName).startsWith("BodyMannequin")) normalizeMannequinMaterials(model);
 
     const rootGroup = new THREE.Group();
     rootGroup.name = storageName;
@@ -212,73 +218,231 @@ const BODY_VARIANTS = {
     female: { url: '/poser3d_assets/characters/body_female.glb', label: 'Female' },
     male:   { url: '/poser3d_assets/characters/body_male.glb',   label: 'Male'   },
 };
+const MAX_BUILTIN_CHARACTERS = 4;
 let currentBodyKey = 'female';
 let bodyItem = null;
-let bodyLoadPending = false;
+let bodyLoadsPending = 0;
+let desiredBuiltInCharacterCount = 1;
+let nextCharacterLoadToken = 1;
+const characterLoadState = new Map();
 
-function captureBoneRotations(root) {
-    const pose = {};
-    root.traverse((o) => {
-        if (o.isBone) pose[o.name] = {
-            x: o.rotation.x, y: o.rotation.y, z: o.rotation.z, order: o.rotation.order,
-            px: o.position.x, py: o.position.y, pz: o.position.z
-        };
-    });
-    return pose;
+const bodySelector = document.getElementById('body-selector');
+const characterCountSelector = document.getElementById('character-count');
+
+function builtInCharacters() {
+    return sceneRegistry
+        .filter((item) => item.isPoserCharacter)
+        .sort((a, b) => (a.characterIndex || 0) - (b.characterIndex || 0));
 }
 
-function applyBoneRotations(root, pose) {
-    root.traverse((o) => {
-        const p = o.isBone && pose[o.name];
-        if (p) {
-            o.rotation.set(p.x, p.y, p.z, p.order);
-            if (Number.isFinite(p.px)) o.position.set(p.px, p.py, p.pz);
-        }
+function characterRootName(index) {
+    return index === 1 ? 'BodyMannequin' : `BodyMannequin${index}`;
+}
+
+function characterDisplayName(key, index) {
+    const label = BODY_VARIANTS[key]?.label || key;
+    return `${label} mannequin${index > 1 ? ' ' + index : ''}`;
+}
+
+function setDesiredCharacterCount(count) {
+    desiredBuiltInCharacterCount = Math.max(0, Math.min(MAX_BUILTIN_CHARACTERS, Math.round(count)));
+    if (characterCountSelector) characterCountSelector.value = String(desiredBuiltInCharacterCount);
+}
+
+function pendingCharacterIndexes() {
+    return new Set([...characterLoadState.entries()]
+        .filter(([, state]) => state.countWhilePending)
+        .map(([index]) => index));
+}
+
+function firstAvailableCharacterIndex() {
+    const used = new Set(builtInCharacters().map((item) => item.characterIndex));
+    pendingCharacterIndexes().forEach((index) => used.add(index));
+    for (let index = 1; index <= MAX_BUILTIN_CHARACTERS; index++) {
+        if (!used.has(index)) return index;
+    }
+    return null;
+}
+
+function captureBonePose(root) {
+    const bones = [];
+    root.traverse((object) => {
+        if (!object.isBone) return;
+        bones.push({
+            name: object.name || object.uuid,
+            parent: object.parent && object.parent.isBone ? (object.parent.name || object.parent.uuid) : null,
+            position: vectorMetadata(object.position),
+            quaternion: quaternionMetadata(object.quaternion),
+            scale: vectorMetadata(object.scale)
+        });
     });
+    return bones;
+}
+
+function applyBonePose(root, bones) {
+    if (!root || !Array.isArray(bones)) return 0;
+    const byName = new Map();
+    root.traverse((object) => {
+        if (object.isBone) byName.set(object.name || object.uuid, object);
+    });
+    let applied = 0;
+    bones.forEach((data) => {
+        const bone = byName.get(data.name);
+        if (!bone) return;
+        if (arrayIsVector(data.position)) bone.position.fromArray(data.position.slice(0, 3));
+        if (arrayIsVector(data.quaternion, 4)) bone.quaternion.fromArray(data.quaternion.slice(0, 4));
+        if (arrayIsVector(data.scale)) bone.scale.fromArray(data.scale.slice(0, 3));
+        applied += 1;
+    });
+    if (applied) root.updateMatrixWorld(true);
+    return applied;
 }
 
 function loadBodyVariant(key, pose, options = {}) {
     const resetCamera = options.resetCamera !== false;
+    const characterIndex = Number.isFinite(options.characterIndex) ? options.characterIndex : 1;
+    const countWhilePending = options.countWhilePending !== false;
     const variant = BODY_VARIANTS[key];
-    if (!variant || bodyLoadPending) return;
-    bodyLoadPending = true;
+    if (!variant || characterIndex < 1 || characterIndex > MAX_BUILTIN_CHARACTERS) return null;
+
+    const pending = characterLoadState.get(characterIndex);
+    if (pending && pending.variant === key) return null;
+
+    const token = nextCharacterLoadToken++;
+    characterLoadState.set(characterIndex, { token, variant: key, countWhilePending });
+    bodyLoadsPending += 1;
+
     gltfLoader.load(variant.url, (gltf) => {
-        bodyLoadPending = false;
-        bodyItem = insertGLTFIntoScene(gltf, variant.label + ' mannequin', true, 'BodyMannequin');
+        bodyLoadsPending = Math.max(0, bodyLoadsPending - 1);
+        const request = characterLoadState.get(characterIndex);
+        if (!request || request.token !== token) {
+            disposeObject3D(gltf.scene);
+            return;
+        }
+        characterLoadState.delete(characterIndex);
+
+        const item = insertGLTFIntoScene(
+            gltf,
+            characterDisplayName(key, characterIndex),
+            true,
+            characterRootName(characterIndex)
+        );
+        item.isPoserCharacter = true;
+        item.bodyVariant = key;
+        item.characterIndex = characterIndex;
         currentBodyKey = key;
-        // Apply after the rig observer rescans (~250 ms interval) so it
-        // snapshots the rest pose for "reset pose" before we pose it.
+        if (bodySelector) bodySelector.value = key;
+        if (!bodyItem || characterIndex < (bodyItem.characterIndex || 1)) bodyItem = item;
+
+        if (options.autoOffset) {
+            item.root.position.x += (characterIndex - 1) * 0.9;
+        }
+        if (options.transform) {
+            if (arrayIsVector(options.transform.position)) item.root.position.fromArray(options.transform.position.slice(0, 3));
+            if (arrayIsVector(options.transform.quaternion, 4)) item.root.quaternion.fromArray(options.transform.quaternion.slice(0, 4));
+            if (arrayIsVector(options.transform.scale)) item.root.scale.fromArray(options.transform.scale.slice(0, 3));
+        }
+        if (options.replaceItem && sceneRegistry.includes(options.replaceItem)) {
+            removeRegistryItem(options.replaceItem);
+            setActiveItem(item);
+        }
+
+        // Apply after the rig observer rescans so it snapshots the rest pose
+        // for reset before the restored or transferred pose is applied.
         if (pose) {
-            setTimeout(() => applyBoneRotations(bodyItem.root, pose), 400);
-            setTimeout(() => applyBoneRotations(bodyItem.root, pose), 1000);
+            setTimeout(() => applyBonePose(item.root, pose), 400);
+            setTimeout(() => applyBonePose(item.root, pose), 1000);
         }
         if (resetCamera) {
             controls.target.set(0, 0.86, 0);
             camera.position.set(0.70, 1.05, 5.10);
             controls.update();
         }
+        refreshSceneGraph();
+        enforceCharacterCount(desiredBuiltInCharacterCount);
     }, undefined, () => {
-        bodyLoadPending = false;
+        bodyLoadsPending = Math.max(0, bodyLoadsPending - 1);
+        const request = characterLoadState.get(characterIndex);
+        if (request?.token === token) characterLoadState.delete(characterIndex);
         showStatus('Failed to load the ' + variant.label.toLowerCase() + ' body.', 'error');
+    });
+    return characterIndex;
+}
+
+function enforceCharacterCount(targetCount) {
+    const target = Math.max(0, Math.min(MAX_BUILTIN_CHARACTERS, Math.round(targetCount)));
+    const characters = builtInCharacters();
+    const existingIndexes = new Set(characters.map((item) => item.characterIndex));
+    const pendingIndexes = new Set([...pendingCharacterIndexes()].filter((index) => !existingIndexes.has(index)));
+    const effectiveCount = characters.length + pendingIndexes.size;
+
+    if (effectiveCount < target) {
+        for (let needed = target - effectiveCount; needed > 0; needed--) {
+            const index = firstAvailableCharacterIndex();
+            if (!index) break;
+            loadBodyVariant(currentBodyKey, null, {
+                characterIndex: index,
+                autoOffset: true,
+                resetCamera: false,
+                countWhilePending: true
+            });
+        }
+    } else if (effectiveCount > target) {
+        const removable = [...characters].sort((a, b) => (b.characterIndex || 0) - (a.characterIndex || 0));
+        const removeCount = Math.min(removable.length, effectiveCount - target);
+        for (let index = 0; index < removeCount; index++) {
+            removeRegistryItem(removable[index]);
+        }
+        const remaining = builtInCharacters();
+        if (!activeItem && remaining.length) setActiveItem(remaining[0]);
+        refreshSceneGraph();
+        markSceneDirty();
+    }
+}
+
+function replaceCharacterBody(item, key, options = {}) {
+    if (!item?.isPoserCharacter || !BODY_VARIANTS[key] || item.bodyVariant === key) return;
+    const pose = captureBonePose(item.root);
+    loadBodyVariant(key, pose, {
+        ...options,
+        characterIndex: item.characterIndex,
+        replaceItem: item,
+        transform: {
+            position: vectorMetadata(item.root.position),
+            quaternion: quaternionMetadata(item.root.quaternion),
+            scale: vectorMetadata(item.root.scale)
+        },
+        resetCamera: false,
+        autoOffset: false,
+        countWhilePending: false
     });
 }
 
 function switchBody(key, options = {}) {
-    if (key === currentBodyKey || !BODY_VARIANTS[key]) return;
-    const pose = bodyItem ? captureBoneRotations(bodyItem.root) : null;
-    if (bodyItem) {
-        removeRegistryItem(bodyItem);
-        bodyItem = null;
-        refreshSceneGraph();
+    if (!BODY_VARIANTS[key]) return;
+    const characters = builtInCharacters();
+    const target = activeItem?.isPoserCharacter ? activeItem : (characters.length === 1 ? characters[0] : null);
+    if (!target) {
+        currentBodyKey = key;
+        return;
     }
-    loadBodyVariant(key, pose, options);
+    if (target.bodyVariant === key) return;
+    replaceCharacterBody(target, key, options);
 }
 
-const bodySelector = document.getElementById('body-selector');
 if (bodySelector) {
     bodySelector.addEventListener('change', () => {
         switchBody(bodySelector.value);
         showStatus('Body: ' + BODY_VARIANTS[bodySelector.value].label);
+    });
+}
+
+if (characterCountSelector) {
+    characterCountSelector.addEventListener('change', () => {
+        const target = Number(characterCountSelector.value);
+        setDesiredCharacterCount(target);
+        enforceCharacterCount(target);
+        showStatus(target === 1 ? '1 character' : `${target} characters`);
     });
 }
 
@@ -290,13 +454,16 @@ fetch("/Poser3D/GLBStatus", { cache: "no-store" })
     .catch(() => ({ exists: false }))
     .then((status) => {
         if (!status.exists) {
+            setDesiredCharacterCount(1);
             loadBodyVariant('female');
             return;
         }
+        setDesiredCharacterCount(0);
         gltfLoader.load("/poser3d_assets/models/last_loaded.glb?t=" + Date.now(), (gltf) => {
             insertGLTFIntoScene(gltf, "last_loaded", true);
             console.log("Previous model restored.");
         }, undefined, () => {
+            setDesiredCharacterCount(1);
             loadBodyVariant('female');
         });
     });
@@ -763,15 +930,22 @@ function cameraMetadata() {
 }
 
 function objectMetadata() {
-    return sceneRegistry.map((item) => ({
-        name: item.name,
-        root_name: item.root.name || item.name,
-        asset_id: item.assetId || null,
-        visible: item.root.visible !== false,
-        position: vectorMetadata(item.root.position),
-        quaternion: quaternionMetadata(item.root.quaternion),
-        scale: vectorMetadata(item.root.scale)
-    }));
+    return sceneRegistry.map((item) => {
+        const bonePose = captureBonePose(item.root);
+        return {
+            name: item.name,
+            root_name: item.root.name || item.name,
+            asset_id: item.assetId || null,
+            is_character: item.isPoserCharacter === true,
+            body_variant: item.isPoserCharacter ? item.bodyVariant : null,
+            character_index: item.isPoserCharacter ? item.characterIndex : null,
+            visible: item.root.visible !== false,
+            position: vectorMetadata(item.root.position),
+            quaternion: quaternionMetadata(item.root.quaternion),
+            scale: vectorMetadata(item.root.scale),
+            bone_pose: bonePose.length ? bonePose : undefined
+        };
+    });
 }
 
 function buildPromptHint(camera, objects, rig) {
@@ -793,8 +967,9 @@ function buildSceneMetadata(nodeId, options = {}) {
         schema: "poser3d-scene/v1",
         node_id: String(nodeId || ""),
         body: {
-            variant: currentBodyKey,
-            label: BODY_VARIANTS[currentBodyKey]?.label || currentBodyKey
+            variant: builtInCharacters()[0]?.bodyVariant || currentBodyKey,
+            label: BODY_VARIANTS[builtInCharacters()[0]?.bodyVariant || currentBodyKey]?.label || currentBodyKey,
+            character_count: builtInCharacters().length
         },
         render: {
             width: targetWidth,
@@ -822,7 +997,10 @@ function buildSceneMetadata(nodeId, options = {}) {
         active_object: activeItem ? {
             name: activeItem.name,
             root_name: activeItem.root.name || activeItem.name,
-            asset_id: activeItem.assetId || null
+            asset_id: activeItem.assetId || null,
+            is_character: activeItem.isPoserCharacter === true,
+            body_variant: activeItem.isPoserCharacter ? activeItem.bodyVariant : null,
+            character_index: activeItem.isPoserCharacter ? activeItem.characterIndex : null
         } : null,
         rig
     };
@@ -852,8 +1030,22 @@ function warnAssetRestoreOnce(key, message) {
     if (typeof showStatus === "function") showStatus(message, "error");
 }
 
+function characterIndexFromState(objectState) {
+    if (!objectState) return null;
+    if (objectState.is_character && Number.isFinite(objectState.character_index)) {
+        return Math.max(1, Math.min(MAX_BUILTIN_CHARACTERS, Math.round(objectState.character_index)));
+    }
+    if (objectState.is_character === false) return null;
+    if (objectState.root_name === "BodyMannequin" || /mannequin/i.test(objectState.name || "")) return 1;
+    return null;
+}
+
 function objectMatchesState(item, objectState) {
     if (!item || !objectState) return false;
+    const characterIndex = characterIndexFromState(objectState);
+    if (characterIndex !== null || item.isPoserCharacter) {
+        return item.isPoserCharacter === true && item.characterIndex === characterIndex;
+    }
     if (objectState.asset_id) return item.assetId === objectState.asset_id;
     return item.name === objectState.name ||
         item.root.name === objectState.root_name ||
@@ -881,7 +1073,7 @@ function removeRegistryItem(item) {
     const index = sceneRegistry.indexOf(item);
     if (index !== -1) sceneRegistry.splice(index, 1);
     if (activeItem === item) setActiveItem(null);
-    if (bodyItem === item) bodyItem = null;
+    if (bodyItem === item) bodyItem = builtInCharacters()[0] || null;
     if (item.assetId && !sceneRegistry.some((entry) => entry.assetId === item.assetId)) {
         portableAssets.delete(item.assetId);
     }
@@ -928,28 +1120,41 @@ function reconcileSceneObjects(sceneData) {
     refreshSceneGraph();
 }
 
-function ensureBodyForScene(sceneData) {
+function ensureCharactersForScene(sceneData) {
     const objectStates = Array.isArray(sceneData.objects) ? sceneData.objects : [];
-    const wantsBody = objectStates.some((objectState) =>
-        objectState.root_name === "BodyMannequin" || /mannequin/i.test(objectState.name || "")
-    );
-    if (!wantsBody) return true;
+    const characterEntries = [];
+    const seenIndexes = new Set();
+    objectStates.forEach((objectState) => {
+        const characterIndex = characterIndexFromState(objectState);
+        if (characterIndex === null || seenIndexes.has(characterIndex)) return;
+        seenIndexes.add(characterIndex);
+        characterEntries.push({ objectState, characterIndex });
+    });
 
-    const desiredBody = BODY_VARIANTS[sceneData.body?.variant] ? sceneData.body.variant : "female";
-    const existing = sceneRegistry.find((item) => item.root.name === "BodyMannequin");
-    if (existing) {
-        if (desiredBody !== currentBodyKey) {
-            if (bodySelector) bodySelector.value = desiredBody;
-            switchBody(desiredBody, { resetCamera: false });
-            return false;
+    setDesiredCharacterCount(characterEntries.length);
+    if (!characterEntries.length) return bodyLoadsPending === 0;
+
+    const fallbackVariant = BODY_VARIANTS[sceneData.body?.variant] ? sceneData.body.variant : currentBodyKey;
+    let waiting = false;
+    characterEntries.forEach(({ objectState, characterIndex }) => {
+        const desiredBody = BODY_VARIANTS[objectState.body_variant] ? objectState.body_variant : fallbackVariant;
+        const existing = builtInCharacters().find((item) => item.characterIndex === characterIndex);
+        if (!existing) {
+            loadBodyVariant(desiredBody, null, {
+                characterIndex,
+                resetCamera: false,
+                countWhilePending: true
+            });
+            waiting = true;
+            return;
         }
-        return !bodyLoadPending;
-    }
+        if (existing.bodyVariant !== desiredBody) {
+            replaceCharacterBody(existing, desiredBody, { resetCamera: false });
+            waiting = true;
+        }
+    });
 
-    if (bodyLoadPending) return false;
-    if (bodySelector) bodySelector.value = desiredBody;
-    loadBodyVariant(desiredBody, null, { resetCamera: false });
-    return false;
+    return !waiting && bodyLoadsPending === 0;
 }
 
 function updateBackgroundControls(hasBackground) {
@@ -1033,7 +1238,7 @@ function restoreSceneState(sceneData) {
 
     if (!ensureWorkflowAssets(sceneData)) return false;
     reconcileSceneObjects(sceneData);
-    if (!ensureBodyForScene(sceneData)) return false;
+    if (!ensureCharactersForScene(sceneData)) return false;
 
     if (Array.isArray(sceneData.objects)) {
         sceneData.objects.forEach((objectState) => {
@@ -1043,6 +1248,7 @@ function restoreSceneState(sceneData) {
             if (arrayIsVector(objectState.quaternion, 4)) item.root.quaternion.fromArray(objectState.quaternion.slice(0, 4));
             if (arrayIsVector(objectState.scale)) item.root.scale.fromArray(objectState.scale.slice(0, 3));
             if (typeof objectState.visible === "boolean") item.root.visible = objectState.visible;
+            if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
         });
     }
 
@@ -1261,6 +1467,7 @@ if (btnConfirmClear && modal) {
         [...sceneRegistry].forEach(removeRegistryItem);
         sceneRegistry.length = 0;
         setActiveItem(null);
+        setDesiredCharacterCount(0);
 
         isDragging = false;
         dragTarget = null;

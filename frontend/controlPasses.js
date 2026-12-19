@@ -193,6 +193,8 @@
         return {
             object_name: item.name,
             object_id: item.id,
+            character_index: item.isPoserCharacter ? item.characterIndex : null,
+            body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             pose_keypoints_2d: flattenKeypoints(points),
             face_keypoints_2d: null,
             hand_left_keypoints_2d: leftHandProjected ? flattenKeypoints(leftHandProjected) : null,
@@ -398,6 +400,8 @@
             name: item.name,
             root_name: item.root.name || item.name,
             asset_id: item.assetId || null,
+            character_index: item.isPoserCharacter ? item.characterIndex : null,
+            body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             color: colorForIndex(index)
         }));
         registry.forEach((item, index) => {

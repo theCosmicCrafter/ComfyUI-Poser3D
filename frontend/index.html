@@ -87,6 +87,17 @@
         </div>
 
         <div class="dock-group">
+            <label class="dock-label" for="character-count">Characters</label>
+            <select id="character-count" class="res-dropdown" title="Number of built-in mannequin characters on the canvas">
+                <option value="0">0</option>
+                <option value="1" selected>1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+            </select>
+        </div>
+
+        <div class="dock-group">
             <label class="dock-label">Light: <span id="light-val">0.8</span></label>
             <div class="light-control">
                 <span class="dock-label" style="opacity:0.4;">0</span>
@@ -168,8 +179,8 @@
     </div>
 
     <!-- WebGL Canvas will be injected here by app.js -->
-    <script src="controlPasses.js?v=1.5"></script>
-    <script src="app.js?v=4.27"></script>
+    <script src="controlPasses.js?v=1.6"></script>
+    <script src="app.js?v=4.28"></script>
     <script src="skeletonRig.js?v=4.30"></script>
     <script src="lensCamera.js?v=1.9"></script>
 </body>
