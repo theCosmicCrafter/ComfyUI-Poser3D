@@ -1,6 +1,8 @@
 import argparse
 import json
 import time
+import http.client
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -115,8 +117,16 @@ def download_outputs(base_url, history_item):
 
 def wait_for_prompt(base_url, prompt_id, timeout_seconds):
     started = time.time()
+    last_error = None
     while time.time() - started < timeout_seconds:
-        history = get_json(base_url + "/history/" + prompt_id, timeout=10)
+        try:
+            history = get_json(base_url + "/history/" + prompt_id, timeout=10)
+        except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
+            # Large model loads can make ComfyUI temporarily too busy to answer
+            # even though execution is healthy and continues server-side.
+            last_error = error
+            time.sleep(2)
+            continue
         if prompt_id in history:
             item = history[prompt_id]
             status = item.get("status", {})
@@ -128,7 +138,8 @@ def wait_for_prompt(base_url, prompt_id, timeout_seconds):
                 "outputs": download_outputs(base_url, item),
             }
         time.sleep(2)
-    raise TimeoutError(f"Prompt {prompt_id} did not finish within {timeout_seconds} seconds")
+    detail = f"; last polling error: {last_error}" if last_error else ""
+    raise TimeoutError(f"Prompt {prompt_id} did not finish within {timeout_seconds} seconds{detail}")
 
 
 def main():
@@ -147,6 +158,7 @@ def main():
     result = {"live_scene_status": status, "prompt_path": str(prompt_path), "submitted": False}
     if args.submit:
         prompt_id = post_prompt(base_url, prompt)
+        print(f"submitted {prompt_id}", flush=True)
         result["submitted"] = True
         result["prompt_id"] = prompt_id
         result["generation"] = wait_for_prompt(base_url, prompt_id, args.timeout)
