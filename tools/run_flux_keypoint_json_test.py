@@ -2,6 +2,7 @@ import json
 import time
 import urllib.request
 import uuid
+from pathlib import Path
 
 BASE = 'http://127.0.0.1:8188'
 CLIENT = str(uuid.uuid4())
@@ -74,7 +75,8 @@ while pending and time.time() - start < 1800:
             del pending[name]
     time.sleep(2)
 report = {'submitted': submitted, 'results': results, 'pending': pending, 'elapsed': round(time.time() - start, 2)}
-out = r'F:\CascadeProjects\Poser3D\workflows\control-matrix-flux-keypoint-results.json'
-with open(out, 'w', encoding='utf-8') as handle:
+out = Path(__file__).resolve().parents[1] / 'test-results' / 'control-matrix-flux-keypoint-results.json'
+out.parent.mkdir(parents=True, exist_ok=True)
+with out.open('w', encoding='utf-8') as handle:
     json.dump(report, handle, indent=2)
 print('report', out)

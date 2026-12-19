@@ -240,8 +240,27 @@ class Poser3D(io.ComfyNode):
         parts = [
             "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references.",
         ]
-        if len(objects) > 1:
-            parts.append("Keep the posed figure in the same spatial relationship to the other scene objects.")
+        visible_objects = [obj for obj in objects if isinstance(obj, dict) and obj.get("visible", True) is not False]
+        characters = sorted(
+            [obj for obj in visible_objects if obj.get("is_character")],
+            key=lambda obj: obj.get("character_index") or 0,
+        )
+        if characters:
+            count = len(characters)
+            parts.append(f"Use exactly {count} human figure{'s' if count != 1 else ''}; do not add extra people, crowd members, reflections, or background passersby.")
+            if count > 1:
+                parts.append("Preserve the distinct pose, order, spacing, orientation, and occlusion relationship of every controlled character.")
+            facing = "; ".join(
+                f"character {obj.get('character_index') or index + 1}: {obj.get('facing_label') or 'front view'}"
+                for index, obj in enumerate(characters)
+            )
+            parts.append(f"Facing guidance: {facing}.")
+        if len(visible_objects) > len(characters):
+            parts.append(
+                "Keep the controlled character arrangement in the same spatial relationship to the other scene objects."
+                if characters
+                else "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects."
+            )
         return chr(10).join(parts)
 
     @staticmethod

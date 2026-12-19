@@ -45,7 +45,7 @@ Use `shaded_mesh_image` only for adapters explicitly trained on shaded 3D body o
 
 ### Multi-object scenes and regional prompting
 
-The editor's **Characters** selector creates up to four independent built-in mannequins on one canvas. Every rigged character is captured as a separate OpenPose person in the same combined control image and as a separate object mask. Built-in people and label objects carry stable `character_index` and `body_variant` metadata; custom uploaded models remain ordinary objects and are not counted by the selector.
+The editor's **Characters** selector creates up to four independent built-in mannequins on one canvas. Every rigged character is captured as a separate OpenPose person in the same combined control image and as a separate object mask. Built-in people and label objects carry stable `character_index` and `body_variant` metadata; built-in characters also carry `pose_label`, numeric `facing_degrees`, and semantic `facing_label` metadata when available. Custom uploaded models remain ordinary objects and are not counted by the selector.
 
 Use `object_masks` directly when a workflow accepts masks. Use **3D Poser | Region Composer** when a color-region workflow is easier to wire. `control_pack_json` defines the object order:
 
@@ -74,7 +74,7 @@ Body keypoints use the standard 18-keypoint OpenPose ordering. Hand arrays use 2
 | SD1.5 / SDXL | OpenPose + depth | Mature ControlNet ecosystem; Advanced ControlNet scheduling is useful |
 | Flux 1.x / Union ControlNet | OpenPose + depth through the current Flux/Union control mapping | Verify the active model card; community mappings have changed over time |
 | Flux 3 Klein | `pose_image` through the native multi-reference/edit pipeline | Flux 3 references condition composition and appearance; they are not a pixel-hard ControlNet |
-| Krea 2 | exact `openpose_image` through the native Krea 2 pose-control LoRA/latent path | Strongest direct skeletal control among the installed backends |
+| Krea 2 | exact thin-line PoseBridge raster through the native Krea 2 pose-control LoRA/latent path | Strongest direct skeletal control among the installed backends; use **Krea Pose Renderer** rather than generic thick OpenPose output |
 | MOSS Image | Region Composer `region_image` + exact `depth_image` through `MOSSImageControl` | Use moderate scheduling; very long mannequin control can make the mannequin show through |
 | Ming Image | `pose_image` as a clean reference frame in `TextEncodeMingImageEdit` | Reference/edit guidance, not a hard skeletal constraint |
 | Anima | exact `shaded_mesh_image` through `AnimaLLLiteApply` + `anima_3dpose_6200` | Direct full-body pose control; use the separate regional adapter only for multi-object/semantic layout scenes |
@@ -103,7 +103,7 @@ Model files are intentionally not bundled or auto-downloaded. Large control mode
   "width": 720,
   "height": 960,
   "object_count": 1,
-  "objects": [{"mask_index": 0, "label": 1, "name": "Female mannequin", "character_index": 1, "body_variant": "female", "color": "#ea3232"}],
+  "objects": [{"mask_index": 0, "label": 1, "name": "Female mannequin", "character_index": 1, "body_variant": "female", "pose_label": "Walking", "facing_degrees": 45, "color": "#ea3232"}],
   "people_count": 1,
   "passes": ["depth", "label_id", "normal", "openpose", "shaded_mesh"],
   "depth_range": {"near": 4.0, "far": 6.0, "space": "view", "normalized": "camera_near_far", "approximate": true}

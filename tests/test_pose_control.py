@@ -1,6 +1,7 @@
 import importlib.util
 import os
 import sys
+import types
 import unittest
 from pathlib import Path
 
@@ -36,6 +37,40 @@ MODULE_PATH = REPO_ROOT / "pose_control.py"
 spec = importlib.util.spec_from_file_location("poser3d_pose_control_under_test", MODULE_PATH)
 pc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pc)
+
+package = types.ModuleType("poser3d_package_under_test")
+package.__path__ = [str(REPO_ROOT)]
+sys.modules.setdefault(package.__name__, package)
+node_spec = importlib.util.spec_from_file_location(
+    "poser3d_package_under_test.node",
+    REPO_ROOT / "node.py",
+)
+node_module = importlib.util.module_from_spec(node_spec)
+sys.modules[node_spec.name] = node_module
+node_spec.loader.exec_module(node_module)
+
+
+class PromptHintTests(unittest.TestCase):
+    def test_backend_prompt_hint_includes_count_facing_and_visible_object_semantics(self):
+        hint = node_module.Poser3D.build_prompt_hint({
+            "objects": [
+                {"is_character": True, "character_index": 2, "visible": True, "facing_label": "side view"},
+                {"is_character": True, "character_index": 1, "visible": True, "facing_label": "front view"},
+                {"is_character": True, "character_index": 3, "visible": False, "facing_label": "back view"},
+                {"is_character": False, "name": "chair", "visible": True},
+            ],
+        })
+        self.assertIn("Use exactly 2 human figures", hint)
+        self.assertIn("character 1: front view; character 2: side view", hint)
+        self.assertNotIn("back view", hint)
+        self.assertIn("same spatial relationship to the other scene objects", hint)
+
+    def test_backend_prompt_hint_handles_object_only_scenes(self):
+        hint = node_module.Poser3D.build_prompt_hint({
+            "objects": [{"is_character": False, "name": "chair", "visible": True}],
+        })
+        self.assertIn("Preserve the arrangement, scale, orientation, and occlusions", hint)
+        self.assertNotIn("human figure", hint)
 
 
 class PoseControlSchemaTests(unittest.TestCase):

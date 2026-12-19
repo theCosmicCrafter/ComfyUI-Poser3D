@@ -89,6 +89,7 @@ function setActiveItem(item) {
         if (selector && item.bodyVariant) selector.value = item.bodyVariant;
     }
     updateFacingControls();
+    syncSceneGraphSelection();
     window.dispatchEvent(new CustomEvent("poser3d:active-item-changed"));
 }
 
@@ -106,6 +107,13 @@ const selectedObjectNameEl = document.getElementById("selected-object-name");
 const objectFacingValueEl = document.getElementById("object-facing-value");
 const objectFacingSlider = document.getElementById("object-facing-slider");
 const facingPresetButtons = Array.from(document.querySelectorAll(".facing-presets button[data-facing]"));
+
+function syncSceneGraphSelection() {
+    if (!sceneListEl) return;
+    sceneListEl.querySelectorAll(".scene-item").forEach((element) => {
+        element.classList.toggle("active", Boolean(activeItem) && element.dataset.id === String(activeItem.id));
+    });
+}
 
 function normalizeYawDegrees(degrees) {
     let normalized = ((Number(degrees) + 180) % 360 + 360) % 360 - 180;
@@ -1032,8 +1040,9 @@ function buildPromptHint(camera, objects, rig) {
     const parts = [
         "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references."
     ];
-    const visibleCharacters = objects
-        .filter((object) => object.is_character && object.visible !== false)
+    const visibleObjects = objects.filter((object) => object.visible !== false);
+    const visibleCharacters = visibleObjects
+        .filter((object) => object.is_character)
         .sort((a, b) => (a.character_index || 0) - (b.character_index || 0));
     if (visibleCharacters.length > 0) {
         const count = visibleCharacters.length;
@@ -1044,8 +1053,8 @@ function buildPromptHint(camera, objects, rig) {
         const facing = visibleCharacters.map((object, index) => `character ${object.character_index || index + 1}: ${object.facing_label || "front view"}`).join("; ");
         parts.push(`Facing guidance: ${facing}.`);
     }
-    if (objects.length > visibleCharacters.length) {
-        parts.push("Keep the posed figure in the same spatial relationship to the other scene objects.");
+    if (visibleObjects.length > visibleCharacters.length) {
+        parts.push(visibleCharacters.length ? "Keep the controlled character arrangement in the same spatial relationship to the other scene objects." : "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects.");
     }
     return parts.join("\n");
 }

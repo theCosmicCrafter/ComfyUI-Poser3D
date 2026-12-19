@@ -2538,16 +2538,16 @@
         });
 
         orientPoseFeet(preset, ctx, footReferences);
+        propagateBoneChange();
+        syncIKTargets();
+        updateSlidersFromBone();
+        lastBuiltinPoseValidation = validateBuiltinPoseTargets(name, ctx, preset);
         if (typeof activeItem !== "undefined" && activeItem) {
             activeItem.poseLabel = name;
             if (Number.isFinite(preset.yawDeg) && window.Poser3DFacing?.setFacing) {
                 window.Poser3DFacing.setFacing(activeItem, preset.yawDeg, { announce: false });
             }
         }
-        propagateBoneChange();
-        syncIKTargets();
-        updateSlidersFromBone();
-        lastBuiltinPoseValidation = validateBuiltinPoseTargets(name, ctx, preset);
         if (typeof showStatus === "function") showStatus("Pose '" + name + "' applied!");
         return lastBuiltinPoseValidation;
     }

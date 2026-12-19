@@ -1,0 +1,31 @@
+# Changelog
+
+## v0.1.0-beta — 2026-12-18
+
+### Added
+
+- Multi-character editor controls for 0–4 independent built-in mannequins.
+- Whole-object facing/yaw controls with front, three-quarter, side, and back presets.
+- `Seated (three-quarter)` pose preset for readable adult seated OpenPose controls.
+- First-run quick-start overlay and clearer editor onboarding.
+- Exact visible-character count and facing semantics in `prompt_hint` metadata.
+- Camera-aligned control-pack outputs: shaded mesh, OpenPose, depth, normal, color ID, alpha mask, object masks, keypoints, and metadata.
+- Companion nodes for control expansion, masks, keypoint formatting, region composition, and Krea PoseBridge rendering.
+- Native Krea pose-control Loader/Encode/Apply node path using normal ComfyUI memory management and `KSampler`.
+- Drag-and-drop example workflows for control-pack validation, Flux union, Krea, Anima, MOSS, Flux 3 Klein, and Ming.
+- Community-facing README, control-pack documentation, validation notes, and reproducible release-image capture utility.
+
+### Fixed / hardened
+
+- Native pose-control inversion now fails fast instead of silently corrupting color-encoded control input.
+- Scene hierarchy active-item highlighting now stays synchronized for programmatic selection changes.
+- Pose-preset validation is measured before whole-character rigid rotation so rotated aliases report accurate fit.
+- Test discovery can run outside the original development machine through `POSER3D_COMFY_ROOT` and `POSER3D_POSE_ARTIFACT`.
+
+### Known beta limitations
+
+- OpenPose does not encode facing direction; use the facing control plus generated prompt semantics.
+- Strict scene-count control can still fail in crowd-inviting prompts because diffusion models may add uncontrolled background people.
+- Dark scene prompts remain model/prompt-sensitive and are not solved by pose control alone.
+- The editor emits scene-state control planes, not animation sequences.
+- Backend workflow templates require external models and third-party ComfyUI nodes that are not bundled.

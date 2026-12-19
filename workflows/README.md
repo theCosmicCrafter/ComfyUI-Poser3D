@@ -29,9 +29,9 @@ Recommended starting strengths in the generic Flux template:
 
 Those are conservative starting points, not universal constants.
 
-## Local model selections
+## Replaceable model selections
 
-The templates use filenames already present in the validation environment:
+The templates use filenames present in the original validation environment. They are examples only; Poser3D does not bundle or download these weights. Before running a template, substitute compatible models from your own library or install the exact referenced weights yourself.
 
 - Flux 3: `flux3-image-klein-int8-convrot.safetensors`, `qwen3vl_4b_int8_convrot.safetensors`, `flux2-vae.safetensors`
 - Krea 2: `Krea 2\krea2_turbo_fp8_scaled.safetensors`, `krea2-pose-control\krea2-pose-control-mix025.safetensors`, `Huihui-Qwen3-VL-4B-Instruct-abliterated.safetensors`, `qwen_image_vae.safetensors`

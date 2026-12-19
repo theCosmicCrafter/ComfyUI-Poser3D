@@ -4,6 +4,7 @@
 import argparse
 import base64
 import json
+import os
 import subprocess
 import time
 import urllib.error
@@ -18,7 +19,17 @@ BASE = "http://127.0.0.1:8188"
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "test-results" / "multi-character-matrix"
 CONTROL_DIR = RESULTS / "controls"
-OUTPUT_ROOT = Path("F:/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI/output")
+
+
+def output_root():
+    configured = os.environ.get("POSER3D_COMFY_OUTPUT")
+    if configured:
+        return Path(configured)
+    for parent in ROOT.parents:
+        candidate = parent / "output"
+        if candidate.is_dir() and (parent / "comfy").is_dir():
+            return candidate
+    raise RuntimeError("set POSER3D_COMFY_OUTPUT to the ComfyUI output directory")
 
 RESOLUTIONS = [
     (1024, 1024),
@@ -486,7 +497,7 @@ def monitor_cases(cases, report_path, timeout_seconds=3600):
 
 
 def output_path(image):
-    path = OUTPUT_ROOT
+    path = output_root()
     if image.get("subfolder"):
         path /= image["subfolder"]
     return path / image["filename"]
