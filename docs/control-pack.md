@@ -96,7 +96,14 @@ Humanoid bone lookup normalizes prefixes and punctuation and recognizes common M
 - Exact hand keypoints require finger bones in the loaded rig. The bundled mannequins provide them; arbitrary GLB/FBX/OBJ props do not.
 - Non-humanoid props still receive depth, normal, shaded, color-ID, alpha, and object-mask control, but they do not produce OpenPose people.
 - Each pass is camera-aligned. If the node reports a dimension mismatch, re-send the current editor state before queueing.
-- `flip_horizontal` flips all spatial images and masks and remaps keypoint x coordinates consistently.
+- `flip_horizontal` flips all spatial images and masks and remaps keypoint x coordinates consistently. Projected object bounds are continuous canvas-edge coordinates, so horizontal flip transforms them as `x' = width - x`; keypoint pixel centers instead use `width - 1 - x`.
+- Projected bounds can extend outside the canvas when an object is partly off-frame. `in_frame` means the projected bounds intersect the canvas, not that every corner is inside it.
+
+## Object and spatial metadata
+
+Each control object can carry additive metadata beyond the mask label: stable `object_id`, `semantic_tag`, `primitive_type`, `role`, `description`, and `locked`. These fields organize scene logic; they are not diffusion inputs by themselves.
+
+The `spatial` section uses `poser3d-spatial/v1` and records per-object world-space bounds, projected pixel bounds, normalized bounds, projected corners, approximate camera-space depth range, visibility, object identity, character index, and semantic metadata. Screen coordinates use a top-left origin, x right, y down, in output pixels. Bounding-box edges are continuous coordinates in the ranges `[0,width] × [0,height]` rather than integer pixel centers.
 
 ## Schema summary
 
@@ -109,7 +116,13 @@ Humanoid bone lookup normalizes prefixes and punctuation and recognizes common M
   "width": 720,
   "height": 960,
   "object_count": 1,
-  "objects": [{"mask_index": 0, "label": 1, "name": "Female mannequin", "character_index": 1, "body_variant": "female", "pose_label": "Walking", "facing_degrees": 45, "color": "#ea3232"}],
+  "objects": [{"mask_index": 0, "label": 1, "object_id": "female-mannequin", "name": "Female mannequin", "character_index": 1, "primitive_type": null, "body_variant": "female", "pose_label": "Walking", "facing_degrees": 45, "semantic_tag": "character", "role": null, "description": null, "locked": false, "color": "#ea3232"}],
+  "spatial": {
+    "schema": "poser3d-spatial/v1",
+    "width": 720,
+    "height": 960,
+    "objects": [{"object_id": "female-mannequin", "semantic_tag": "character", "screen_bbox": {"x0": 240.0, "y0": 120.0, "x1": 480.0, "y1": 840.0}, "in_frame": true}]
+  },
   "people_count": 1,
   "passes": ["depth", "label_id", "normal", "openpose", "shaded_mesh"],
   "depth_range": {"near": 4.0, "far": 6.0, "space": "view", "normalized": "camera_near_far", "approximate": true}
@@ -121,6 +134,8 @@ Binary PNG data is transported internally through `/Poser3D` but is not repeated
 ## Diagnostics
 
 **3D Poser | Control Pack Info** keeps its original outputs (`width`, `height`, `object_count`, `people_count`, `summary`). When the input is full `scene_json` containing a `send_report`, the summary additionally reports the send timestamp, validation error/warning counts, and the individual validation messages. Manifest-only `control_pack_json` input remains valid and simply omits send-report details when they are not present.
+
+**3D Poser | Scene Data** is the typed companion for workflow logic. Given full `scene_json` it outputs width, height, aspect, object count, people count, rigged count, character count, validation summary, and spatial JSON. It is additive and does not change the main node's output order.
 
 For backend memory inspection without decoding image payloads, query:
 

@@ -37,6 +37,18 @@
     var uniformScale      = false;       // Uniform scale X=Y=Z
     var BONE_B_COLOR      = 0xa78bfa;    // Purple for bone B
 
+    function activeObjectIsLocked() {
+        return typeof activeItem !== "undefined" && activeItem && activeItem.locked === true;
+    }
+
+    function lockedObjectBlocked() {
+        if (!activeObjectIsLocked()) return false;
+        if (typeof showStatus === "function" && typeof activeItem !== "undefined" && activeItem) {
+            showStatus(activeItem.name + " is locked", "error");
+        }
+        return true;
+    }
+
     var currentModelName = "default";
     var savedPairs = {};             // {modelName: [{a, b}, ...]}
     var topZIndex = 100;
@@ -956,7 +968,7 @@
             return;
         }
         
-        if (!isSkeletonActive || !isSkelVisualEnabled) return;
+        if (!isSkeletonActive || !isSkelVisualEnabled || activeObjectIsLocked()) return;
 
         // If we get here, either there is no gizmo or the click was outside it
         var handled = handleJointSelection(event);
@@ -1020,11 +1032,25 @@
         }
 
         window.addEventListener("poser3d:active-item-changed", syncActiveItem);
+        window.addEventListener("poser3d:object-lock-changed", function () {
+            if (typeof activeItem === "undefined") return;
+            if (!activeItem || !activeItem.root || activeObjectIsLocked()) {
+                clearSkeletonVisualization();
+                lastActiveItem = activeItem || null;
+                return;
+            }
+            processModelForSkeleton(activeItem.root);
+            lastActiveItem = activeItem;
+        });
         syncActiveItem();
     }
 
     function processModelForSkeleton(object3D) {
         clearSkeletonVisualization();
+        if (activeObjectIsLocked()) {
+            console.log("[SkeletonRig] Active object is locked; rig editing disabled.");
+            return;
+        }
         var bones = detectSkeleton(object3D);
         if (bones.length > 0) {
             skeletonBones = bones;
@@ -2504,6 +2530,7 @@
     }
 
     function applyBuiltinPose(name) {
+        if (lockedObjectBlocked()) return false;
         var preset = BUILTIN_POSES[name];
         if (!preset || skeletonBones.length === 0) return;
 
@@ -2597,6 +2624,7 @@
     }
 
     function applyPose(poseName) {
+        if (lockedObjectBlocked()) return false;
         if (!currentModelName || !savedPoses[currentModelName]) return;
         var poseData = savedPoses[currentModelName][poseName];
         if (!poseData) return;
@@ -2728,6 +2756,7 @@
     }
 
     function toggleGlobalMove(mode) {
+        if (lockedObjectBlocked()) return;
         if (isGlobalMoveEnabled && globalMoveMode === mode) {
             // Disable if already in the same mode
             isGlobalMoveEnabled = false;

@@ -17,6 +17,7 @@ def png_data_url(width=8, height=6):
 def ignorable_console_noise(text):
     return (
         "cloud.comfy.org" in text
+        or "api.comfy.org" in text
         or "sentry.io" in text
         or "ingest.us.sentry.io" in text
         or "huggingface.co/Comfy-Org" in text

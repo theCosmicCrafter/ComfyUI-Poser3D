@@ -514,7 +514,7 @@ class Poser3D(io.ComfyNode):
                 label = int(entry.get("label", mask_index + 1))
                 color = cls.parse_hex_color(entry.get("color"), cls.fallback_palette(mask_index))
                 color_arr[labels == label] = color
-                clean_entry = {key: entry.get(key) for key in ("index", "label", "id", "name", "root_name", "asset_id", "character_index", "body_variant", "pose_label", "facing_degrees", "semantic_tag", "visible", "color", "spatial") if key in entry}
+                clean_entry = {key: entry.get(key) for key in ("index", "label", "id", "object_id", "name", "root_name", "asset_id", "character_index", "body_variant", "pose_label", "facing_degrees", "semantic_tag", "primitive_type", "role", "description", "locked", "visible", "color", "spatial") if key in entry}
                 clean_entry["mask_index"] = mask_index
                 manifest_objects.append(clean_entry)
                 spatial_objects.append(entry.get("spatial") if isinstance(entry.get("spatial"), dict) else None)

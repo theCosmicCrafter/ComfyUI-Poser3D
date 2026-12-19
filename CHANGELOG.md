@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — Phase 3 scene building and spatial metadata
+
+### Added
+
+- Projected per-object spatial metadata in scene/control metadata: world bounds, screen-space pixel bounds, normalized bounds, projected corners, approximate depth range, visibility, stable object id, character index, and semantic tag.
+- **3D Poser | Scene Data** companion node with typed width, height, aspect, object/person/rig/character counts, validation summary, and spatial JSON outputs.
+- Stable additive object metadata: `object_id`, `semantic_tag`, `role`, `description`, `locked`, and `primitive_type` in scene metadata and control manifests.
+- Scene hierarchy Tag/Role/Description fields and object locking. Locked objects remain selectable but cannot be dragged, faced, scaled, body-replaced, moved by whole-object gizmos, or posed through the rig.
+- Simplified top-down **Plan view** with object labels, half-unit grid snapping, and serialized `scene_building` metadata.
+- Box, sphere, cylinder, and plane layout primitives for placement/occlusion blocking, including workflow serialization and control/spatial metadata.
+- **Asset restore issues** panel naming objects/backgrounds that cannot be restored and why, including non-portable external `.gltf` dependency warnings.
+
+### Fixed / hardened
+
+- Horizontal flip remaps projected spatial bounding boxes, normalized boxes, centers, and corners without mutating the source control bundle.
+- Scene hierarchy is offset from the camera lens panel so expanded object metadata controls remain clickable instead of being occluded.
+
 ## Unreleased — Phase 2 materials and pre-skinned passthrough
 
 ### Added

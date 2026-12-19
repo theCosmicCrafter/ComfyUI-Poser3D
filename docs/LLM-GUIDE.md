@@ -57,8 +57,11 @@ Use the editor UI in this order:
 5. Apply a pose preset, then refine bones or IK targets.
 6. Use **Move object** for ground placement; hold Shift before dragging for height.
 7. Use **Facing / yaw** for whole-object orientation.
-8. Repeat for each character.
-9. Add a background plate only when the workflow intentionally uses it.
+8. Use **Plan view** for top-down layout when precise X/Z placement matters; **Snap grid** quantizes plan-view dragging to half-unit coordinates without changing the underlying scene-coordinate system.
+9. Use **Lock object** for objects that must remain selectable but immune to accidental dragging, facing, scaling, body replacement, whole-object gizmo movement, or rig edits.
+10. Add box/sphere/cylinder/plane primitives only as simple layout blockers or occluders; they are not a modeling system.
+11. Repeat for each character.
+12. Add a background plate only when the workflow intentionally uses it.
 
 For seated poses, prefer **Seated (three-quarter)** or rotate the character to roughly 45°/side-facing. OpenPose does not encode whether a person faces toward or away from the camera; metadata and prompt wording can help, but the raster control itself is direction-ambiguous.
 
@@ -132,6 +135,14 @@ Use **3D Poser | Keypoint Formatter** when downstream nodes expect OpenPose JSON
 
 Use **3D Poser | Krea Pose Renderer** for the native Krea pose-control route. It renders the exact projected keypoints in the thin-line format expected by that pose-control pipeline.
 
+### Scene/object metadata
+
+Scene objects have stable additive metadata: `object_id`, `semantic_tag`, `role`, `description`, `locked`, and optional `primitive_type`. Use these fields for automation, ordering, regional logic, and reproducibility. Do not assume they directly influence a diffusion model.
+
+Projected spatial metadata lives in scene metadata and control manifests. It uses output-pixel coordinates with a top-left origin and continuous bounding-box edges. Use it for spatially aware workflow logic, crop/mask decisions, object ordering, or external orchestration. It is metadata, not a diffusion control image.
+
+Use **3D Poser | Scene Data** when automation needs typed dimensions, aspect ratio, object/person/rig/character counts, validation summary, or spatial JSON without manually parsing full `scene_json`.
+
 ### Metadata is not diffusion input
 
 `scene_json`, `control_pack_json`, and `pose_keypoints_json` are structured metadata/interoperability outputs. Do not connect them to ControlNet image inputs. Use image, mask, or tensor outputs for diffusion control.
@@ -143,6 +154,8 @@ Bundled stylized mannequins use deliberately neutral source materials. Realistic
 Custom GLB/GLTF/FBX/OBJ imports are preserved as loaded by three.js. Poser3D does not intentionally re-skin, re-bind, rename bones, strip animations, mutate original material properties, or replace custom model materials. **Keep skins/materials** defaults on; clay mode is reversible scene-level display state. Control passes still use deterministic controlled override materials because OpenPose/depth/normal/label passes are semantic control planes, not beauty renders.
 
 Prefer self-contained `.glb` files. External `.gltf` files can depend on sibling `.bin` and texture files that are not automatically portable inside a ComfyUI workflow. FBX is primarily for Mixamo-style pre-skinned humanoids. Poser3D applies FBX unit metadata through an outer conversion wrapper, so centimeter-native rigs should arrive at meter-scale scene size without internal re-skinning or bone rewriting; external FBX texture references may still be unavailable from browser blobs/workflow embeds. OBJ is a static-object format and companion `.mtl` material libraries are not currently loaded. Imported objects carry an asset report with bone/skinned-mesh/material/animation counts, keypoint completeness, missing joints, coordinate scale, and portability warnings.
+
+When restore cannot reconstruct a model or background from workflow data, inspect the **Asset restore issues** panel in Scene hierarchy. It names the missing object and gives the embedding/portability reason; do not treat the resulting absent object as a diffusion-backend failure.
 
 ## Custom rig expectations
 

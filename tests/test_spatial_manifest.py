@@ -66,6 +66,11 @@ def bundle_fixture():
             "root_name": "fixture_root",
             "color": "#ff0000",
             "semantic_tag": "object",
+            "primitive_type": "box",
+            "object_id": "fixture-object",
+            "role": "layout blocker",
+            "description": "test object metadata",
+            "locked": True,
             "visible": True,
             "spatial": spatial_fixture(),
         }],
@@ -99,6 +104,16 @@ class SpatialManifestTests(unittest.TestCase):
         self.assertEqual(spatial["screen_bbox"]["x0"], 1.0)
         self.assertEqual(spatial["screen_bbox"]["x1"], 5.0)
         self.assertEqual(control["manifest"]["spatial"]["objects"][0]["screen_bbox"]["x1"], 5.0)
+
+    def test_manifest_preserves_additive_object_semantics(self):
+        control = node_module.Poser3D.decode_control_bundle(bundle_fixture(), False, 8, 6)
+        entry = control["manifest"]["objects"][0]
+        self.assertEqual(entry["object_id"], "fixture-object")
+        self.assertEqual(entry["semantic_tag"], "object")
+        self.assertEqual(entry["primitive_type"], "box")
+        self.assertEqual(entry["role"], "layout blocker")
+        self.assertEqual(entry["description"], "test object metadata")
+        self.assertIs(entry["locked"], True)
 
 
 if __name__ == "__main__":

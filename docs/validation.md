@@ -75,6 +75,14 @@ Import validation covered a locally generated Mixamo-style pre-skinned FBX and G
 
 Final Phase 2 checks passed: tracked-source compileall, 17/17 Python unit tests, Ruff, frontend JavaScript syntax, Markdown/TOML/workflow validation, status endpoint integration, materials/assets browser integration, imports/bone-map browser integration, editor diagnostics integration, host-node widget integration, and live UI validation of material restoration, custom GLB/FBX import, scene sending, and diagnostics labeling. The live-editor Krea end-to-end run also passed: a Walking pose sent from the browser at `1024×720` executed through `Poser3DKreaPoseRenderer`, native pose-control encode/apply, Krea turbo sampling, and VAE decode in 55.41 seconds, producing a coherent full-body walking figure in the controlled centered composition.
 
+## Phase 3 scene-building and spatial metadata validation
+
+The experimental Phase 3 branch was validated on a freshly restarted isolated whitelisted ComfyUI instance. Browser automation verified projected object bounds against known positions, correct spatial realignment after camera/lens changes, horizontal-flip remapping without source mutation, additive backwards-compatible scene/control metadata, typed Scene Data outputs including explicit zero counts, stable object IDs, semantic tag/role/description editing, object locking, plan-view camera restore, half-unit grid snapping, plan labels, primitive creation/restore, and visible missing/non-portable asset diagnostics.
+
+Locked objects remained selectable while pointer dragging, facing controls, built-in pose application, and rig editing were blocked; unlocked dragging moved the same object normally. Plan-view placement preserved ordinary scene coordinates across camera mode changes and restored the prior perspective camera state. Box/sphere/cylinder/plane primitives serialized stable object IDs and primitive types through workflow restore, appeared in control and spatial metadata, and a deliberately non-portable `.gltf` object produced an explicit visible restore warning naming the object and reason.
+
+Final Phase 3 checks passed: tracked-source compileall, 23/23 Python unit tests, Ruff, frontend JavaScript syntax, Markdown/TOML/workflow validation, status endpoint integration, editor diagnostics integration, host-node widget integration, materials/assets browser integration, imports/bone-map browser integration, spatial-bbox browser integration, object-semantics browser integration, plan-view browser integration, and primitives/asset-diagnostics browser integration. The host-widget harness was adjusted to ignore ComfyUI core `api.comfy.org` CSP release-check noise in the same way as the already documented core cloud/Sentry noise; the widget itself passed with zero remaining console errors.
+
 ## Offline checks
 
 The final pre-publication checks run locally were:
@@ -96,5 +104,9 @@ The repository includes development harnesses under `tools/`:
 - `test_imports_bonemap.py`: browser/backend regression for GLB/GLTF/FBX/OBJ import, external `.gltf` warnings, pre-skinned passthrough, IK aliases, and manual bone maps.
 - `generate_mixamo_fbx_fixture.py`: Blender fixture generator for locally license-clean Mixamo-style skinned FBX/GLB test assets.
 - `run_live_krea_pose_control.py`: live-editor-to-Krea-native-pose-control end-to-end harness; `--submit` performs the optional GPU generation.
+- `test_spatial_bbox.py`: browser regression for projected object bounds, camera/lens movement, visibility, and horizontal-flip spatial remapping.
+- `test_scene_object_semantics.py`: browser regression for stable IDs, semantic metadata, locking, selection, workflow restore, and locked/unlocked pointer dragging.
+- `test_scene_plan_view.py`: browser regression for plan-view camera state, labels, grid snapping, coordinate preservation, and scene-building metadata restore.
+- `test_scene_primitives_assets.py`: browser regression for primitive creation, primitive serialization/control metadata, and missing/non-portable asset diagnostics.
 
 These harnesses assume a running local ComfyUI, appropriate models, and sufficient GPU capacity, except `build_body_assets.py`, which is offline. They are development tools rather than end-user runtime requirements.

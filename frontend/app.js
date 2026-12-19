@@ -70,6 +70,132 @@ controls.mouseButtons = {
 };
 
 // ============================================================
+// PLAN VIEW — simplified top-down layout mode with grid snapping
+// ============================================================
+const PLAN_GRID_STEP = 0.5;
+const planViewToggle = document.getElementById("plan-view-toggle");
+const gridSnapToggle = document.getElementById("grid-snap-toggle");
+const planLabelsEl = document.getElementById("scene-plan-labels");
+const planLabelElements = new Map();
+const planLabelWorldPosition = new THREE.Vector3();
+let planViewEnabled = false;
+let gridSnapEnabled = gridSnapToggle ? gridSnapToggle.checked : true;
+let savedPlanCameraState = null;
+
+function capturePlanCameraState() {
+    return {
+        position: camera.position.clone(),
+        target: controls.target.clone(),
+        up: camera.up.clone(),
+        enableRotate: controls.enableRotate,
+        enablePan: controls.enablePan,
+        enableZoom: controls.enableZoom
+    };
+}
+
+function restorePlanCameraState(state) {
+    if (!state) return;
+    camera.up.copy(state.up);
+    camera.position.copy(state.position);
+    controls.target.copy(state.target);
+    camera.lookAt(controls.target);
+    controls.enableRotate = state.enableRotate;
+    controls.enablePan = state.enablePan;
+    controls.enableZoom = state.enableZoom;
+    controls.update();
+}
+
+function setPlanViewEnabled(enabled, options = {}) {
+    const next = enabled === true;
+    if (next === planViewEnabled) {
+        if (planViewToggle) planViewToggle.checked = next;
+        return false;
+    }
+    planViewEnabled = next;
+    if (planViewToggle) planViewToggle.checked = next;
+
+    if (next) {
+        savedPlanCameraState = capturePlanCameraState();
+        const focus = controls.target.clone();
+        focus.y = 0;
+        controls.target.copy(focus);
+        camera.up.set(0, 0, -1);
+        camera.position.set(focus.x, focus.y + 12, focus.z);
+        camera.lookAt(controls.target);
+        controls.enableRotate = false;
+        controls.enablePan = true;
+        controls.enableZoom = true;
+        controls.update();
+    } else {
+        restorePlanCameraState(savedPlanCameraState);
+        savedPlanCameraState = null;
+    }
+
+    updatePlanLabels();
+    if (options.markDirty !== false) markSceneDirty();
+    if (options.announce !== false) showStatus(next ? "Plan view enabled" : "Perspective view restored");
+    return true;
+}
+
+function updatePlanLabels() {
+    if (!planLabelsEl) return;
+    planLabelsEl.hidden = !planViewEnabled;
+    if (!planViewEnabled) {
+        planLabelElements.forEach((label) => label.remove());
+        planLabelElements.clear();
+        return;
+    }
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    const visibleIds = new Set();
+    sceneRegistry.forEach((item) => {
+        if (!item?.root || item.root.visible === false) return;
+        const id = String(item.id);
+        visibleIds.add(id);
+        let label = planLabelElements.get(id);
+        if (!label) {
+            label = document.createElement("div");
+            label.className = "scene-plan-label";
+            planLabelElements.set(id, label);
+            planLabelsEl.appendChild(label);
+        }
+        label.textContent = item.name;
+        item.root.getWorldPosition(planLabelWorldPosition);
+        planLabelWorldPosition.project(camera);
+        const outside = planLabelWorldPosition.z < -1 || planLabelWorldPosition.z > 1;
+        const x = rect.left + (planLabelWorldPosition.x + 1) * rect.width / 2;
+        const y = rect.top + (1 - planLabelWorldPosition.y) * rect.height / 2;
+        label.style.display = outside ? "none" : "";
+        label.style.left = `${x}px`;
+        label.style.top = `${y}px`;
+    });
+
+    [...planLabelElements.entries()].forEach(([id, label]) => {
+        if (!visibleIds.has(id)) {
+            label.remove();
+            planLabelElements.delete(id);
+        }
+    });
+}
+
+if (planViewToggle) {
+    planViewToggle.addEventListener("change", () => setPlanViewEnabled(planViewToggle.checked));
+}
+if (gridSnapToggle) {
+    gridSnapToggle.addEventListener("change", () => {
+        gridSnapEnabled = gridSnapToggle.checked;
+        markSceneDirty();
+    });
+}
+
+window.Poser3DPlanView = {
+    setEnabled: setPlanViewEnabled,
+    isEnabled: () => planViewEnabled,
+    gridStep: () => PLAN_GRID_STEP,
+    refreshLabels: updatePlanLabels
+};
+
+// ============================================================
 // GLTF LOADER
 // ============================================================
 const gltfLoader = new THREE.GLTFLoader();
@@ -150,6 +276,10 @@ const selectedObjectNameEl = document.getElementById("selected-object-name");
 const objectFacingValueEl = document.getElementById("object-facing-value");
 const objectFacingSlider = document.getElementById("object-facing-slider");
 const facingPresetButtons = Array.from(document.querySelectorAll(".facing-presets button[data-facing]"));
+const objectLockToggle = document.getElementById("object-lock-toggle");
+const objectTagInput = document.getElementById("object-tag-input");
+const objectRoleInput = document.getElementById("object-role-input");
+const objectDescriptionInput = document.getElementById("object-description-input");
 
 function syncSceneGraphSelection() {
     if (!sceneListEl) return;
@@ -179,20 +309,49 @@ function facingLabel(degrees) {
     return "back view";
 }
 
+function objectSemanticTag(item) {
+    const custom = typeof item?.semanticTag === "string" ? item.semanticTag.trim() : "";
+    return custom || (item?.isPoserCharacter ? "character" : "object");
+}
+
+function cleanObjectText(value, limit = 160) {
+    return String(value || "").trim().slice(0, limit);
+}
+
+function updateObjectMetadataControls() {
+    const controls = [objectLockToggle, objectTagInput, objectRoleInput, objectDescriptionInput].filter(Boolean);
+    if (!controls.length) return;
+    const hasTarget = Boolean(activeItem?.root);
+    controls.forEach((control) => { control.disabled = !hasTarget; });
+    if (objectLockToggle) objectLockToggle.checked = activeItem?.locked === true;
+    if (objectTagInput) {
+        objectTagInput.value = activeItem?.semanticTag || "";
+        objectTagInput.placeholder = activeItem?.isPoserCharacter ? "character" : "object";
+    }
+    if (objectRoleInput) objectRoleInput.value = activeItem?.role || "";
+    if (objectDescriptionInput) objectDescriptionInput.value = activeItem?.description || "";
+}
+
 function updateFacingControls() {
     if (!selectedObjectNameEl || !objectFacingValueEl || !objectFacingSlider) return;
     const hasTarget = Boolean(activeItem?.root);
+    const transformLocked = activeItem?.locked === true;
     selectedObjectNameEl.textContent = activeItem ? activeItem.name : "No object selected";
-    selectedObjectNameEl.title = hasTarget ? "Whole-object facing control" : "Select an object to control facing";
-    objectFacingSlider.disabled = !hasTarget;
-    facingPresetButtons.forEach((button) => { button.disabled = !hasTarget; });
+    selectedObjectNameEl.title = hasTarget ? (transformLocked ? "Object is locked; unlock it to control facing" : "Whole-object facing control") : "Select an object to control facing";
+    objectFacingSlider.disabled = !hasTarget || transformLocked;
+    facingPresetButtons.forEach((button) => { button.disabled = !hasTarget || transformLocked; });
     const yaw = hasTarget ? objectYawDegrees(activeItem) : 0;
     objectFacingSlider.value = String(yaw);
     objectFacingValueEl.textContent = `${yaw}°`;
+    updateObjectMetadataControls();
 }
 
 function setObjectFacing(item, degrees, options = {}) {
     if (!item?.root) return false;
+    if (item.locked === true) {
+        if (options.announce !== false) showStatus(`${item.name} is locked`, "error");
+        return false;
+    }
     const yaw = normalizeYawDegrees(degrees);
     const euler = new THREE.Euler().setFromQuaternion(item.root.quaternion, "YXZ");
     euler.y = THREE.MathUtils.degToRad(yaw);
@@ -221,11 +380,34 @@ facingPresetButtons.forEach((button) => {
 });
 
 window.addEventListener("poser3d:object-transform-changed", updateFacingControls);
+window.addEventListener("poser3d:object-lock-changed", updateFacingControls);
 window.Poser3DFacing = {
     refresh: updateFacingControls,
     setFacing: setObjectFacing,
     yawDegrees: objectYawDegrees,
     label: facingLabel
+};
+
+if (objectLockToggle) {
+    objectLockToggle.addEventListener("change", () => {
+        setObjectLocked(activeItem, objectLockToggle.checked);
+    });
+}
+if (objectTagInput) {
+    objectTagInput.addEventListener("input", () => setObjectMetadataField(activeItem, "semanticTag", objectTagInput.value));
+}
+if (objectRoleInput) {
+    objectRoleInput.addEventListener("input", () => setObjectMetadataField(activeItem, "role", objectRoleInput.value));
+}
+if (objectDescriptionInput) {
+    objectDescriptionInput.addEventListener("input", () => setObjectMetadataField(activeItem, "description", objectDescriptionInput.value));
+}
+
+window.Poser3DObjects = {
+    setLocked: setObjectLocked,
+    setMetadataField: setObjectMetadataField,
+    semanticTag: objectSemanticTag,
+    isLocked: (item) => item?.locked === true
 };
 
 function refreshSceneGraph() {
@@ -239,7 +421,7 @@ function refreshSceneGraph() {
 
     sceneRegistry.forEach((item) => {
         const li = document.createElement("li");
-        li.className = "scene-item" + (item === activeItem ? " active" : "");
+        li.className = "scene-item" + (item === activeItem ? " active" : "") + (item.locked === true ? " locked" : "");
         li.dataset.id = item.id;
 
         const icon = document.createElement("span");
@@ -277,17 +459,135 @@ function refreshSceneGraph() {
     updateFacingControls();
 }
 
+function objectIdBase(name) {
+    const base = String(name || "object").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    return base || "object";
+}
+
+function objectIdInUse(id, exceptItem = null) {
+    return sceneRegistry.some((item) => item !== exceptItem && String(item.id) === String(id));
+}
+
+function allocateObjectId(name) {
+    const base = objectIdBase(name);
+    let id = base;
+    let suffix = 2;
+    while (objectIdInUse(id)) {
+        id = `${base}-${suffix}`;
+        suffix += 1;
+    }
+    return id;
+}
+
+function adoptObjectId(item, objectId) {
+    const wanted = String(objectId || "").trim().slice(0, 120);
+    if (!item || !wanted || objectIdInUse(wanted, item)) return false;
+    item.id = wanted;
+    return true;
+}
+
 function registerObject(root, name, assetId = null) {
-    const item = { id: Date.now() + Math.random(), name, root, assetId, boneMap: {} };
+    const item = {
+        id: allocateObjectId(name),
+        name,
+        root,
+        assetId,
+        boneMap: {},
+        semanticTag: "",
+        role: "",
+        description: "",
+        locked: false
+    };
     sceneRegistry.push(item);
     setActiveItem(item); // auto-select the newly loaded object
     refreshSceneGraph();
     return item;
 }
 
+function setObjectLocked(item, locked, options = {}) {
+    if (!item?.root) return false;
+    item.locked = locked === true;
+    refreshSceneGraph();
+    if (options.markDirty !== false) markSceneDirty();
+    window.dispatchEvent(new CustomEvent("poser3d:object-lock-changed"));
+    if (options.announce !== false) showStatus(item.locked ? `${item.name} locked` : `${item.name} unlocked`);
+    return true;
+}
+
+function setObjectMetadataField(item, field, value) {
+    if (!item?.root || !["semanticTag", "role", "description"].includes(field)) return false;
+    item[field] = cleanObjectText(value, field === "description" ? 240 : 80);
+    markSceneDirty();
+    return true;
+}
+
 function normalizeBoneMapValue(map) {
     return window.Poser3DControlPasses?.normalizeBoneMap?.(map) || {};
 }
+
+// ============================================================
+// SIMPLE PRIMITIVES — layout blockers and occlusion placeholders
+// ============================================================
+const primitiveTypeSelect = document.getElementById("primitive-type");
+const btnAddPrimitive = document.getElementById("btn-add-primitive");
+const PRIMITIVE_TYPES = new Set(["box", "sphere", "cylinder", "plane"]);
+
+function createPrimitiveMesh(kind) {
+    let geometry;
+    const material = new THREE.MeshStandardMaterial({
+        color: 0x8d99ae,
+        roughness: 0.82,
+        metalness: 0.0,
+        side: kind === "plane" ? THREE.DoubleSide : THREE.FrontSide
+    });
+    if (kind === "sphere") geometry = new THREE.SphereGeometry(0.5, 32, 16);
+    else if (kind === "cylinder") geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 32);
+    else if (kind === "plane") geometry = new THREE.PlaneGeometry(1, 1);
+    else geometry = new THREE.BoxGeometry(1, 1, 1);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (kind === "plane") {
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = 0.01;
+    } else {
+        mesh.position.y = 0.5;
+    }
+    return mesh;
+}
+
+function primitiveDisplayName(kind) {
+    return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} primitive`;
+}
+
+function addPrimitive(kind, options = {}) {
+    if (!PRIMITIVE_TYPES.has(kind)) return null;
+    const root = new THREE.Group();
+    root.name = primitiveDisplayName(kind);
+    root.userData.poser3dPrimitive = kind;
+    root.add(createPrimitiveMesh(kind));
+
+    const existingCount = sceneRegistry.filter((item) => item.primitiveType).length;
+    root.position.set(((existingCount % 4) - 1.5) * 1.25, 0, -1.5 - Math.floor(existingCount / 4) * 1.25);
+    scene.add(root);
+    const item = registerObject(root, primitiveDisplayName(kind), null);
+    item.primitiveType = kind;
+    item.role = item.role || "layout primitive";
+    if (arrayIsVector(options.position)) item.root.position.fromArray(options.position.slice(0, 3));
+    if (options.objectId) adoptObjectId(item, options.objectId);
+    if (options.markDirty !== false) markSceneDirty();
+    if (options.announce !== false) showStatus(`${primitiveDisplayName(kind)} added`);
+    return item;
+}
+
+if (btnAddPrimitive && primitiveTypeSelect) {
+    btnAddPrimitive.addEventListener("click", () => addPrimitive(primitiveTypeSelect.value));
+}
+
+window.Poser3DPrimitives = {
+    add: addPrimitive,
+    types: () => [...PRIMITIVE_TYPES]
+};
 
 function registryItemFromReference(reference) {
     if (reference && typeof reference === "object" && reference.root) return reference;
@@ -570,6 +870,10 @@ function updateChildSizeControls() {
 
 function setCharacterUniformScale(item, scale, options = {}) {
     if (!item?.root || !Number.isFinite(scale) || scale <= 0) return false;
+    if (item.locked === true) {
+        if (options.announce) showStatus(`${item.name} is locked`, "error");
+        return false;
+    }
     const variant = BODY_VARIANTS[item.bodyVariant] || {};
     const clamped = Math.max(variant.minScale || 0.25, Math.min(variant.maxScale || 2.0, scale));
     const baseHalfHeight = item.baseHalfHeight || 0.875;
@@ -762,6 +1066,10 @@ function enforceCharacterCount(targetCount) {
 
 function replaceCharacterBody(item, key, options = {}) {
     if (!item?.isPoserCharacter || !BODY_VARIANTS[key] || item.bodyVariant === key) return;
+    if (item.locked === true) {
+        showStatus(`${item.name} is locked`, "error");
+        return;
+    }
     const pose = captureBonePose(item.root);
     const position = vectorMetadata(item.root.position);
     const scale = vectorMetadata(item.root.scale);
@@ -944,6 +1252,7 @@ window.addEventListener("pointerdown", (e) => {
     // Pose editing owns the pointer while the rig is visible. Use the rig badge's
     // Move object button first; it hides the rig and enables whole-object placement.
     if (!activeItem || e.target !== renderer.domElement || (window.SkeletonRig?.isActive() && window.SkeletonRig.isVisible())) return;
+    if (activeItem.locked === true) return;
 
     setMouseFromEvent(e);
 
@@ -1007,8 +1316,14 @@ window.addEventListener("pointermove", (e) => {
             dragTarget.position.y = planeIntersect.y - verticalGrabOffsetY;
         }
     } else if (raycaster.ray.intersectPlane(dragPlane, planeIntersect)) {
-        dragTarget.position.x = planeIntersect.x - dragOffset.x;
-        dragTarget.position.z = planeIntersect.z - dragOffset.z;
+        let nextX = planeIntersect.x - dragOffset.x;
+        let nextZ = planeIntersect.z - dragOffset.z;
+        if (planViewEnabled && gridSnapEnabled) {
+            nextX = Math.round(nextX / PLAN_GRID_STEP) * PLAN_GRID_STEP;
+            nextZ = Math.round(nextZ / PLAN_GRID_STEP) * PLAN_GRID_STEP;
+        }
+        dragTarget.position.x = nextX;
+        dragTarget.position.z = nextZ;
         dragTarget.position.y = dragStartPosition.y;
     }
 });
@@ -1492,12 +1807,18 @@ function objectMetadata() {
     return sceneRegistry.map((item) => {
         const bonePose = captureBonePose(item.root);
         return {
+            object_id: String(item.id),
             name: item.name,
             root_name: item.root.name || item.name,
             asset_id: item.assetId || null,
             is_character: item.isPoserCharacter === true,
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             character_index: item.isPoserCharacter ? item.characterIndex : null,
+            primitive_type: item.primitiveType || null,
+            semantic_tag: objectSemanticTag(item),
+            role: cleanObjectText(item.role, 80) || null,
+            description: cleanObjectText(item.description, 240) || null,
+            locked: item.locked === true,
             pose_label: item.isPoserCharacter ? (item.poseLabel || null) : null,
             facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
             facing_label: item.isPoserCharacter ? facingLabel(objectYawDegrees(item)) : null,
@@ -1578,8 +1899,14 @@ function buildSceneMetadata(nodeId, options = {}) {
             asset_id: currentBgAsset?.id || null,
             file_name: currentBgAsset?.file_name || null
         },
+        scene_building: {
+            plan_view: planViewEnabled,
+            grid_snap: gridSnapEnabled,
+            grid_step: PLAN_GRID_STEP
+        },
         objects,
         active_object: activeItem ? {
+            object_id: String(activeItem.id),
             name: activeItem.name,
             root_name: activeItem.root.name || activeItem.name,
             asset_id: activeItem.assetId || null,
@@ -1606,9 +1933,39 @@ function arrayIsVector(value, length = 3) {
 
 const pendingAssetLoads = new Set();
 const assetRestoreWarnings = new Set();
+const assetRestoreIssues = [];
+const assetRestorePanel = document.getElementById("asset-restore-panel");
+const assetRestoreList = document.getElementById("asset-restore-list");
 let restoredBackgroundKey = "";
 
-function warnAssetRestoreOnce(key, message) {
+function renderAssetRestoreIssues() {
+    if (!assetRestorePanel || !assetRestoreList) return;
+    assetRestorePanel.hidden = assetRestoreIssues.length === 0;
+    assetRestoreList.replaceChildren();
+    assetRestoreIssues.forEach((issue) => {
+        const li = document.createElement("li");
+        li.textContent = issue.message;
+        assetRestoreList.appendChild(li);
+    });
+}
+
+function recordAssetRestoreIssue(key, message, details = {}) {
+    const existing = assetRestoreIssues.find((issue) => issue.key === key);
+    if (existing) existing.message = message;
+    else assetRestoreIssues.push({ key, message, ...details });
+    while (assetRestoreIssues.length > 12) assetRestoreIssues.shift();
+    renderAssetRestoreIssues();
+}
+
+function clearAssetRestoreIssue(key) {
+    const index = assetRestoreIssues.findIndex((issue) => issue.key === key);
+    if (index === -1) return;
+    assetRestoreIssues.splice(index, 1);
+    renderAssetRestoreIssues();
+}
+
+function warnAssetRestoreOnce(key, message, details = {}) {
+    recordAssetRestoreIssue(key, message, details);
     if (assetRestoreWarnings.has(key)) return;
     assetRestoreWarnings.add(key);
     console.warn(message);
@@ -1627,6 +1984,7 @@ function characterIndexFromState(objectState) {
 
 function objectMatchesState(item, objectState) {
     if (!item || !objectState) return false;
+    if (objectState.object_id && String(item.id) === String(objectState.object_id)) return true;
     const characterIndex = characterIndexFromState(objectState);
     if (characterIndex !== null || item.isPoserCharacter) {
         return item.isPoserCharacter === true && item.characterIndex === characterIndex;
@@ -1673,15 +2031,31 @@ function ensureWorkflowAssets(sceneData) {
     let waiting = false;
     (sceneData.objects || []).forEach((objectState) => {
         const assetId = objectState.asset_id;
-        if (!assetId || sceneRegistry.some((item) => item.assetId === assetId)) return;
+        if (!assetId) return;
+        if (sceneRegistry.some((item) => item.assetId === assetId)) {
+            clearAssetRestoreIssue(`missing-${assetId}`);
+            return;
+        }
         const asset = assets[assetId];
+        const objectName = objectState.name || asset?.file_name || asset?.name || assetId;
         if (!asset?.data_url) {
             waiting = true;
+            const reason = objectState.asset_report?.portability_warning || asset?.omitted_reason || "the workflow does not contain embedded asset data for this object";
             warnAssetRestoreOnce(
                 `missing-${assetId}`,
-                `Workflow asset '${asset?.file_name || objectState.name || assetId}' is not embedded, so it cannot be restored portably.`
+                `${objectName} cannot be restored: ${reason}`,
+                { object_name: objectName, asset_id: assetId, reason }
             );
             return;
+        }
+        clearAssetRestoreIssue(`missing-${assetId}`);
+        const externalWarning = objectState.asset_report?.portability_warning || "";
+        if ((objectState.asset_report?.external_dependency_count || 0) > 0 || /external \.gltf/i.test(externalWarning)) {
+            warnAssetRestoreOnce(
+                `external-${assetId}`,
+                `${objectName} cannot be fully restored: ${externalWarning || "external asset dependencies are not embedded in the workflow"}`,
+                { object_name: objectName, asset_id: assetId, reason: externalWarning }
+            );
         }
         if (!pendingAssetLoads.has(assetId)) {
             pendingAssetLoads.add(assetId);
@@ -1697,6 +2071,21 @@ function ensureWorkflowAssets(sceneData) {
         waiting = true;
     });
     return !waiting;
+}
+
+function ensurePrimitivesForScene(sceneData) {
+    const objectStates = Array.isArray(sceneData.objects) ? sceneData.objects : [];
+    objectStates.forEach((objectState) => {
+        const kind = String(objectState?.primitive_type || "").toLowerCase();
+        if (!PRIMITIVE_TYPES.has(kind)) return;
+        if (sceneRegistry.some((item) => objectMatchesState(item, objectState))) return;
+        addPrimitive(kind, {
+            objectId: objectState.object_id,
+            position: objectState.position,
+            markDirty: false,
+            announce: false
+        });
+    });
 }
 
 function reconcileSceneObjects(sceneData) {
@@ -1768,9 +2157,12 @@ function restoreBackgroundState(sceneData) {
 
     const asset = (sceneData.assets || {})[background.asset_id];
     if (!asset?.data_url) {
+        const objectName = background.file_name || "background image";
+        const reason = asset?.omitted_reason || "the workflow does not contain embedded image data for the background";
         warnAssetRestoreOnce(
             `missing-${background.asset_id || "background"}`,
-            `Workflow background '${background.file_name || "image"}' is not embedded, so it cannot be restored portably.`
+            `${objectName} cannot be restored: ${reason}`,
+            { object_name: objectName, asset_id: background.asset_id || "background", reason }
         );
         return;
     }
@@ -1831,13 +2223,23 @@ function restoreSceneState(sceneData) {
     restoreBackgroundState(sceneData);
 
     if (!ensureWorkflowAssets(sceneData)) return false;
+    ensurePrimitivesForScene(sceneData);
     reconcileSceneObjects(sceneData);
     if (!ensureCharactersForScene(sceneData)) return false;
 
     if (Array.isArray(sceneData.objects)) {
+        let objectLockChanged = false;
         sceneData.objects.forEach((objectState) => {
             const item = sceneRegistry.find((entry) => objectMatchesState(entry, objectState));
             if (!item) return;
+            adoptObjectId(item, objectState.object_id);
+            const wasLocked = item.locked === true;
+            item.semanticTag = cleanObjectText(objectState.semantic_tag, 80);
+            item.role = cleanObjectText(objectState.role, 80);
+            item.description = cleanObjectText(objectState.description, 240);
+            item.locked = objectState.locked === true;
+            if (typeof objectState.primitive_type === "string" && PRIMITIVE_TYPES.has(objectState.primitive_type)) item.primitiveType = objectState.primitive_type;
+            objectLockChanged = objectLockChanged || wasLocked !== item.locked;
             if (arrayIsVector(objectState.position)) item.root.position.fromArray(objectState.position.slice(0, 3));
             if (arrayIsVector(objectState.quaternion, 4)) item.root.quaternion.fromArray(objectState.quaternion.slice(0, 4));
             if (arrayIsVector(objectState.scale)) item.root.scale.fromArray(objectState.scale.slice(0, 3));
@@ -1847,6 +2249,7 @@ function restoreSceneState(sceneData) {
             refreshItemAssetReport(item);
             if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
         });
+        if (objectLockChanged) window.dispatchEvent(new CustomEvent("poser3d:object-lock-changed"));
     }
 
     if (sceneData.active_object) {
@@ -1865,6 +2268,16 @@ function restoreSceneState(sceneData) {
     const cameraState = sceneData.camera || {};
     if (arrayIsVector(cameraState.position)) camera.position.fromArray(cameraState.position.slice(0, 3));
     if (arrayIsVector(cameraState.target)) controls.target.fromArray(cameraState.target.slice(0, 3));
+
+    const building = sceneData.scene_building || {};
+    if (typeof building.grid_snap === "boolean") {
+        gridSnapEnabled = building.grid_snap;
+        if (gridSnapToggle) gridSnapToggle.checked = gridSnapEnabled;
+    }
+    if (building.plan_view === true || planViewEnabled) {
+        setPlanViewEnabled(building.plan_view === true, { announce: false, markDirty: false });
+    }
+
     sceneRegistry.forEach((entry) => entry.root.updateMatrixWorld(true));
     updateFacingControls();
     updateChildSizeControls();
@@ -2335,6 +2748,7 @@ function animate() {
     if (document.hidden) return;
     controls.update();
     updateHUD();
+    updatePlanLabels();
     renderer.render(scene, camera);
 }
 animate();
