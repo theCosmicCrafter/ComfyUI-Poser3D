@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.2.0-beta — 2026-12-19
+
+### Added
+
+- Smooth, sex-neutral **Child adjustable** mannequin built from the same CC0 MakeHuman base mesh, skeleton, and skin weights.
+- Child-size slider scaling the selected child mannequin from 70% to 110% while preserving ground contact and serializing scale into workflow metadata.
+- Mixed adult/child multi-character body-variant replacement with independent pose preservation.
+- Child asset provenance, deterministic rebuild inputs, byte hash, and editor documentation.
+
+### Fixed / hardened
+
+- Character-scale changes now keep the feet grounded and synchronize the visible child-size control after scene restore or selection changes.
+- Cross-boundary adult/child body replacement resets to the appropriate default scale instead of inheriting an adult-sized transform.
+
 ## v0.1.0-beta — 2026-12-18
 
 ### Added

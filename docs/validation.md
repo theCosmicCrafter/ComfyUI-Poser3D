@@ -1,6 +1,6 @@
 # Validation notes
 
-These notes summarize the bounded validation performed during the v0.1 beta hardening pass. They are development evidence, not benchmark guarantees.
+These notes summarize the bounded validation performed during the v0.x beta hardening passes. They are development evidence, not benchmark guarantees.
 
 ## Environment
 
@@ -59,9 +59,13 @@ The native Krea path was regression-tested end to end using the thin-line PoseBr
 
 ## Asset replacement validation
 
-The approved MakeHuman CC0 bodies were integrated after browser inspection of front, side/back, detail-closeup, and walking-deformation sheets. The final detailed variants contain 13,380 vertices and 49 joints including finger bones. `tools/build_body_assets.py` rebuilt all four detailed variants byte-for-byte to the SHA-256 values documented in `assets/characters/README.md`.
+The approved MakeHuman CC0 bodies were integrated after browser inspection of front, side/back, detail-closeup, and walking-deformation sheets. The final detailed variants contain 13,380 vertices and 49 joints including finger bones. `tools/build_body_assets.py` rebuilt all five detailed variants byte-for-byte to the SHA-256 values documented in `assets/characters/README.md`.
 
 The editor pose-preset targets were recalibrated for the CC0 limb proportions. All built-in pose validations passed before the release screenshots were recaptured; release capture produced three aligned people with no browser console errors.
+
+## Child mannequin validation
+
+For v0.2.0-beta, browser automation validated all 17 built-in pose presets on each of the five detailed body variants: female/male stylized, female/male realistic, and child adjustable. Every variant reported 49 bones and zero failed presets. The child body loaded at the default 82% scale, remained grounded when adjusted to 96%, serialized the adjusted scale into scene metadata, exposed the child-size slider only for child characters, and produced one aligned keypoint/object entry in a captured control pack. Mixed adult/child scene validation showed the expected heights of about 1.75 and 1.43 scene units with both characters grounded.
 
 ## Offline checks
 

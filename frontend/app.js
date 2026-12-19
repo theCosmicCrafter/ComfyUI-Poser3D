@@ -289,6 +289,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
 
     scene.add(rootGroup);
     const item = registerObject(rootGroup, modelName, assetId);
+    item.baseHalfHeight = size.y / 2;
 
     if (!isFallback) showStatus(`${modelName} loaded!`);
     markSceneDirty();
@@ -303,6 +304,7 @@ const BODY_VARIANTS = {
     male:              { url: '/poser3d_assets/characters/body_male.glb',              label: 'Male' },
     female_realistic:  { url: '/poser3d_assets/characters/body_female_realistic.glb',  label: 'Female realistic' },
     male_realistic:    { url: '/poser3d_assets/characters/body_male_realistic.glb',    label: 'Male realistic' },
+    child:             { url: '/poser3d_assets/characters/body_child.glb',             label: 'Child adjustable', defaultScale: 0.82, minScale: 0.70, maxScale: 1.10 },
 };
 const MAX_BUILTIN_CHARACTERS = 4;
 let currentBodyKey = 'female';
@@ -314,6 +316,39 @@ const characterLoadState = new Map();
 
 const bodySelector = document.getElementById('body-selector');
 const characterCountSelector = document.getElementById('character-count');
+const childSizeGroup = document.getElementById('child-size-group');
+const childSizeSlider = document.getElementById('child-size');
+const childSizeValue = document.getElementById('child-size-value');
+
+function childSizeTarget() {
+    return activeItem?.isPoserCharacter && activeItem.bodyVariant === 'child' ? activeItem : null;
+}
+
+function updateChildSizeControls() {
+    if (!childSizeGroup || !childSizeSlider || !childSizeValue) return;
+    const target = childSizeTarget();
+    childSizeGroup.hidden = !target;
+    if (!target) return;
+    const percent = Math.round((target.root.scale.y || 1) * 100);
+    childSizeSlider.value = String(percent);
+    childSizeValue.textContent = `${percent}%`;
+}
+
+function setCharacterUniformScale(item, scale, options = {}) {
+    if (!item?.root || !Number.isFinite(scale) || scale <= 0) return false;
+    const variant = BODY_VARIANTS[item.bodyVariant] || {};
+    const clamped = Math.max(variant.minScale || 0.25, Math.min(variant.maxScale || 2.0, scale));
+    const baseHalfHeight = item.baseHalfHeight || 0.875;
+    const bottomY = item.root.position.y - baseHalfHeight * (item.root.scale.y || 1);
+    item.root.scale.setScalar(clamped);
+    item.root.position.y = bottomY + baseHalfHeight * clamped;
+    item.root.updateMatrixWorld(true);
+    updateChildSizeControls();
+    markSceneDirty();
+    window.dispatchEvent(new CustomEvent("poser3d:object-transform-changed"));
+    if (options.announce) showStatus(`${item.name} size ${Math.round(clamped * 100)}%`);
+    return true;
+}
 
 function builtInCharacters() {
     return sceneRegistry
@@ -427,7 +462,10 @@ function loadBodyVariant(key, pose, options = {}) {
             if (arrayIsVector(options.transform.position)) item.root.position.fromArray(options.transform.position.slice(0, 3));
             if (arrayIsVector(options.transform.quaternion, 4)) item.root.quaternion.fromArray(options.transform.quaternion.slice(0, 4));
             if (arrayIsVector(options.transform.scale)) item.root.scale.fromArray(options.transform.scale.slice(0, 3));
+        } else if (variant.defaultScale) {
+            setCharacterUniformScale(item, variant.defaultScale);
         }
+        updateChildSizeControls();
         if (options.replaceItem && sceneRegistry.includes(options.replaceItem)) {
             removeRegistryItem(options.replaceItem);
             setActiveItem(item);
@@ -489,14 +527,26 @@ function enforceCharacterCount(targetCount) {
 function replaceCharacterBody(item, key, options = {}) {
     if (!item?.isPoserCharacter || !BODY_VARIANTS[key] || item.bodyVariant === key) return;
     const pose = captureBonePose(item.root);
+    const position = vectorMetadata(item.root.position);
+    const scale = vectorMetadata(item.root.scale);
+    const crossingChildBoundary = (item.bodyVariant === 'child') !== (key === 'child');
+    if (crossingChildBoundary) {
+        const nextScale = BODY_VARIANTS[key].defaultScale || 1;
+        const baseHalfHeight = item.baseHalfHeight || 0.875;
+        const bottomY = position[1] - baseHalfHeight * (item.root.scale.y || 1);
+        position[1] = bottomY + baseHalfHeight * nextScale;
+        scale[0] = nextScale;
+        scale[1] = nextScale;
+        scale[2] = nextScale;
+    }
     loadBodyVariant(key, pose, {
         ...options,
         characterIndex: item.characterIndex,
         replaceItem: item,
         transform: {
-            position: vectorMetadata(item.root.position),
+            position,
             quaternion: quaternionMetadata(item.root.quaternion),
-            scale: vectorMetadata(item.root.scale)
+            scale
         },
         resetCamera: false,
         autoOffset: false,
@@ -520,8 +570,21 @@ if (bodySelector) {
     bodySelector.addEventListener('change', () => {
         switchBody(bodySelector.value);
         showStatus('Body: ' + BODY_VARIANTS[bodySelector.value].label);
+        updateChildSizeControls();
     });
 }
+
+if (childSizeSlider) {
+    childSizeSlider.addEventListener('input', () => {
+        const target = childSizeTarget();
+        if (target) setCharacterUniformScale(target, Number(childSizeSlider.value) / 100);
+    });
+    childSizeSlider.addEventListener('change', () => {
+        const target = childSizeTarget();
+        if (target) setCharacterUniformScale(target, Number(childSizeSlider.value) / 100, { announce: true });
+    });
+}
+window.addEventListener("poser3d:active-item-changed", updateChildSizeControls);
 
 if (characterCountSelector) {
     characterCountSelector.addEventListener('change', () => {
@@ -1373,6 +1436,7 @@ function restoreSceneState(sceneData) {
     if (arrayIsVector(cameraState.target)) controls.target.fromArray(cameraState.target.slice(0, 3));
     sceneRegistry.forEach((entry) => entry.root.updateMatrixWorld(true));
     updateFacingControls();
+    updateChildSizeControls();
     controls.update();
     return true;
 }

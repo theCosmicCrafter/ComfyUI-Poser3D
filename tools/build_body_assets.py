@@ -10,6 +10,7 @@ either their upstream names or the flattened names shown in parentheses:
 - default.mhskel
 - default_weights.mhw
 - caucasian/asian/african female/male young macrodetail targets
+- caucasian/asian/african female/male child macrodetail targets
 - nipple-size-decr.target (or breast__nipple-size-decr.target)
 - bulge-decr.target (or pelvis__bulge-decr.target)
 
@@ -214,7 +215,15 @@ def build_one(sex, finish, source_dir, out_path):
     mesh_name = f"{finish}_{sex}"
     OUT = str(out_path)
     verts, body_faces = read_obj(require_source(source_dir, 'base.obj'))
-    verts = apply_targets(verts, [(require_source(source_dir, race + '-' + sex + '-young.target'), 1.0/3.0) for race in ('caucasian', 'asian', 'african')])
+    if sex == 'child':
+        target_specs = [
+            (require_source(source_dir, race + '-' + binary_sex + '-child.target'), 1.0/6.0)
+            for race in ('caucasian', 'asian', 'african')
+            for binary_sex in ('female', 'male')
+        ]
+    else:
+        target_specs = [(require_source(source_dir, race + '-' + sex + '-young.target'), 1.0/3.0) for race in ('caucasian', 'asian', 'african')]
+    verts = apply_targets(verts, target_specs)
     used = sorted({i for face in body_faces for i in face})
     if max(used) >= len(verts) or min(used) < 0: fail('face vertex index outside vertex array')
     remap = {old:i for i,old in enumerate(used)}
@@ -447,6 +456,7 @@ def main():
         for finish in ('stylized', 'realistic'):
             name = 'body_' + sex + ('' if finish == 'stylized' else '_realistic') + '.glb'
             results.append(build_one(sex, finish, args.source_dir, output_dir / name))
+    results.append(build_one('child', 'stylized', args.source_dir, output_dir / 'body_child.glb'))
     print(json.dumps({'built': results}, indent=2))
 
 

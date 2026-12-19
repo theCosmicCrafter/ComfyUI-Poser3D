@@ -103,7 +103,13 @@
                 <option value="male">Male</option>
                 <option value="female_realistic">Female realistic</option>
                 <option value="male_realistic">Male realistic</option>
+                <option value="child">Child adjustable</option>
             </select>
+        </div>
+
+        <div class="dock-group" id="child-size-group" hidden>
+            <label class="dock-label" for="child-size">Child size: <span id="child-size-value">82%</span></label>
+            <input type="range" id="child-size" class="light-slider" min="70" max="110" step="1" value="82">
         </div>
 
         <div class="dock-group">
@@ -216,7 +222,7 @@
 
     <!-- WebGL Canvas will be injected here by app.js -->
     <script src="controlPasses.js?v=1.7"></script>
-    <script src="app.js?v=4.30"></script>
+    <script src="app.js?v=4.31"></script>
     <script src="skeletonRig.js?v=4.32"></script>
     <script src="lensCamera.js?v=1.9"></script>
 </body>

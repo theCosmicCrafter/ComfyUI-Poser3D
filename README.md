@@ -25,6 +25,7 @@
 ## What makes it useful
 
 - Pose **0–4 built-in mannequin characters** on one aligned canvas, or load your own rigged GLB/GLTF models.
+- Mix adult female/male bodies, realistic optional adult variants, and one adjustable non-anatomical child-size mannequin in the same scene.
 - Every rigged character is captured as a separate OpenPose person and object mask.
 - Whole-object placement and facing are explicit editor controls, not prompt guesses.
 - The editor emits exact projected keypoints; no pose detector is guessing joints back from a screenshot.
@@ -98,9 +99,13 @@ The browser editor owns the scene. ComfyUI cannot execute a pose until the edito
 ### Characters and placement
 
 - **Characters** selects 0–4 independent built-in mannequins.
-- **Body** changes the selected character body variant. Smooth stylized female/male mannequins are the defaults; realistic female/male MakeHuman CC0 variants are included as optional bodies. With multiple characters and no character selected, it chooses the variant for newly added characters.
+- **Body** changes the selected character body variant. Smooth stylized female/male mannequins are the defaults; realistic female/male MakeHuman CC0 variants are included as optional adult bodies. **Child adjustable** is a smooth, non-anatomical child-size mannequin for non-sexual family/layout scenes. With multiple characters and no character selected, it chooses the variant for newly added characters.
+- When **Child adjustable** is selected, the **Child size** slider scales the selected child mannequin from 70% to 110% while preserving its ground contact. The default is 82%, about 1.43 scene units tall beside the 1.75-unit adult bodies.
 - Select each character in **Scene hierarchy** before posing it.
 - **Move object** drag moves the selected object across the ground; hold Shift before dragging to adjust height.
+
+![Adult and adjustable child mannequins posed together](docs/images/editor-child-adjustable.png)
+
 - **Facing / yaw** rotates the whole selected object. Front, 45°, side, and back presets are provided.
 - Orientation is stored as the object quaternion in workflow metadata and restored with the scene.
 
