@@ -17,8 +17,9 @@ base geometry, skeleton, skin weights, and macrodetail targets released under
 CC0 1.0. See assets/characters/README.md for pinned source URLs and SHA-256
 hashes. No proprietary or reuse-restricted reference body meshes are bundled.
 
-The vendored three.js runtime is distributed under the MIT License. See
-frontend/vendor/THREE-LICENSE.txt.
+The vendored three.js runtime and example loaders are distributed under the MIT License. See
+frontend/vendor/THREE-LICENSE.txt. The fflate compression library used by FBX
+import is distributed under the MIT License; see frontend/vendor/FFLATE-LICENSE.txt.
 
 The optional Krea 2 pose-control checkpoint is not bundled with this package.
 Users supply it separately as a local model artifact; its upstream model

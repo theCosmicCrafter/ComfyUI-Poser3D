@@ -37,7 +37,7 @@ def main():
     unexpected_404s = []
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
         page = browser.new_page(viewport={"width": 1400, "height": 900})
         page.on("console", lambda message: errors.append(message.text) if message.type == "error" and not ignorable_console_noise(message.text) else None)
         page.on("pageerror", lambda error: errors.append(str(error)))

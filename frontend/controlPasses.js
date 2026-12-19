@@ -22,6 +22,28 @@
     const HAND_COLORS = [
         [255, 80, 80], [255, 160, 60], [255, 230, 60], [80, 220, 90], [60, 160, 255]
     ];
+    const BODY_BONE_ALIASES = {
+        hips: ["hips", "pelvis", "root", "j_bip_c_hips"],
+        neck: ["neck", "neck_01", "j_bip_c_neck"],
+        head: ["head", "j_bip_c_head"],
+        left_shoulder: ["shoulder_l", "leftshoulder", "leftarmshoulder", "leftarm", "upperarm_l", "clavicle_l", "j_bip_l_shoulder", "j_bip_l_upperarm"],
+        right_shoulder: ["shoulder_r", "rightshoulder", "rightarmshoulder", "rightarm", "upperarm_r", "clavicle_r", "j_bip_r_shoulder", "j_bip_r_upperarm"],
+        left_elbow: ["forearm_l", "leftforearm", "leftelbow", "lowerarm_l", "j_bip_l_lowerarm"],
+        right_elbow: ["forearm_r", "rightforearm", "rightelbow", "lowerarm_r", "j_bip_r_lowerarm"],
+        left_wrist: ["hand_l", "lefthand", "leftwrist", "j_bip_l_hand"],
+        right_wrist: ["hand_r", "righthand", "rightwrist", "j_bip_r_hand"],
+        left_hip: ["thigh_l", "leftupleg", "lefthip", "j_bip_l_upperleg"],
+        right_hip: ["thigh_r", "rightupleg", "righthip", "j_bip_r_upperleg"],
+        left_knee: ["shin_l", "leftleg", "leftknee", "calf_l", "j_bip_l_lowerleg"],
+        right_knee: ["shin_r", "rightleg", "rightknee", "calf_r", "j_bip_r_lowerleg"],
+        left_ankle: ["foot_l", "leftfoot", "leftankle", "j_bip_l_foot"],
+        right_ankle: ["foot_r", "rightfoot", "rightankle", "j_bip_r_foot"]
+    };
+    const CORE_OPENPOSE_JOINTS = [
+        "neck", "right_shoulder", "right_elbow", "right_wrist",
+        "left_shoulder", "left_elbow", "left_wrist", "right_hip", "right_knee", "right_ankle",
+        "left_hip", "left_knee", "left_ankle"
+    ];
 
     function rgb(color, scale = 1) {
         return `rgb(${Math.round(color[0] * scale)},${Math.round(color[1] * scale)},${Math.round(color[2] * scale)})`;
@@ -46,6 +68,18 @@
         return String(name || "").toLowerCase().replace(/^mixamorig\d*:/, "").replace(/[\s_:\-.]/g, "");
     }
 
+    function normalizeBoneMap(map) {
+        const normalized = {};
+        if (!map || typeof map !== "object" || Array.isArray(map)) return normalized;
+        Object.entries(map).forEach(([canonical, actual]) => {
+            const key = String(canonical || "").trim().toLowerCase();
+            const value = String(actual || "").trim();
+            if (!/^[a-z][a-z0-9_]*$/.test(key) || !value || value.length > 160) return;
+            normalized[key] = value;
+        });
+        return normalized;
+    }
+
     function collectBones(root) {
         const bones = [];
         root.updateWorldMatrix(true, true);
@@ -60,7 +94,21 @@
         return { bones, byNorm };
     }
 
-    function findBone(rig, names) {
+    function findMappedBone(rig, boneMap, canonical) {
+        const mapped = boneMap && canonical ? boneMap[String(canonical).toLowerCase()] : null;
+        if (!mapped) return null;
+        const wanted = normalizedBoneName(mapped);
+        const exact = rig.byNorm.get(wanted);
+        if (exact) return exact;
+        for (const [key, bone] of rig.byNorm) {
+            if (key.endsWith(wanted)) return bone;
+        }
+        return null;
+    }
+
+    function findBone(rig, names, boneMap = null, canonical = null) {
+        const mapped = findMappedBone(rig, boneMap, canonical);
+        if (mapped) return mapped;
         for (const name of names) {
             const bone = rig.byNorm.get(normalizedBoneName(name));
             if (bone) return bone;
@@ -110,10 +158,10 @@
         };
     }
 
-    function handPoints(rig, side) {
+    function handPoints(rig, side, boneMap = null) {
         const prefix = side === "left" ? "left" : "right";
         const shortSide = side === "left" ? "l" : "r";
-        const wrist = boneWorld(findBone(rig, [`hand_${shortSide}`, `${prefix}hand`, `${prefix}wrist`]));
+        const wrist = boneWorld(findBone(rig, [`hand_${shortSide}`, `${prefix}hand`, `${prefix}wrist`], boneMap, `${prefix}_wrist`));
         if (!wrist) return null;
         const fingers = [
             ["thumb", ["thumb1", "thumb2", "thumb3"]],
@@ -130,7 +178,7 @@
                 `${prefix}hand${joint.replace(/\d$/, "")}${joint.slice(-1)}`,
                 `${prefix}${joint}`,
                 `${joint}_${shortSide}`
-            ])));
+            ], boneMap, `${prefix}_${joint}`)));
             if (positions.some((point) => !point)) complete = false;
             const base = positions[0] || wrist;
             positions.forEach((point) => points.push(point || base));
@@ -140,26 +188,61 @@
         return complete ? points.slice(0, 21) : null;
     }
 
+    function inspectRig(root, boneMap = null) {
+        const rig = collectBones(root);
+        if (!rig.bones.length) {
+            return {
+                bone_count: 0,
+                keypoint_status: "none",
+                matched_core_joint_count: 0,
+                core_joint_count: CORE_OPENPOSE_JOINTS.length,
+                missing_joints: CORE_OPENPOSE_JOINTS.slice(),
+                missing_hand_keypoints: []
+            };
+        }
+        const jointBones = {};
+        CORE_OPENPOSE_JOINTS.forEach((joint) => {
+            jointBones[joint] = findBone(rig, BODY_BONE_ALIASES[joint] || [], boneMap, joint);
+        });
+        const missingJoints = CORE_OPENPOSE_JOINTS.filter((joint) => !jointBones[joint]);
+        const matched = CORE_OPENPOSE_JOINTS.length - missingJoints.length;
+        const missingHands = [];
+        if (!handPoints(rig, "left", boneMap)) missingHands.push("left_hand");
+        if (!handPoints(rig, "right", boneMap)) missingHands.push("right_hand");
+        let status = "none";
+        if (matched > 0) status = missingJoints.length || missingHands.length ? "partial" : "complete";
+        return {
+            bone_count: rig.bones.length,
+            keypoint_status: status,
+            matched_core_joint_count: matched,
+            core_joint_count: CORE_OPENPOSE_JOINTS.length,
+            missing_joints: missingJoints,
+            missing_hand_keypoints: missingHands
+        };
+    }
+
     function personKeypoints(item, camera, width, height) {
         const rig = collectBones(item.root);
         if (!rig.bones.length) return null;
-        const pick = (names) => boneWorld(findBone(rig, names));
-        const hips = pick(["hips", "pelvis"]);
-        const neckBone = pick(["neck"]);
-        const head = pick(["head"]);
-        const leftShoulder = pick(["shoulder_l", "leftshoulder", "leftarmshoulder"]);
-        const rightShoulder = pick(["shoulder_r", "rightshoulder", "rightarmshoulder"]);
-        const leftElbow = pick(["forearm_l", "leftforearm", "leftelbow"]);
-        const rightElbow = pick(["forearm_r", "rightforearm", "rightelbow"]);
-        const leftWrist = pick(["hand_l", "lefthand", "leftwrist"]);
-        const rightWrist = pick(["hand_r", "righthand", "rightwrist"]);
-        const leftHip = pick(["thigh_l", "leftupleg", "lefthip"]);
-        const rightHip = pick(["thigh_r", "rightupleg", "righthip"]);
-        const leftKnee = pick(["shin_l", "leftleg", "leftknee"]);
-        const rightKnee = pick(["shin_r", "rightleg", "rightknee"]);
-        const leftAnkle = pick(["foot_l", "leftfoot", "leftankle"]);
-        const rightAnkle = pick(["foot_r", "rightfoot", "rightankle"]);
-        if (!leftShoulder || !rightShoulder || !leftHip || !rightHip) return null;
+        const boneMap = item.boneMap || null;
+        const pick = (names, canonical) => boneWorld(findBone(rig, names, boneMap, canonical));
+        const hips = pick(BODY_BONE_ALIASES.hips, "hips");
+        const neckBone = pick(BODY_BONE_ALIASES.neck, "neck");
+        const head = pick(BODY_BONE_ALIASES.head, "head");
+        const leftShoulder = pick(BODY_BONE_ALIASES.left_shoulder, "left_shoulder");
+        const rightShoulder = pick(BODY_BONE_ALIASES.right_shoulder, "right_shoulder");
+        const leftElbow = pick(BODY_BONE_ALIASES.left_elbow, "left_elbow");
+        const rightElbow = pick(BODY_BONE_ALIASES.right_elbow, "right_elbow");
+        const leftWrist = pick(BODY_BONE_ALIASES.left_wrist, "left_wrist");
+        const rightWrist = pick(BODY_BONE_ALIASES.right_wrist, "right_wrist");
+        const leftHip = pick(BODY_BONE_ALIASES.left_hip, "left_hip");
+        const rightHip = pick(BODY_BONE_ALIASES.right_hip, "right_hip");
+        const leftKnee = pick(BODY_BONE_ALIASES.left_knee, "left_knee");
+        const rightKnee = pick(BODY_BONE_ALIASES.right_knee, "right_knee");
+        const leftAnkle = pick(BODY_BONE_ALIASES.left_ankle, "left_ankle");
+        const rightAnkle = pick(BODY_BONE_ALIASES.right_ankle, "right_ankle");
+        const rigReport = inspectRig(item.root, boneMap);
+        if (!rigReport.matched_core_joint_count) return null;
         const face = faceApproximation(head, neckBone, hips, leftShoulder, rightShoulder);
         const worldPoints = {
             nose: face.nose || head,
@@ -185,8 +268,8 @@
             const point = worldPoints[name];
             return point ? projectPoint(point, camera, width, height) : null;
         });
-        const leftHandWorld = handPoints(rig, "left");
-        const rightHandWorld = handPoints(rig, "right");
+        const leftHandWorld = handPoints(rig, "left", boneMap);
+        const rightHandWorld = handPoints(rig, "right", boneMap);
         const projectList = (list) => list ? list.map((point) => point ? projectPoint(point, camera, width, height) : null) : null;
         const leftHandProjected = projectList(leftHandWorld);
         const rightHandProjected = projectList(rightHandWorld);
@@ -198,6 +281,9 @@
             pose_label: item.poseLabel || null,
             facing_degrees: window.Poser3DFacing?.yawDegrees ? window.Poser3DFacing.yawDegrees(item) : null,
             facing_label: window.Poser3DFacing?.yawDegrees && window.Poser3DFacing?.label ? window.Poser3DFacing.label(window.Poser3DFacing.yawDegrees(item)) : null,
+            keypoint_status: rigReport.keypoint_status,
+            missing_joints: rigReport.missing_joints,
+            missing_hand_keypoints: rigReport.missing_hand_keypoints,
             pose_keypoints_2d: flattenKeypoints(points),
             face_keypoints_2d: null,
             hand_left_keypoints_2d: leftHandProjected ? flattenKeypoints(leftHandProjected) : null,
@@ -447,11 +533,13 @@
         const oldOverride = scene.overrideMaterial;
         const oldEncoding = renderer.outputEncoding;
         const oldShadows = renderer.shadowMap.enabled;
+        const oldSortObjects = renderer.sortObjects;
         const drawCapture = () => {
             try {
                 scene.background = new THREE.Color(0x000000);
                 renderer.shadowMap.enabled = false;
                 renderer.outputEncoding = THREE.LinearEncoding;
+                renderer.sortObjects = false;
 
                 const shadedLights = new THREE.Group();
                 shadedLights.name = "__Poser3DShadedControlLights__";
@@ -521,6 +609,7 @@
                 scene.overrideMaterial = oldOverride;
                 renderer.outputEncoding = oldEncoding;
                 renderer.shadowMap.enabled = oldShadows;
+                renderer.sortObjects = oldSortObjects;
                 hidden.forEach((object) => { object.visible = true; });
             }
         };
@@ -539,5 +628,5 @@
         }
     }
 
-    window.Poser3DControlPasses = { capture: captureControlPack };
+    window.Poser3DControlPasses = { capture: captureControlPack, inspectRig, normalizeBoneMap };
 })();

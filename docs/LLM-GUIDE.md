@@ -138,11 +138,11 @@ Use **3D Poser | Krea Pose Renderer** for the native Krea pose-control route. It
 
 ## Material and asset semantics
 
-Bundled mannequins use a deliberately neutral clay-like editor appearance. That makes pose, silhouette, occlusion, and contact easier to inspect and keeps the control passes consistent.
+Bundled stylized mannequins use deliberately neutral source materials. Realistic optional variants retain their authored realistic material colors when **Keep skins/materials** is on; switching to clay display neutralizes all scene materials for layout inspection without altering the imported assets.
 
-Custom GLB/GLTF imports are preserved as loaded by three.js. Poser3D does not intentionally re-skin, re-bind, rename bones, strip animations, or replace custom model materials. Control passes still use controlled override materials because OpenPose/depth/normal/label passes are semantic control planes, not beauty renders.
+Custom GLB/GLTF/FBX/OBJ imports are preserved as loaded by three.js. Poser3D does not intentionally re-skin, re-bind, rename bones, strip animations, mutate original material properties, or replace custom model materials. **Keep skins/materials** defaults on; clay mode is reversible scene-level display state. Control passes still use deterministic controlled override materials because OpenPose/depth/normal/label passes are semantic control planes, not beauty renders.
 
-Prefer self-contained `.glb` files. External `.gltf` files can depend on sibling `.bin` and texture files that are not automatically portable inside a ComfyUI workflow.
+Prefer self-contained `.glb` files. External `.gltf` files can depend on sibling `.bin` and texture files that are not automatically portable inside a ComfyUI workflow. FBX is primarily for Mixamo-style pre-skinned humanoids; external FBX texture references may be unavailable from browser blobs/workflow embeds. OBJ is a static-object format and companion `.mtl` material libraries are not currently loaded. Imported objects carry an asset report with bone/skinned-mesh/material/animation counts, keypoint completeness, missing joints, and portability warnings.
 
 ## Custom rig expectations
 
@@ -155,9 +155,28 @@ Important limitations:
 - Partial bone-name matches can produce partial keypoint mapping warnings.
 - Hand keypoints require finger bones.
 - Facial keypoints are coarse orientation approximations, not expression capture.
-- Poser3D currently accepts GLB/GLTF assets; it is not an FBX importer.
+- Poser3D accepts GLB/GLTF/FBX/OBJ assets; OBJ files are static objects, and FBX support is aimed at conventional pre-skinned characters rather than every possible FBX construction.
 
-When a custom rig fails, inspect the validation warning first. Do not assume the diffusion backend is at fault.
+When aliases are insufficient, automation can use the serialized manual bone-map data model:
+
+```js
+window.Poser3DBoneMapping.set(objectIdOrName, {
+  hips: "ActualHipsBone",
+  neck: "ActualNeckBone",
+  head: "ActualHeadBone",
+  left_shoulder: "ActualLeftUpperArm",
+  left_elbow: "ActualLeftForearm",
+  left_wrist: "ActualLeftHand",
+  left_hip: "ActualLeftThigh",
+  left_knee: "ActualLeftShin",
+  left_ankle: "ActualLeftFoot"
+  // matching right-side keys as needed
+})
+```
+
+The normalized map is stored as `bone_map` in that object's workflow metadata and is restored with the scene. It augments automatic aliases; it does not rename bones or alter the imported rig.
+
+When a custom rig fails, inspect the validation warning and asset report first. Do not assume the diffusion backend is at fault.
 
 ## Multi-character semantics
 

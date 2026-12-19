@@ -63,7 +63,7 @@ Use **3D Poser | Keypoint Formatter** when a node expects OpenPose JSON or `POSE
 - `pose_keypoint`: a list containing one OpenPose-style frame for compatible controlnet-aux-style consumers
 - `people_count`, `width`, and `height`
 
-Body keypoints use the standard 18-keypoint OpenPose ordering. Hand arrays use 21 flattened `x,y,confidence` triplets per hand when rig finger bones are available.
+Body keypoints use the standard 18-keypoint OpenPose ordering. Hand arrays use 21 flattened `x,y,confidence` triplets per hand when rig finger bones are available. Partial rigs are still exported when they have usable core joints: missing joints are emitted with zero confidence and reported in `missing_joints` / `missing_hand_keypoints` rather than silently dropping the person.
 
 ## Model-family guidance
 
@@ -82,12 +82,18 @@ Body keypoints use the standard 18-keypoint OpenPose ordering. Hand arrays use 2
 
 Model files are intentionally not bundled or auto-downloaded. Large control models should remain in the user's normal ComfyUI model directories and be selected explicitly.
 
+## Rig and material behavior
+
+Control passes are semantic overrides, not beauty renders. The editor's scene-level **Keep skins/materials** mode can show imported textures/materials in the scene and `pose_image`, while reversible clay mode provides a neutral layout display. In either mode the shaded/depth/normal/label passes use deterministic override materials and deterministic object traversal order, so display-material choice does not alter control alignment.
+
+Humanoid bone lookup normalizes prefixes and punctuation and recognizes common Mixamo, MakeHuman, VRoid/ReadyPlayerMe-style, Blender/UE-style names. Custom rigs can additionally carry a serialized manual canonical-bone map in workflow metadata. Keypoint completeness is reported as `complete`, `partial`, or `none` per rig.
+
 ## Precision and limitations
 
 - Depth is an 8-bit PNG control image, not a floating-point EXR. `control_pack_json.depth_range` records the camera-space near/far normalization range in scene units.
 - The depth range is fitted by sampling skinned/static mesh vertices in camera space, with a small safety pad. It is much tighter than object bounding-box normalization, but remains an 8-bit sampled approximation rather than exact per-pixel floating-point depth.
 - Face keypoints are approximated for coarse nose/eye/ear positions because the bundled mannequin has no facial rig. They are useful for orientation, not facial expression. `face_keypoints_2d` is currently `null` in structured output.
-- Exact hand keypoints require finger bones in the loaded rig. The bundled mannequins provide them; arbitrary GLB props do not.
+- Exact hand keypoints require finger bones in the loaded rig. The bundled mannequins provide them; arbitrary GLB/FBX/OBJ props do not.
 - Non-humanoid props still receive depth, normal, shaded, color-ID, alpha, and object-mask control, but they do not produce OpenPose people.
 - Each pass is camera-aligned. If the node reports a dimension mismatch, re-send the current editor state before queueing.
 - `flip_horizontal` flips all spatial images and masks and remaps keypoint x coordinates consistently.

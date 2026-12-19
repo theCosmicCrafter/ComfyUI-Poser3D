@@ -4,7 +4,7 @@
 
 **Pose the people you mean — where you mean them — without asking a detector to guess the scene back.**
 
-> **Status: v0.1 beta.** The editor, multi-character control capture, workflow persistence, and native Krea pose-control path have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
+> **Status: beta / experimental Phase 2 branch.** The editor, multi-character control capture, workflow persistence, native Krea pose-control path, material preservation, and expanded model import path have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
 
 ![Three independently posed characters in the embedded 3D Poser editor](docs/images/editor-multi-character.png)
 
@@ -24,7 +24,7 @@
 
 ## What makes it useful
 
-- Pose **0–4 built-in mannequin characters** on one aligned canvas, or load your own rigged GLB/GLTF models.
+- Pose **0–4 built-in mannequin characters** on one aligned canvas, or load your own GLB/GLTF/FBX/OBJ models.
 - Mix adult female/male bodies, realistic optional adult variants, and one adjustable non-anatomical child-size mannequin in the same scene.
 - Every rigged character is captured as a separate OpenPose person and object mask.
 - Whole-object placement and facing are explicit editor controls, not prompt guesses.
@@ -108,6 +108,16 @@ The browser editor owns the scene. ComfyUI cannot execute a pose until the edito
 
 - **Facing / yaw** rotates the whole selected object. Front, 45°, side, and back presets are provided.
 - Orientation is stored as the object quaternion in workflow metadata and restored with the scene.
+
+### Custom models, skins, and rigs
+
+Poser3D accepts `.glb`, `.gltf`, `.fbx`, and `.obj` uploads. FBX import is intended primarily for Mixamo-style pre-skinned humanoids; OBJ import is for static props and objects, not rigged characters. Blender, Mixamo-style, MakeHuman, VRoid/ReadyPlayerMe-style, and common UE-style bone names are normalized for IK and OpenPose projection where possible.
+
+The **Keep skins/materials** toggle is on by default. Imported skins, textures, materials, bone names, skin weights, hierarchy, and animation clips are preserved; clay mode is a reversible neutral display mode rather than a conversion. Material mode is currently scene-level rather than per-object. Control passes always use deterministic semantic override materials, so OpenPose/depth/normal/label outputs remain aligned and material-independent in either display mode.
+
+Every imported object receives an asset-compatibility report in workflow metadata with mesh/skinned-mesh/bone/material/texture/animation counts, keypoint completeness (`complete`, `partial`, or `none`), missing joints/hand keypoints, and portability warnings. Prefer packed `.glb` files for portable workflows; `.gltf` files can depend on external sibling resources. FBX files with external texture references can lose those textures when loaded from browser blobs or embedded workflow data; OBJ import currently does not load companion `.mtl` material libraries, so OBJ props may arrive with simple default materials.
+
+A manual canonical-bone map can be stored per object in workflow metadata for rigs whose bone names are not recognized automatically. The initial data model is available programmatically as `window.Poser3DBoneMapping.set(objectId, map)`, `get(objectId)`, and `clear(objectId)`; canonical keys include `hips`, `neck`, `head`, `left_shoulder`, `left_elbow`, `left_wrist`, `left_hip`, `left_knee`, `left_ankle`, and the matching right-side joints.
 
 ### Pose presets
 
@@ -243,6 +253,7 @@ These are validation results for this node pack's control path, not a universal 
 | Template red/missing nodes | Install the backend-specific custom nodes or replace those nodes with your equivalent local stack |
 | Template model missing | Substitute a compatible local checkpoint/text encoder/VAE/adapter; template filenames are examples |
 | Custom `.gltf` does not restore portably | Use a self-contained `.glb`; external buffers/textures cannot be embedded in workflow state |
+| Custom rig produces no/partial OpenPose person | Inspect the asset report and validation warning, then provide a canonical manual bone map if names are nonstandard |
 | Large custom assets disappear from workflows | Workflow embedding caps are 16 MiB per asset and 24 MiB total |
 
 ## Development verification
@@ -299,6 +310,6 @@ Poser3D/
 
 Apache License 2.0 — see `LICENSE` and `NOTICE`. This is a standalone third-party-derived ComfyUI custom-node package based on an Apache-2.0 3D pose editor codebase. It is not part of Cosmic Nodes. Modifications retain the upstream copyright/license notices.
 
-The bundled character bodies are newly generated MakeHuman Community CC0 assets. Their pinned sources, artifact hashes, variant inventory, and provenance are documented in `assets/characters/README.md`; no reuse-restricted reference body meshes are bundled. The vendored three.js license is in `frontend/vendor/THREE-LICENSE.txt`.
+The bundled character bodies are newly generated MakeHuman Community CC0 assets. Their pinned sources, artifact hashes, variant inventory, and provenance are documented in `assets/characters/README.md`; no reuse-restricted reference body meshes are bundled. The vendored Three.js license is in `frontend/vendor/THREE-LICENSE.txt`; the fflate compression library used by FBX import is MIT-licensed in `frontend/vendor/FFLATE-LICENSE.txt`.
 
 The native pose-control node implementation is original integration code, but it uses the separate third-party trained Krea pose-control artifact/weights. That artifact is **not bundled**; users supply it locally, and its upstream model metadata identifies the license as MIT.

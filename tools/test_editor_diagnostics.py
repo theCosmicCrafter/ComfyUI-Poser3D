@@ -22,7 +22,7 @@ def main():
     base_url = args.base_url.rstrip("/")
     errors = []
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
         page = browser.new_page(viewport={"width": 1100, "height": 800})
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))

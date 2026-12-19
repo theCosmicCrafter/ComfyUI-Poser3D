@@ -24,6 +24,11 @@
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
     <script src="vendor/GLTFLoader.js"></script>
+    <script src="vendor/fflate.min.js"></script>
+    <script src="vendor/NURBSUtils.js"></script>
+    <script src="vendor/NURBSCurve.js"></script>
+    <script src="vendor/FBXLoader.js"></script>
+    <script src="vendor/OBJLoader.js"></script>
     <script src="vendor/TransformControls.js"></script>
     <script src="vendor/CCDIKSolver.js"></script>
 </head>
@@ -141,7 +146,11 @@
 
         <!-- Scene content -->
         <div class="dock-group dock-group--row">
-            <input type="file" id="model-upload" accept=".glb,.gltf" style="display: none;" />
+            <input type="file" id="model-upload" accept=".glb,.gltf,.fbx,.obj" style="display: none;" />
+            <label class="autosync-toggle materials-toggle" for="keep-materials-toggle" title="On: preserve imported skins/materials in the editor and pose image. Off: use reversible neutral clay for consistent scene layout.">
+                <input type="checkbox" id="keep-materials-toggle" checked>
+                <span id="keep-materials-label">Keep skins/materials</span>
+            </label>
             <button id="btn-load" class="dock-btn dock-btn--load">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 <span id="load-label">Load 3D model</span>
@@ -240,9 +249,9 @@
     </div>
 
     <!-- WebGL Canvas will be injected here by app.js -->
-    <script src="controlPasses.js?v=1.7"></script>
-    <script src="app.js?v=4.35"></script>
-    <script src="skeletonRig.js?v=4.32"></script>
+    <script src="controlPasses.js?v=1.10"></script>
+    <script src="app.js?v=4.48"></script>
+    <script src="skeletonRig.js?v=4.34"></script>
     <script src="lensCamera.js?v=1.9"></script>
 </body>
 </html>

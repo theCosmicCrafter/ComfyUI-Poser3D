@@ -411,23 +411,27 @@
     // ============================================================
 
     /**
-     * Name patterns used to detect effectors (chain endpoints).
-     * Supports: Blender (.L/.R), Mixamo (LeftHand/RightFoot), etc.
+     * Normalized effector detection. Blender (.L/.R), Mixamo
+     * (mixamorig:LeftHand), MakeHuman, VRoid/VRM, ReadyPlayerMe, and UE-style
+     * names all collapse to separator-free lowercase names here.
      */
-    var IK_EFFECTOR_PATTERNS = [
-        // Hands
-        { re: /hand[_\.]?l/i,   label: "Left hand",  chainLen: 3 },
-        { re: /hand[_\.]?r/i,   label: "Right hand",  chainLen: 3 },
-        { re: /hand\.l$/i,      label: "Left hand",  chainLen: 3 },
-        { re: /hand\.r$/i,      label: "Right hand",  chainLen: 3 },
-        // Feet
-        { re: /foot[_\.]?l/i,   label: "Left foot",   chainLen: 3 },
-        { re: /foot[_\.]?r/i,   label: "Right foot",   chainLen: 3 },
-        { re: /foot\.l$/i,      label: "Left foot",   chainLen: 3 },
-        { re: /foot\.r$/i,      label: "Right foot",   chainLen: 3 },
-        // Head
-        { re: /^head$/i,         label: "Head",    chainLen: 2 },
-    ];
+    function normalizedIKBoneName(name) {
+        return String(name || "").toLowerCase().replace(/^mixamorig\d*:/, "").replace(/[\s_:\-.]/g, "");
+    }
+
+    function ikEffectorInfo(bone) {
+        var n = normalizedIKBoneName(bone.name);
+        var leftHand = n.endsWith("handl") || n.indexOf("lefthand") !== -1 || n.indexOf("lhand") !== -1 || n.endsWith("handleft");
+        var rightHand = n.endsWith("handr") || n.indexOf("righthand") !== -1 || n.indexOf("rhand") !== -1 || n.endsWith("handright");
+        var leftFoot = n.endsWith("footl") || n.indexOf("leftfoot") !== -1 || n.indexOf("lfoot") !== -1 || n.endsWith("footleft");
+        var rightFoot = n.endsWith("footr") || n.indexOf("rightfoot") !== -1 || n.indexOf("rfoot") !== -1 || n.endsWith("footright");
+        if (leftHand) return { label: "Left hand", chainLen: 3 };
+        if (rightHand) return { label: "Right hand", chainLen: 3 };
+        if (leftFoot) return { label: "Left foot", chainLen: 3 };
+        if (rightFoot) return { label: "Right foot", chainLen: 3 };
+        if (n === "head" || n.endsWith("chead") || n.endsWith("head01")) return { label: "Head", chainLen: 2 };
+        return null;
+    }
 
     /**
      * Automatically detect IK chains from bone names.
@@ -438,21 +442,20 @@
         var usedEffectors = new Set();
 
         bones.forEach(function(bone) {
-            IK_EFFECTOR_PATTERNS.forEach(function(pat) {
-                if (pat.re.test(bone.name) && !usedEffectors.has(bone.uuid)) {
-                    // Build the chain by walking up the hierarchy
-                    var links = [];
-                    var curr = bone.parent;
-                    for (var i = 0; i < pat.chainLen && curr && curr.isBone; i++) {
-                        links.push(curr);
-                        curr = curr.parent;
-                    }
-                    if (links.length > 0) {
-                        chains.push({ effector: bone, links: links, label: pat.label });
-                        usedEffectors.add(bone.uuid);
-                    }
+            var info = ikEffectorInfo(bone);
+            if (info && !usedEffectors.has(bone.uuid)) {
+                // Build the chain by walking up the hierarchy
+                var links = [];
+                var curr = bone.parent;
+                for (var i = 0; i < info.chainLen && curr && curr.isBone; i++) {
+                    links.push(curr);
+                    curr = curr.parent;
                 }
-            });
+                if (links.length > 0) {
+                    chains.push({ effector: bone, links: links, label: info.label });
+                    usedEffectors.add(bone.uuid);
+                }
+            }
         });
         return chains;
     }
@@ -2940,7 +2943,16 @@
         isVisible: function () { return isSkelVisualEnabled; },
         isActive: function () { return isSkeletonActive; },
         getPoseMetadata: getPoseMetadata,
-        applyPoseMetadata: applyPoseMetadata
+        applyPoseMetadata: applyPoseMetadata,
+        inspectIKChains: function (bones) {
+            return detectIKChains(Array.isArray(bones) ? bones : []).map(function (chain) {
+                return {
+                    label: chain.label,
+                    effector: chain.effector.name || chain.effector.uuid,
+                    link_count: chain.links.length
+                };
+            });
+        }
     };
 
     // ============================================================

@@ -63,10 +63,35 @@ async def poser3d_status(request):
     return web.json_response(Poser3D.describe_node_state(node_id))
 
 
+MODEL_UPLOAD_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")
+
+
+def persisted_model_candidates():
+    return [
+        os.path.join(base_dir, "assets", "models", f"last_loaded{extension}")
+        for extension in MODEL_UPLOAD_EXTENSIONS
+    ]
+
+
+def existing_persisted_model():
+    for filepath in persisted_model_candidates():
+        if os.path.exists(filepath):
+            return filepath
+    return None
+
+
 @server.PromptServer.instance.routes.get("/Poser3D/GLBStatus")
 async def poser3d_glb_status(request):
-    filepath = os.path.join(base_dir, "assets", "models", "last_loaded.glb")
-    return web.json_response({"exists": os.path.exists(filepath)})
+    filepath = existing_persisted_model()
+    if not filepath:
+        return web.json_response({"exists": False})
+    extension = os.path.splitext(filepath)[1].lstrip(".")
+    return web.json_response({
+        "exists": True,
+        "format": extension,
+        "file_name": os.path.basename(filepath),
+        "url": f"/poser3d_assets/models/{os.path.basename(filepath)}"
+    })
 
 @server.PromptServer.instance.routes.post("/Poser3D/SaveInput")
 async def poser3d_save_input(request):
@@ -96,19 +121,40 @@ async def poser3d_upload_glb(request):
         field = await reader.next()
         if field.name == 'file':
             filename = (field.filename or "").lower()
-            if not filename.endswith((".glb", ".gltf")):
-                return web.json_response({"status": "error", "message": "Only .glb or .gltf files are supported"}, status=400)
+            extension = os.path.splitext(filename)[1]
+            if extension not in MODEL_UPLOAD_EXTENSIONS:
+                return web.json_response({"status": "error", "message": "Only .glb, .gltf, .fbx, or .obj files are supported"}, status=400)
             if request.content_length and request.content_length > 256 * 1024 * 1024:
                 return web.json_response({"status": "error", "message": "Model upload exceeds the 256 MiB limit"}, status=413)
-            # Save it permanently to the assets/models folder
-            filepath = os.path.join(base_dir, "assets", "models", "last_loaded.glb")
-            with open(filepath, 'wb') as f:
-                while True:
-                    chunk = await field.read_chunk()
-                    if not chunk:
-                        break
-                    f.write(chunk)
-            return web.json_response({"status": "success", "message": "GLB upload processed", "url": "/poser3d_assets/models/last_loaded.glb"})
+            # Save one persistent model at a time, preserving its original format.
+            filepath = os.path.join(base_dir, "assets", "models", f"last_loaded{extension}")
+            partial_path = filepath + ".partial"
+            max_bytes = 256 * 1024 * 1024
+            written = 0
+            too_large = False
+            try:
+                with open(partial_path, 'wb') as f:
+                    while True:
+                        chunk = await field.read_chunk()
+                        if not chunk:
+                            break
+                        written += len(chunk)
+                        if written > max_bytes:
+                            too_large = True
+                            break
+                        f.write(chunk)
+                if too_large:
+                    os.remove(partial_path)
+                    return web.json_response({"status": "error", "message": "Model upload exceeds the 256 MiB limit"}, status=413)
+                os.replace(partial_path, filepath)
+            except Exception:
+                if os.path.exists(partial_path):
+                    os.remove(partial_path)
+                raise
+            for stale_path in persisted_model_candidates():
+                if stale_path != filepath and os.path.exists(stale_path):
+                    os.remove(stale_path)
+            return web.json_response({"status": "success", "message": "Model upload processed", "url": f"/poser3d_assets/models/last_loaded{extension}"})
         return web.json_response({"status": "error", "message": "No file field sent in the form"}, status=400)
     except Exception as e:
         return web.json_response({"status": "error", "message": str(e)}, status=500)
@@ -116,9 +162,9 @@ async def poser3d_upload_glb(request):
 @server.PromptServer.instance.routes.post("/Poser3D/ClearGLB")
 async def poser3d_clear_glb(request):
     try:
-        filepath = os.path.join(base_dir, "assets", "models", "last_loaded.glb")
-        if os.path.exists(filepath):
-            os.remove(filepath)
+        for filepath in persisted_model_candidates():
+            if os.path.exists(filepath):
+                os.remove(filepath)
         return web.json_response({"status": "success", "message": "Temporary file deleted successfully!"})
     except Exception as e:
         return web.json_response({"status": "error", "message": str(e)}, status=500)

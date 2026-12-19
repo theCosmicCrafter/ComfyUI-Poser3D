@@ -67,6 +67,14 @@ The editor pose-preset targets were recalibrated for the CC0 limb proportions. A
 
 For v0.2.0-beta, browser automation validated all 17 built-in pose presets on each of the five detailed body variants: female/male stylized, female/male realistic, and child adjustable. Every variant reported 49 bones and zero failed presets. The child body loaded at the default 82% scale, remained grounded when adjusted to 96%, serialized the adjusted scale into scene metadata, exposed the child-size slider only for child characters, and produced one aligned keypoint/object entry in a captured control pack. Mixed adult/child scene validation showed the expected heights of about 1.75 and 1.43 scene units with both characters grounded.
 
+## Phase 2 materials and pre-skinned passthrough validation
+
+The experimental Phase 2 branch was validated on an isolated whitelisted ComfyUI instance using CPU rendering and software WebGL. Browser automation verified that imported static GLB materials retained their original color and front/back material-side setting, clay mode replaced them only as a reversible display state, and restoring original mode recovered the same material identity/properties. Shaded-mesh, OpenPose, depth, normal, and color-ID captures were byte-identical between original-material and clay display modes after deterministic object traversal was enforced.
+
+Import validation covered a locally generated Mixamo-style pre-skinned FBX and GLB fixture. Both formats reported 19 bones, one skinned mesh, one preserved animation clip, at least 10 matched core joints, and pre-skinned status. The FBX fixture also produced recognizable hand/foot IK effectors and restored its original material after clay mode. OBJ imported as a static non-rigged object with `keypoint_status: none`. A `.gltf` fixture with an intentionally external image reference produced an explicit external-dependency portability warning and non-portable asset status. Manual canonical bone mapping turned an otherwise unrecognized synthetic skeleton into a 13-core-joint partial rig, serialized through workflow metadata, restored after scene restore, and exported a partial OpenPose person with zero-confidence missing joints.
+
+Final Phase 2 checks passed: tracked-source compileall, 17/17 Python unit tests, Ruff, frontend JavaScript syntax, Markdown/TOML/workflow validation, status endpoint integration, materials/assets browser integration, imports/bone-map browser integration, editor diagnostics integration, and host-node widget integration.
+
 ## Offline checks
 
 The final pre-publication checks run locally were:
@@ -84,5 +92,8 @@ The repository includes development harnesses under `tools/`:
 - `analyze_multi_character_matrix.py`: report/contact-sheet analyzer for matrix outputs.
 - `capture_release_assets.py`: reproducible editor and control-pass screenshot capture for documentation.
 - `build_body_assets.py`: deterministic offline builder for the bundled CC0 body variants.
+- `test_materials_assets.py`: browser regression for material preservation, clay restore, rig aliases, partial keypoints, and control-pass material independence.
+- `test_imports_bonemap.py`: browser/backend regression for GLB/GLTF/FBX/OBJ import, external `.gltf` warnings, pre-skinned passthrough, IK aliases, and manual bone maps.
+- `generate_mixamo_fbx_fixture.py`: Blender fixture generator for locally license-clean Mixamo-style skinned FBX/GLB test assets.
 
 These harnesses assume a running local ComfyUI, appropriate models, and sufficient GPU capacity, except `build_body_assets.py`, which is offline. They are development tools rather than end-user runtime requirements.

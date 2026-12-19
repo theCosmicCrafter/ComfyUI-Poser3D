@@ -73,6 +73,49 @@ controls.mouseButtons = {
 // GLTF LOADER
 // ============================================================
 const gltfLoader = new THREE.GLTFLoader();
+const fbxLoader = typeof THREE.FBXLoader === "function" ? new THREE.FBXLoader() : null;
+const objLoader = typeof THREE.OBJLoader === "function" ? new THREE.OBJLoader() : null;
+const SUPPORTED_MODEL_EXTENSIONS = new Set(["glb", "gltf", "fbx", "obj"]);
+
+function modelExtension(fileName) {
+    const parts = String(fileName || "").toLowerCase().split(".");
+    return parts.length > 1 ? parts.pop() : "";
+}
+
+function normalizeLoadedModel(loaded) {
+    if (loaded?.scene) return loaded;
+    return {
+        scene: loaded,
+        animations: Array.isArray(loaded?.animations) ? loaded.animations : []
+    };
+}
+
+function loadModelAsset(url, extension, onLoad, onError) {
+    const ext = String(extension || "").toLowerCase();
+    const loader = ext === "fbx" ? fbxLoader : ext === "obj" ? objLoader : gltfLoader;
+    if (!loader) {
+        onError?.(new Error(`No loader is available for .${ext}`));
+        return;
+    }
+    loader.load(url, (loaded) => onLoad(normalizeLoadedModel(loaded)), undefined, onError);
+}
+
+
+async function gltfExternalDependencies(file) {
+    try {
+        const gltfDocument = JSON.parse(await file.text());
+        const references = [];
+        ["buffers", "images"].forEach((section) => {
+            (Array.isArray(gltfDocument?.[section]) ? gltfDocument[section] : []).forEach((entry) => {
+                const uri = String(entry?.uri || "");
+                if (uri && !uri.startsWith("data:")) references.push(uri);
+            });
+        });
+        return references.slice(0, 50);
+    } catch {
+        return [];
+    }
+}
 
 // ============================================================
 // SCENE OBJECT REGISTRY — each entry: { id, name, root }
@@ -235,54 +278,223 @@ function refreshSceneGraph() {
 }
 
 function registerObject(root, name, assetId = null) {
-    const item = { id: Date.now() + Math.random(), name, root, assetId };
+    const item = { id: Date.now() + Math.random(), name, root, assetId, boneMap: {} };
     sceneRegistry.push(item);
     setActiveItem(item); // auto-select the newly loaded object
     refreshSceneGraph();
     return item;
 }
 
+function normalizeBoneMapValue(map) {
+    return window.Poser3DControlPasses?.normalizeBoneMap?.(map) || {};
+}
+
+function registryItemFromReference(reference) {
+    if (reference && typeof reference === "object" && reference.root) return reference;
+    return sceneRegistry.find((item) =>
+        item.id === reference || item.name === reference || item.root?.name === reference || item.assetId === reference
+    ) || null;
+}
+
+function refreshItemAssetReport(item) {
+    if (!item?.root) return;
+    item.assetReport = inspectLoadedAsset(
+        { animations: Array.isArray(item.animationClips) ? item.animationClips : [] },
+        item.root,
+        item.assetId,
+        item.root.name || item.name,
+        item.boneMap || {},
+        item.sourceFileName || null
+    );
+}
+
+window.Poser3DBoneMapping = {
+    get(reference) {
+        const item = registryItemFromReference(reference);
+        return item?.boneMap ? { ...item.boneMap } : {};
+    },
+    set(reference, map) {
+        const item = registryItemFromReference(reference);
+        if (!item) return null;
+        item.boneMap = normalizeBoneMapValue(map);
+        refreshItemAssetReport(item);
+        markSceneDirty();
+        return { ...item.boneMap };
+    },
+    clear(reference) {
+        return this.set(reference, {});
+    }
+};
+
 // ============================================================
-// MANNEQUIN MATERIAL NORMALIZATION
+// MATERIAL PRESERVATION — original material references are snapshotted
+// at import time. Clay mode is a reversible display mode, never an
+// irreversible conversion of the imported asset.
 // ============================================================
-function normalizeMannequinMaterials(root) {
-    // Bundled bodies use slightly different source material defaults. Pose
-    // control needs every body variant to read as the same neutral clay.
-    root.traverse((child) => {
-        if (!child.isMesh) return;
-        const materials = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
-        materials.forEach((material) => {
-            if (material.color) material.color.setHex(0xbdbdbd);
-            if ("metalness" in material) material.metalness = 0.0;
-            if ("roughness" in material) material.roughness = 0.68;
-            if ("envMapIntensity" in material) material.envMapIntensity = 0.35;
-            material.needsUpdate = true;
+const materialToggle = document.getElementById("keep-materials-toggle");
+let keepOriginalMaterials = true;
+let neutralClayMaterial = null;
+
+function materialList(material) {
+    return Array.isArray(material) ? material.filter(Boolean) : (material ? [material] : []);
+}
+
+function snapshotMaterialValue(material) {
+    return Array.isArray(material) ? material.slice() : (material || null);
+}
+
+function snapshotOriginalMaterial(mesh) {
+    if (!mesh?.isMesh || mesh.userData.poser3dOriginalMaterial !== undefined) return;
+    mesh.userData.poser3dOriginalMaterial = snapshotMaterialValue(mesh.material);
+}
+
+function getNeutralClayMaterial() {
+    if (!neutralClayMaterial) {
+        neutralClayMaterial = new THREE.MeshStandardMaterial({
+            color: 0xbdbdbd,
+            metalness: 0.0,
+            roughness: 0.68,
+            envMapIntensity: 0.35,
+            side: THREE.DoubleSide
+        });
+        neutralClayMaterial.name = "Poser3D neutral clay";
+        neutralClayMaterial.skinning = true;
+    }
+    return neutralClayMaterial;
+}
+
+function currentMaterialMode() {
+    return keepOriginalMaterials ? "original" : "clay";
+}
+
+function clayMaterialValue(mesh) {
+    const original = mesh.userData.poser3dOriginalMaterial;
+    const count = Array.isArray(original) ? Math.max(original.length, 1) : (Array.isArray(mesh.material) ? Math.max(mesh.material.length, 1) : 1);
+    const clay = getNeutralClayMaterial();
+    return count > 1 ? Array.from({ length: count }, () => clay) : clay;
+}
+
+function applyMaterialModeToMesh(mesh, mode) {
+    if (!mesh?.isMesh) return;
+    snapshotOriginalMaterial(mesh);
+    if (mode === "clay") {
+        mesh.material = clayMaterialValue(mesh);
+    } else if (mesh.userData.poser3dOriginalMaterial) {
+        mesh.material = mesh.userData.poser3dOriginalMaterial;
+    }
+}
+
+function applyMaterialModeToItem(item, mode) {
+    item?.root?.traverse((child) => applyMaterialModeToMesh(child, mode));
+}
+
+function setMaterialMode(mode, options = {}) {
+    const normalized = mode === "clay" ? "clay" : "original";
+    const changed = currentMaterialMode() !== normalized;
+    keepOriginalMaterials = normalized === "original";
+    if (materialToggle) materialToggle.checked = keepOriginalMaterials;
+    sceneRegistry.forEach((item) => applyMaterialModeToItem(item, normalized));
+    if (changed && options.silent !== true) markSceneDirty();
+    return changed;
+}
+
+window.Poser3DMaterials = {
+    mode: currentMaterialMode,
+    setMode: setMaterialMode
+};
+
+function countMaterialTextures(material) {
+    const textures = new Set();
+    Object.values(material).forEach((value) => {
+        if (value?.isTexture) textures.add(value.uuid);
+    });
+    return textures;
+}
+
+function inspectLoadedAsset(gltf, root, assetId, storageName, boneMap = null, sourceFileName = null) {
+    let meshCount = 0;
+    let skinnedMeshCount = 0;
+    let boneCount = 0;
+    const materials = new Map();
+    const textures = new Set();
+    root.traverse((object) => {
+        if (object.isBone) boneCount += 1;
+        if (object.isMesh) meshCount += 1;
+        if (object.isSkinnedMesh) skinnedMeshCount += 1;
+    });
+    root.traverse((object) => {
+        if (!object.isMesh) return;
+        const reportMaterial = object.userData?.poser3dOriginalMaterial || object.material;
+        materialList(reportMaterial).forEach((material) => {
+            materials.set(material.uuid, material);
+            countMaterialTextures(material).forEach((uuid) => textures.add(uuid));
         });
     });
+
+    const asset = assetId ? portableAssets.get(assetId) : null;
+    const fileName = asset?.file_name || sourceFileName || `${storageName}.glb`;
+    const extension = fileName.includes(".") ? fileName.split(".").pop().toLowerCase() : "";
+    const animations = Array.isArray(gltf?.animations) ? gltf.animations : [];
+    const rigReport = window.Poser3DControlPasses?.inspectRig?.(root, boneMap) || {
+        bone_count: boneCount,
+        keypoint_status: boneCount ? "unknown" : "none",
+        missing_joints: [],
+        matched_core_joint_count: 0,
+        core_joint_count: 0
+    };
+
+    return {
+        schema: "poser3d-asset-report/v1",
+        source_file_name: fileName,
+        format: extension || "glb",
+        bone_count: boneCount,
+        mesh_count: meshCount,
+        skinned_mesh_count: skinnedMeshCount,
+        material_count: materials.size,
+        texture_count: textures.size,
+        animation_clip_count: animations.length,
+        animation_clip_names: animations.map((clip) => clip.name || "unnamed").slice(0, 20),
+        animation_clip_durations: animations.map((clip) => metadataNumber(clip.duration || 0, 3)).slice(0, 20),
+        pre_skinned: boneCount > 0 && skinnedMeshCount > 0,
+        preserved_materials: true,
+        preserved_skin_weights: skinnedMeshCount > 0,
+        preserved_animation_clips: true,
+        ...portabilityReportFields(asset, fileName),
+        keypoint_status: rigReport.keypoint_status,
+        matched_core_joint_count: rigReport.matched_core_joint_count,
+        core_joint_count: rigReport.core_joint_count,
+        missing_joints: rigReport.missing_joints || [],
+        missing_hand_keypoints: rigReport.missing_hand_keypoints || [],
+        manual_bone_map_count: boneMap && typeof boneMap === "object" ? Object.keys(boneMap).length : 0
+    };
 }
 
 // ============================================================
 // INSERT GLTF INTO SCENE
 // ============================================================
-function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, storageName = modelName, assetId = null) {
+function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, storageName = modelName, assetId = null, sourceFileName = null) {
     const model = gltf.scene;
 
     const box = new THREE.Box3().setFromObject(model);
     const center = box.getCenter(new THREE.Vector3());
-    model.position.sub(center);
 
     model.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
             child.receiveShadow = true;
-            if (child.material) child.material.side = THREE.DoubleSide;
+            snapshotOriginalMaterial(child);
         }
     });
-    if (String(storageName).startsWith("BodyMannequin")) normalizeMannequinMaterials(model);
+
+    const alignmentGroup = new THREE.Group();
+    alignmentGroup.name = `${storageName}_import_alignment`;
+    alignmentGroup.userData.poser3dImportAlignment = true;
+    alignmentGroup.position.copy(center).negate();
+    alignmentGroup.add(model);
 
     const rootGroup = new THREE.Group();
     rootGroup.name = storageName;
-    rootGroup.add(model);
+    rootGroup.add(alignmentGroup);
 
     const size = box.getSize(new THREE.Vector3());
     rootGroup.position.set(0, size.y / 2, 0);
@@ -290,6 +502,11 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     scene.add(rootGroup);
     const item = registerObject(rootGroup, modelName, assetId);
     item.baseHalfHeight = size.y / 2;
+    item.animationClips = Array.isArray(gltf?.animations) ? gltf.animations.slice() : [];
+    item.boneMap = item.boneMap || {};
+    item.sourceFileName = sourceFileName;
+    item.assetReport = inspectLoadedAsset(gltf, rootGroup, assetId, storageName, item.boneMap, sourceFileName);
+    applyMaterialModeToItem(item, currentMaterialMode());
 
     if (!isFallback) showStatus(`${modelName} loaded!`);
     markSceneDirty();
@@ -446,7 +663,9 @@ function loadBodyVariant(key, pose, options = {}) {
             gltf,
             characterDisplayName(key, characterIndex),
             true,
-            characterRootName(characterIndex)
+            characterRootName(characterIndex),
+            null,
+            variant.url.split("/").pop()
         );
         item.isPoserCharacter = true;
         item.bodyVariant = key;
@@ -608,10 +827,12 @@ fetch("/Poser3D/GLBStatus", { cache: "no-store" })
             return;
         }
         setDesiredCharacterCount(0);
-        gltfLoader.load("/poser3d_assets/models/last_loaded.glb?t=" + Date.now(), (gltf) => {
-            insertGLTFIntoScene(gltf, "last_loaded", true);
+        const persistedUrl = status.url || "/poser3d_assets/models/last_loaded.glb";
+        const persistedFormat = status.format || "glb";
+        loadModelAsset(`${persistedUrl}?t=${Date.now()}`, persistedFormat, (loadedModel) => {
+            insertGLTFIntoScene(loadedModel, "last_loaded", true, "last_loaded", null, status.file_name || null);
             console.log("Previous model restored.");
-        }, undefined, () => {
+        }, () => {
             setDesiredCharacterCount(1);
             loadBodyVariant('female');
         });
@@ -623,27 +844,36 @@ fetch("/Poser3D/GLBStatus", { cache: "no-store" })
 const modelUploadInput = document.getElementById("model-upload");
 const btnLoadModel = document.getElementById("btn-load");
 
+if (materialToggle) {
+    materialToggle.addEventListener("change", () => {
+        const mode = materialToggle.checked ? "original" : "clay";
+        setMaterialMode(mode);
+        showStatus(mode === "original" ? "Original skins/materials restored" : "Neutral clay display enabled");
+    });
+}
+
 if (btnLoadModel && modelUploadInput) {
     btnLoadModel.addEventListener("click", () => modelUploadInput.click());
 
-    modelUploadInput.addEventListener("change", (e) => {
+    modelUploadInput.addEventListener("change", async (e) => {
         const file = e.target.files[0];
         if (!file) return;
 
-        const ext = file.name.split('.').pop().toLowerCase();
-        if (ext !== 'glb' && ext !== 'gltf') {
-            showStatus("Please upload a .glb or .gltf file", "error");
+        const ext = modelExtension(file.name);
+        if (!SUPPORTED_MODEL_EXTENSIONS.has(ext)) {
+            showStatus("Please upload a .glb, .gltf, .fbx, or .obj file", "error");
             return;
         }
 
         const modelName = file.name.replace(/\.[^/.]+$/, "");
         const asset = registerPortableAsset(file, modelName, "model");
+        asset.external_dependencies = ext === "gltf" ? await gltfExternalDependencies(file) : [];
         const url = URL.createObjectURL(file);
         showStatus("Processing 3D model...");
 
-        gltfLoader.load(url, (gltf) => {
+        loadModelAsset(url, ext, (loadedModel) => {
             URL.revokeObjectURL(url);
-            insertGLTFIntoScene(gltf, modelName, false, modelName, asset.id);
+            insertGLTFIntoScene(loadedModel, modelName, false, modelName, asset.id, file.name);
 
             // Save to the backend so it persists across sessions
             const formData = new FormData();
@@ -653,10 +883,10 @@ if (btnLoadModel && modelUploadInput) {
                 .then(d => { if (d.status === "success") showStatus(`${modelName} saved permanently!`); })
                 .catch(err => console.error("Error saving GLB:", err));
 
-        }, undefined, (error) => {
+        }, (error) => {
             URL.revokeObjectURL(url);
             console.error(error);
-            showStatus("Failed to read the GLB/GLTF file", "error");
+            showStatus(`Failed to read the ${ext.toUpperCase()} file`, "error");
         });
 
         // Clear the input so the same file can be loaded again
@@ -841,6 +1071,7 @@ function updateCompactDockLabels() {
         "autosync-label": compact ? "Auto" : "Auto-sync",
         "send-memory-label": compact ? "Send" : "Send to node",
         "load-label": compact ? "Load" : "Load 3D model",
+        "keep-materials-label": compact ? "Skins" : "Keep skins/materials",
         "clear-label": compact ? "Clear" : "Clear scene",
         "bg-load-label": compact ? "Image" : "+ Image"
     };
@@ -974,7 +1205,9 @@ function validateSceneForSend(controlBundle = null, options = {}) {
         if (!item.assetId) return;
         const asset = portableAssets.get(item.assetId);
         if (asset?.omitted_reason) assetWarnings.push(`${item.name}: ${asset.omitted_reason}`);
-        if (String(asset?.file_name || "").toLowerCase().endsWith(".gltf")) {
+        if (Array.isArray(asset?.external_dependencies) && asset.external_dependencies.length) {
+            assetWarnings.push(`${item.name}: external .gltf dependency detected (${asset.external_dependencies.length} reference(s)); prefer a self-contained .glb.`);
+        } else if (String(asset?.file_name || "").toLowerCase().endsWith(".gltf")) {
             assetWarnings.push(`${item.name}: external .gltf resources may not be portable across ComfyUI installations; prefer a self-contained .glb.`);
         }
     });
@@ -1102,13 +1335,44 @@ ensureNodeId(); // warm up as soon as the editor loads
 // PORTABLE WORKFLOW ASSETS — binary data is embedded only in the
 // serialized workflow state, never in backend execution outputs.
 // ============================================================
+function portabilityReportFields(asset, fileName) {
+    const extension = String(fileName || "").includes(".") ? String(fileName).split(".").pop().toLowerCase() : "";
+    const externalDependencies = Array.isArray(asset?.external_dependencies) ? asset.external_dependencies : [];
+    const externalWarning = externalDependencies.length
+        ? `External .gltf dependency detected (${externalDependencies.length} reference(s)); workflow portability requires packed .glb or otherwise embedded assets.`
+        : (extension === "gltf" ? "External .gltf resources may not be portable; prefer packed .glb." : "");
+    return {
+        portable: asset ? (asset.portable === true && externalDependencies.length === 0) : true,
+        portability_warning: asset?.omitted_reason || externalWarning,
+        external_dependency_count: externalDependencies.length,
+        external_dependencies: externalDependencies.slice(0, 10)
+    };
+}
+
+function refreshAssetReportPortability(asset) {
+    if (!asset?.id) return;
+    sceneRegistry.forEach((item) => {
+        if (item.assetId !== asset.id || !item.assetReport) return;
+        Object.assign(item.assetReport, portabilityReportFields(asset, item.assetReport.source_file_name));
+    });
+}
+
+function modelMimeType(file) {
+    if (file.type) return file.type;
+    const extension = modelExtension(file.name);
+    if (extension === "glb") return "model/gltf-binary";
+    if (extension === "gltf") return "model/gltf+json";
+    if (extension === "obj") return "text/plain";
+    return "application/octet-stream";
+}
+
 function registerPortableAsset(file, name, kind) {
     const asset = {
         id: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
         kind,
         name,
         file_name: file.name || name,
-        mime_type: file.type || (kind === "model" ? "model/gltf-binary" : "application/octet-stream"),
+        mime_type: kind === "model" ? modelMimeType(file) : (file.type || "application/octet-stream"),
         size: file.size || 0,
         portable: false,
         omitted_reason: "",
@@ -1124,10 +1388,12 @@ function registerPortableAsset(file, name, kind) {
             asset.data_url = String(event.target?.result || "");
             asset.portable = Boolean(asset.data_url);
             if (!asset.portable) asset.omitted_reason = "File could not be encoded for workflow embedding.";
+            refreshAssetReportPortability(asset);
             markSceneDirty();
         };
         reader.onerror = () => {
             asset.omitted_reason = "File could not be read for workflow embedding.";
+            refreshAssetReportPortability(asset);
         };
         reader.readAsDataURL(file);
     }
@@ -1143,7 +1409,8 @@ function clonePortableAsset(asset, includeData, totalState) {
         mime_type: asset.mime_type,
         size: asset.size,
         portable: false,
-        omitted_reason: asset.omitted_reason || "Asset data is still being encoded."
+        omitted_reason: asset.omitted_reason || "Asset data is still being encoded.",
+        external_dependencies: Array.isArray(asset.external_dependencies) ? asset.external_dependencies.slice(0, 50) : []
     };
     if (includeData && asset.data_url && totalState.bytes + asset.size <= PORTABLE_ASSET_TOTAL_LIMIT) {
         clone.portable = true;
@@ -1218,6 +1485,10 @@ function objectMetadata() {
             facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
             facing_label: item.isPoserCharacter ? facingLabel(objectYawDegrees(item)) : null,
             visible: item.root.visible !== false,
+            material_mode: currentMaterialMode(),
+            asset_report: item.assetReport || undefined,
+            animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
+            bone_map: item.boneMap && Object.keys(item.boneMap).length ? { ...item.boneMap } : undefined,
             position: vectorMetadata(item.root.position),
             quaternion: quaternionMetadata(item.root.quaternion),
             scale: vectorMetadata(item.root.scale),
@@ -1271,6 +1542,11 @@ function buildSceneMetadata(nodeId, options = {}) {
         lighting: {
             key_intensity: metadataNumber(dirLight.intensity, 3),
             ambient_intensity: metadataNumber(ambientLight.intensity, 3)
+        },
+        materials: {
+            mode: currentMaterialMode(),
+            keep_original: keepOriginalMaterials,
+            semantics: "original preserves imported skins/materials in editor and pose_image; clay is a reversible neutral display mode. Control passes are material-independent overrides either way."
         },
         lens: window.LensCamera?.getState?.() || {
             focal_length_mm: 50,
@@ -1351,10 +1627,14 @@ function disposeMaterial(material) {
 }
 
 function disposeObject3D(root) {
+    const materials = new Set();
     root.traverse((object) => {
         object.geometry?.dispose?.();
-        const materials = Array.isArray(object.material) ? object.material : (object.material ? [object.material] : []);
-        materials.forEach(disposeMaterial);
+        materialList(object.material).forEach((material) => materials.add(material));
+        materialList(object.userData?.poser3dOriginalMaterial).forEach((material) => materials.add(material));
+    });
+    materials.forEach((material) => {
+        if (material !== neutralClayMaterial) disposeMaterial(material);
     });
 }
 
@@ -1388,10 +1668,10 @@ function ensureWorkflowAssets(sceneData) {
         if (!pendingAssetLoads.has(assetId)) {
             pendingAssetLoads.add(assetId);
             portableAssets.set(assetId, { ...asset });
-            gltfLoader.load(asset.data_url, (gltf) => {
+            loadModelAsset(asset.data_url, modelExtension(asset.file_name || asset.name), (loadedModel) => {
                 pendingAssetLoads.delete(assetId);
-                insertGLTFIntoScene(gltf, asset.name || objectState.name || "Model", false, asset.name || objectState.name || "Model", assetId);
-            }, undefined, (error) => {
+                insertGLTFIntoScene(loadedModel, asset.name || objectState.name || "Model", false, asset.name || objectState.name || "Model", assetId, asset.file_name || null);
+            }, (error) => {
                 pendingAssetLoads.delete(assetId);
                 console.warn("3D Poser workflow model restore failed:", error);
             });
@@ -1521,6 +1801,11 @@ function restoreSceneState(sceneData) {
         if (lightValEl) lightValEl.innerText = Number(light.key_intensity).toFixed(1);
     }
 
+    if (sceneData.materials && typeof sceneData.materials === "object") {
+        const mode = sceneData.materials.mode || (sceneData.materials.keep_original === false ? "clay" : "original");
+        setMaterialMode(mode, { silent: true });
+    }
+
     if (sceneData.lens && window.LensCamera?.setState) {
         window.LensCamera.setState(sceneData.lens);
     }
@@ -1540,6 +1825,8 @@ function restoreSceneState(sceneData) {
             if (arrayIsVector(objectState.scale)) item.root.scale.fromArray(objectState.scale.slice(0, 3));
             if (typeof objectState.pose_label === "string" || objectState.pose_label === null) item.poseLabel = objectState.pose_label || null;
             if (typeof objectState.visible === "boolean") item.root.visible = objectState.visible;
+            item.boneMap = normalizeBoneMapValue(objectState.bone_map);
+            refreshItemAssetReport(item);
             if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
         });
     }
