@@ -53,6 +53,13 @@ The editor shows a five-step quick-start overlay on first use. Reopen it any tim
 
 Copy or clone this repository into ComfyUI's `custom_nodes` folder as `Poser3D`:
 
+```bash
+cd ComfyUI/custom_nodes
+git clone https://github.com/theCosmicCrafter/ComfyUI-Poser3D.git Poser3D
+```
+
+The resulting layout should look like:
+
 ```text
 ComfyUI/
 └── custom_nodes/
