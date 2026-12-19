@@ -57,6 +57,21 @@ Bounded safe-for-work tests established these routing recommendations:
 
 The native Krea path was regression-tested end to end using the thin-line PoseBridge raster. A bounded validation generation completed in about 17 seconds after the native loader/encoder/apply path was wired. This validated correctness of the integration, not steady-state throughput.
 
+## Asset replacement validation
+
+The approved MakeHuman CC0 bodies were integrated after browser inspection of front, side/back, detail-closeup, and walking-deformation sheets. The final detailed variants contain 13,380 vertices and 49 joints including finger bones. `tools/build_body_assets.py` rebuilt all four detailed variants byte-for-byte to the SHA-256 values documented in `assets/characters/README.md`.
+
+The editor pose-preset targets were recalibrated for the CC0 limb proportions. All built-in pose validations passed before the release screenshots were recaptured; release capture produced three aligned people with no browser console errors.
+
+## Offline checks
+
+The final pre-publication checks run locally were:
+
+- `tests/test_pose_control.py`: 10/10 passed with `POSER3D_COMFY_ROOT` and `POSER3D_POSE_ARTIFACT` supplied.
+- Python bytecode compilation passed for tracked project sources.
+- `ruff check .` passed with the repository configuration.
+- JavaScript syntax checks passed for the frontend modules.
+
 ## Reproduction utilities
 
 The repository includes development harnesses under `tools/`:
@@ -64,5 +79,6 @@ The repository includes development harnesses under `tools/`:
 - `run_multi_character_matrix.py`: bounded multi-character generation matrix harness.
 - `analyze_multi_character_matrix.py`: report/contact-sheet analyzer for matrix outputs.
 - `capture_release_assets.py`: reproducible editor and control-pass screenshot capture for documentation.
+- `build_body_assets.py`: deterministic offline builder for the bundled CC0 body variants.
 
-These harnesses assume a running local ComfyUI, appropriate models, and sufficient GPU capacity. They are development tools rather than end-user runtime requirements.
+These harnesses assume a running local ComfyUI, appropriate models, and sufficient GPU capacity, except `build_body_assets.py`, which is offline. They are development tools rather than end-user runtime requirements.

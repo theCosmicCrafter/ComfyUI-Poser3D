@@ -13,13 +13,15 @@
 - Companion nodes for control expansion, masks, keypoint formatting, region composition, and Krea PoseBridge rendering.
 - Native Krea pose-control Loader/Encode/Apply node path using normal ComfyUI memory management and `KSampler`.
 - Drag-and-drop example workflows for control-pack validation, Flux union, Krea, Anima, MOSS, Flux 3 Klein, and Ming.
-- Community-facing README, control-pack documentation, validation notes, and reproducible release-image capture utility.
+- Community-facing README, control-pack documentation, validation notes, showcase imagery, and reproducible release-image capture utility.
+- Smooth stylized MakeHuman CC0 female/male default bodies, plus realistic female/male optional variants, all with full finger joints and documented hashes/provenance.
 
 ### Fixed / hardened
 
 - Native pose-control inversion now fails fast instead of silently corrupting color-encoded control input.
 - Scene hierarchy active-item highlighting now stays synchronized for programmatic selection changes.
 - Pose-preset validation is measured before whole-character rigid rotation so rotated aliases report accurate fit.
+- Pose targets are calibrated against the bundled CC0 skeleton proportions; all built-in pose presets now validate within tolerance.
 - Test discovery can run outside the original development machine through `POSER3D_COMFY_ROOT` and `POSER3D_POSE_ARTIFACT`.
 
 ### Known beta limitations

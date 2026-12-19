@@ -246,9 +246,8 @@ function registerObject(root, name, assetId = null) {
 // MANNEQUIN MATERIAL NORMALIZATION
 // ============================================================
 function normalizeMannequinMaterials(root) {
-    // body_female.glb relies on the glTF default material (metallic under
-    // three.js lighting) while body_male.glb ships a shinier explicit material.
-    // Pose control needs the two bodies to read as the same neutral clay.
+    // Bundled bodies use slightly different source material defaults. Pose
+    // control needs every body variant to read as the same neutral clay.
     root.traverse((child) => {
         if (!child.isMesh) return;
         const materials = Array.isArray(child.material) ? child.material : (child.material ? [child.material] : []);
@@ -300,8 +299,10 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
 // BODY VARIANTS — bundled male/female mannequins sharing one rig
 // ============================================================
 const BODY_VARIANTS = {
-    female: { url: '/poser3d_assets/characters/body_female.glb', label: 'Female' },
-    male:   { url: '/poser3d_assets/characters/body_male.glb',   label: 'Male'   },
+    female:            { url: '/poser3d_assets/characters/body_female.glb',            label: 'Female' },
+    male:              { url: '/poser3d_assets/characters/body_male.glb',              label: 'Male' },
+    female_realistic:  { url: '/poser3d_assets/characters/body_female_realistic.glb',  label: 'Female realistic' },
+    male_realistic:    { url: '/poser3d_assets/characters/body_male_realistic.glb',    label: 'Male realistic' },
 };
 const MAX_BUILTIN_CHARACTERS = 4;
 let currentBodyKey = 'female';

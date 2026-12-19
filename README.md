@@ -2,11 +2,25 @@
 
 **3D Poser** is a multi-character 3D posing editor embedded directly in ComfyUI. It turns exact 3D scene layout into camera-aligned OpenPose, depth, normal, shaded-mesh, color-ID, mask, keypoint, and metadata outputs for modern image-generation workflows.
 
+**Pose the people you mean — where you mean them — without asking a detector to guess the scene back.**
+
 > **Status: v0.1 beta.** The editor, multi-character control capture, workflow persistence, and native Krea pose-control path have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
 
 ![Three independently posed characters in the embedded 3D Poser editor](docs/images/editor-multi-character.png)
 
 ![Aligned shaded-mesh, OpenPose, depth, normal, color-ID, alpha, and per-object mask outputs](docs/images/control-pass-matrix.png)
+
+![OpenPose and depth controls beside generated scenes for one through four characters](docs/images/showcase-control-to-image.jpg)
+
+## Why use it
+
+| 3D Poser | Detector-only pose control |
+| --- | --- |
+| You choose character count, pose, placement, scale, and facing. | A detector guesses those facts from an existing image. |
+| Multiple people share one exact camera-aligned control canvas. | Crowded or occluded people can merge, vanish, or swap identity. |
+| OpenPose, depth, normals, masks, mesh, color IDs, and metadata stay aligned. | Skeleton-only control leaves spacing and occlusion ambiguous. |
+| Scenes are editable, savable, and reusable as workflows. | Every detector inference is a one-off interpretation. |
+| Pose-control metadata can carry count and facing into prompt tooling. | Prompt wording is disconnected from the control image. |
 
 ## What makes it useful
 
@@ -77,7 +91,7 @@ The browser editor owns the scene. ComfyUI cannot execute a pose until the edito
 ### Characters and placement
 
 - **Characters** selects 0–4 independent built-in mannequins.
-- **Body** changes the selected character body variant; with multiple characters and no character selected, it chooses the variant for newly added characters.
+- **Body** changes the selected character body variant. Smooth stylized female/male mannequins are the defaults; realistic female/male MakeHuman CC0 variants are included as optional bodies. With multiple characters and no character selected, it chooses the variant for newly added characters.
 - Select each character in **Scene hierarchy** before posing it.
 - **Move object** drag moves the selected object across the ground; hold Shift before dragging to adjust height.
 - **Facing / yaw** rotates the whole selected object. Front, 45°, side, and back presets are provided.
@@ -270,6 +284,8 @@ Poser3D/
 
 ## License and provenance
 
-Apache License 2.0 — see `LICENSE`. This is a standalone third-party-derived ComfyUI custom-node package based on an Apache-2.0 3D pose editor codebase. It is not part of Cosmic Nodes. Modifications retain the upstream copyright/license notices, and bundled MakeHuman CC0 character-asset provenance is documented in `assets/characters/README.md`.
+Apache License 2.0 — see `LICENSE` and `NOTICE`. This is a standalone third-party-derived ComfyUI custom-node package based on an Apache-2.0 3D pose editor codebase. It is not part of Cosmic Nodes. Modifications retain the upstream copyright/license notices.
 
-The native pose-control node implementation is original integration code, but it uses the separate third-party trained Krea pose-control artifact/weights. Final redistribution review for that artifact and all upstream assets should happen before public release.
+The bundled character bodies are newly generated MakeHuman Community CC0 assets. Their pinned sources, artifact hashes, variant inventory, and provenance are documented in `assets/characters/README.md`; no reuse-restricted reference body meshes are bundled. The vendored three.js license is in `frontend/vendor/THREE-LICENSE.txt`.
+
+The native pose-control node implementation is original integration code, but it uses the separate third-party trained Krea pose-control artifact/weights. That artifact is **not bundled**; users supply it locally, and its upstream model metadata identifies the license as MIT.

@@ -1,0 +1,25 @@
+3D Poser for ComfyUI
+Copyright 2026 theCosmicCrafter and contributors
+
+This product includes software derived from the Apache License 2.0 project
+"NodeRig" maintained by WizarDiego:
+https://github.com/WizarDiego/NodeRig
+
+The inspected upstream project did not include a NOTICE file. The upstream
+name is used here only for required provenance and license attribution; it is
+not the name or branding of this distribution. This distribution contains
+substantial modifications, including the multi-character scene system, native
+ComfyUI pose-control nodes, control-pack capture pipeline, prompt semantics,
+validation tooling, documentation, and release packaging.
+
+Bundled character GLB assets are generated locally from MakeHuman Community
+base geometry, skeleton, skin weights, and macrodetail targets released under
+CC0 1.0. See assets/characters/README.md for pinned source URLs and SHA-256
+hashes. No proprietary or reuse-restricted reference body meshes are bundled.
+
+The vendored three.js runtime is distributed under the MIT License. See
+frontend/vendor/THREE-LICENSE.txt.
+
+The optional Krea 2 pose-control checkpoint is not bundled with this package.
+Users supply it separately as a local model artifact; its upstream model
+metadata identifies the license as MIT.
