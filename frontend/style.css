@@ -119,6 +119,31 @@ canvas {
     z-index: 20;
 }
 
+.brand-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.quickstart-open {
+    pointer-events: auto;
+    border: 1px solid var(--button-border);
+    border-radius: 999px;
+    background: var(--button-bg);
+    color: var(--accent-text);
+    padding: 3px 8px;
+    font-family: var(--font-main);
+    font-size: 9.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.quickstart-open:hover {
+    background: var(--button-hover);
+    color: var(--text-primary);
+}
+
 .logo {
     font-size: 17px;
     font-weight: 700;
@@ -201,6 +226,92 @@ canvas {
 .scene-panel-hint b {
     color: var(--text-primary);
     font-weight: 650;
+}
+
+.scene-object-tools {
+    padding: 8px 10px 9px;
+    border-bottom: 1px solid var(--border-color);
+    background: rgba(255,255,255,0.025);
+}
+
+.scene-object-tools__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+#selected-object-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#object-facing-value {
+    color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.scene-facing-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+#object-facing-slider {
+    width: 100%;
+    height: 14px;
+    margin: 0 0 5px;
+    accent-color: var(--cyan);
+}
+
+#object-facing-slider:disabled {
+    opacity: 0.35;
+}
+
+.facing-presets {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+}
+
+.facing-presets button {
+    border: 1px solid var(--button-border);
+    border-radius: 6px;
+    background: var(--button-bg);
+    color: var(--text-secondary);
+    padding: 3px 2px;
+    font-family: var(--font-main);
+    font-size: 9px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.facing-presets button:hover:not(:disabled) {
+    background: var(--button-hover);
+    color: var(--text-primary);
+}
+
+.facing-presets button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.scene-facing-hint {
+    margin-top: 5px;
+    font-size: 9.5px;
+    line-height: 1.3;
+    color: var(--text-secondary);
 }
 
 .scene-list {
@@ -559,6 +670,96 @@ canvas {
 
 .modal-btn--no  { background: var(--red); color: var(--highlight-fg); }
 .modal-btn--yes { background: var(--green); color: var(--highlight-fg); }
+
+/* ============================================================
+   QUICK START
+   ============================================================ */
+.quickstart-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 22px;
+    background: rgba(0,0,0,0.72);
+    backdrop-filter: blur(10px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.quickstart-overlay.active {
+    opacity: 1;
+    pointer-events: all;
+}
+
+.quickstart-card {
+    position: relative;
+    width: min(560px, 100%);
+    max-height: calc(100vh - 44px);
+    overflow-y: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--panel-bg);
+    box-shadow: 0 24px 70px var(--shadow-color);
+    padding: 24px 28px 22px;
+}
+
+.quickstart-card h2 {
+    margin: 0 34px 14px 0;
+    font-size: 21px;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+}
+
+.quickstart-card ol {
+    margin: 0;
+    padding-left: 22px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.quickstart-card li {
+    margin: 0 0 10px;
+    padding-left: 3px;
+}
+
+.quickstart-card b {
+    color: var(--text-primary);
+}
+
+.quickstart-note {
+    margin: 14px 0 0;
+    border-left: 3px solid var(--cyan);
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: rgba(34,211,238,0.08);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.quickstart-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--button-border);
+    border-radius: 50%;
+    background: var(--button-bg);
+    color: var(--text-secondary);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.quickstart-close:hover {
+    background: var(--button-hover);
+    color: var(--text-primary);
+}
 
 /* ============================================================
    SKELETON RIG OVERLAY — Badge + Bone Label

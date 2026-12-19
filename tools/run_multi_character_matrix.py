@@ -161,14 +161,11 @@ def configure_characters(page, count, width=None, height=None):
                 item.root.rotation.set(0, 0, 0);
                 item.root.updateMatrixWorld(true);
                 setActiveItem(item);
-                window.SkeletonRig.applyBuiltinPose(cfg.poses[index]);
-                if (cfg.poses[index] === "Seated") {
-                    item.root.rotation.y = Math.PI / 4;
-                    item.root.updateMatrixWorld(true);
-                }
+                const poseName = cfg.poses[index] === "Seated" ? "Seated (three-quarter)" : cfg.poses[index];
+                window.SkeletonRig.applyBuiltinPose(poseName);
                 validations.push({
                     index: item.characterIndex,
-                    pose: cfg.poses[index],
+                    pose: poseName,
                     validation: window.SkeletonRig.getLastBuiltinPoseValidation()
                 });
             });

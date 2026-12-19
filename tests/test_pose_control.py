@@ -1,15 +1,38 @@
 import importlib.util
+import os
 import sys
 import unittest
 from pathlib import Path
 
 import torch
 
-COMFY_ROOT = Path(r"F:/Comfy-Desktop/ComfyUI-Installs/ComfyUI/ComfyUI")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+
+def find_comfy_root():
+    configured = os.environ.get("POSER3D_COMFY_ROOT")
+    if configured:
+        return Path(configured)
+    for parent in REPO_ROOT.parents:
+        if (parent / "comfy").is_dir() and (parent / "comfy_api").is_dir():
+            return parent
+    return None
+
+
+COMFY_ROOT = find_comfy_root()
+if COMFY_ROOT is None:
+    raise unittest.SkipTest("set POSER3D_COMFY_ROOT or run tests from a ComfyUI custom_nodes install")
 if str(COMFY_ROOT) not in sys.path:
     sys.path.insert(0, str(COMFY_ROOT))
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "pose_control.py"
+POSE_ARTIFACT = Path(os.environ.get(
+    "POSER3D_POSE_ARTIFACT",
+    str(COMFY_ROOT / "models" / "loras" / "krea2-pose-control" / "krea2-pose-control-mix025.safetensors"),
+))
+
+MODULE_PATH = REPO_ROOT / "pose_control.py"
 spec = importlib.util.spec_from_file_location("poser3d_pose_control_under_test", MODULE_PATH)
 pc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pc)
@@ -139,7 +162,7 @@ class PoseControlMathTests(unittest.TestCase):
 
 class PoseControlArtifactTests(unittest.TestCase):
     def test_local_pose_artifact_contract_when_available(self):
-        artifact = Path(r"D:/models/loras/krea2-pose-control/krea2-pose-control-mix025.safetensors")
+        artifact = POSE_ARTIFACT
         if not artifact.exists():
             self.skipTest("local pose-control artifact is not installed")
         import comfy.utils
@@ -151,7 +174,7 @@ class PoseControlArtifactTests(unittest.TestCase):
         self.assertEqual(len(pairs), 224)
 
     def test_artifact_lora_pairs_match_native_krea_shapes(self):
-        artifact = Path(r"D:/models/loras/krea2-pose-control/krea2-pose-control-mix025.safetensors")
+        artifact = POSE_ARTIFACT
         if not artifact.exists():
             self.skipTest("local pose-control artifact is not installed")
         import comfy.utils

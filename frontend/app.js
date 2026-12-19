@@ -88,6 +88,7 @@ function setActiveItem(item) {
         const selector = document.getElementById('body-selector');
         if (selector && item.bodyVariant) selector.value = item.bodyVariant;
     }
+    updateFacingControls();
     window.dispatchEvent(new CustomEvent("poser3d:active-item-changed"));
 }
 
@@ -101,12 +102,87 @@ const portableAssets = new Map();
 // SCENE GRAPH UI
 // ============================================================
 const sceneListEl = document.getElementById("scene-list");
+const selectedObjectNameEl = document.getElementById("selected-object-name");
+const objectFacingValueEl = document.getElementById("object-facing-value");
+const objectFacingSlider = document.getElementById("object-facing-slider");
+const facingPresetButtons = Array.from(document.querySelectorAll(".facing-presets button[data-facing]"));
+
+function normalizeYawDegrees(degrees) {
+    let normalized = ((Number(degrees) + 180) % 360 + 360) % 360 - 180;
+    if (normalized === -180) normalized = 180;
+    return Math.round(normalized);
+}
+
+function objectYawDegrees(item) {
+    if (!item?.root) return 0;
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(item.root.quaternion);
+    return normalizeYawDegrees(THREE.MathUtils.radToDeg(Math.atan2(forward.x, forward.z)));
+}
+
+function facingLabel(degrees) {
+    const magnitude = Math.abs(normalizeYawDegrees(degrees));
+    if (magnitude <= 15) return "front view";
+    if (magnitude <= 67) return "three-quarter view";
+    if (magnitude <= 112) return "side view";
+    if (magnitude <= 157) return "rear three-quarter view";
+    return "back view";
+}
+
+function updateFacingControls() {
+    if (!selectedObjectNameEl || !objectFacingValueEl || !objectFacingSlider) return;
+    const hasTarget = Boolean(activeItem?.root);
+    selectedObjectNameEl.textContent = activeItem ? activeItem.name : "No object selected";
+    selectedObjectNameEl.title = hasTarget ? "Whole-object facing control" : "Select an object to control facing";
+    objectFacingSlider.disabled = !hasTarget;
+    facingPresetButtons.forEach((button) => { button.disabled = !hasTarget; });
+    const yaw = hasTarget ? objectYawDegrees(activeItem) : 0;
+    objectFacingSlider.value = String(yaw);
+    objectFacingValueEl.textContent = `${yaw}°`;
+}
+
+function setObjectFacing(item, degrees, options = {}) {
+    if (!item?.root) return false;
+    const yaw = normalizeYawDegrees(degrees);
+    const euler = new THREE.Euler().setFromQuaternion(item.root.quaternion, "YXZ");
+    euler.y = THREE.MathUtils.degToRad(yaw);
+    item.root.quaternion.setFromEuler(euler);
+    item.root.updateMatrixWorld(true);
+    updateFacingControls();
+    markSceneDirty();
+    window.dispatchEvent(new CustomEvent("poser3d:object-transform-changed"));
+    if (options.announce !== false) showStatus(`${item.name} facing ${yaw}°`);
+    return true;
+}
+
+if (objectFacingSlider) {
+    objectFacingSlider.addEventListener("input", () => {
+        setObjectFacing(activeItem, Number(objectFacingSlider.value), { announce: false });
+    });
+    objectFacingSlider.addEventListener("change", () => {
+        if (activeItem?.root) showStatus(`${activeItem.name} facing ${objectYawDegrees(activeItem)}°`);
+    });
+}
+
+facingPresetButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+        setObjectFacing(activeItem, Number(button.dataset.facing));
+    });
+});
+
+window.addEventListener("poser3d:object-transform-changed", updateFacingControls);
+window.Poser3DFacing = {
+    refresh: updateFacingControls,
+    setFacing: setObjectFacing,
+    yawDegrees: objectYawDegrees,
+    label: facingLabel
+};
 
 function refreshSceneGraph() {
     sceneListEl.innerHTML = "";
 
     if (sceneRegistry.length === 0) {
         sceneListEl.innerHTML = '<li class="scene-empty">No objects in the scene.</li>';
+        updateFacingControls();
         return;
     }
 
@@ -147,6 +223,7 @@ function refreshSceneGraph() {
 
         sceneListEl.appendChild(li);
     });
+    updateFacingControls();
 }
 
 function registerObject(root, name, assetId = null) {
@@ -939,6 +1016,9 @@ function objectMetadata() {
             is_character: item.isPoserCharacter === true,
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             character_index: item.isPoserCharacter ? item.characterIndex : null,
+            pose_label: item.isPoserCharacter ? (item.poseLabel || null) : null,
+            facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
+            facing_label: item.isPoserCharacter ? facingLabel(objectYawDegrees(item)) : null,
             visible: item.root.visible !== false,
             position: vectorMetadata(item.root.position),
             quaternion: quaternionMetadata(item.root.quaternion),
@@ -952,7 +1032,19 @@ function buildPromptHint(camera, objects, rig) {
     const parts = [
         "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references."
     ];
-    if (objects.length > 1) {
+    const visibleCharacters = objects
+        .filter((object) => object.is_character && object.visible !== false)
+        .sort((a, b) => (a.character_index || 0) - (b.character_index || 0));
+    if (visibleCharacters.length > 0) {
+        const count = visibleCharacters.length;
+        parts.push(`Use exactly ${count} human figure${count === 1 ? "" : "s"}; do not add extra people, crowd members, reflections, or background passersby.`);
+        if (count > 1) {
+            parts.push("Preserve the distinct pose, order, spacing, orientation, and occlusion relationship of every controlled character.");
+        }
+        const facing = visibleCharacters.map((object, index) => `character ${object.character_index || index + 1}: ${object.facing_label || "front view"}`).join("; ");
+        parts.push(`Facing guidance: ${facing}.`);
+    }
+    if (objects.length > visibleCharacters.length) {
         parts.push("Keep the posed figure in the same spatial relationship to the other scene objects.");
     }
     return parts.join("\n");
@@ -1247,6 +1339,7 @@ function restoreSceneState(sceneData) {
             if (arrayIsVector(objectState.position)) item.root.position.fromArray(objectState.position.slice(0, 3));
             if (arrayIsVector(objectState.quaternion, 4)) item.root.quaternion.fromArray(objectState.quaternion.slice(0, 4));
             if (arrayIsVector(objectState.scale)) item.root.scale.fromArray(objectState.scale.slice(0, 3));
+            if (typeof objectState.pose_label === "string" || objectState.pose_label === null) item.poseLabel = objectState.pose_label || null;
             if (typeof objectState.visible === "boolean") item.root.visible = objectState.visible;
             if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
         });
@@ -1268,6 +1361,8 @@ function restoreSceneState(sceneData) {
     const cameraState = sceneData.camera || {};
     if (arrayIsVector(cameraState.position)) camera.position.fromArray(cameraState.position.slice(0, 3));
     if (arrayIsVector(cameraState.target)) controls.target.fromArray(cameraState.target.slice(0, 3));
+    sceneRegistry.forEach((entry) => entry.root.updateMatrixWorld(true));
+    updateFacingControls();
     controls.update();
     return true;
 }
@@ -1482,6 +1577,43 @@ if (btnConfirmClear && modal) {
         markSceneDirty();
         showStatus("Scene cleared successfully!");
     });
+}
+
+// ============================================================
+// QUICK START ONBOARDING
+// ============================================================
+const quickstartOverlay = document.getElementById("quickstart-overlay");
+const btnQuickstart = document.getElementById("btn-quickstart");
+const btnQuickstartClose = document.getElementById("btn-quickstart-close");
+const QUICKSTART_STORAGE_KEY = "poser3d_quickstart_seen_v1";
+
+function openQuickstart() {
+    if (!quickstartOverlay) return;
+    quickstartOverlay.classList.add("active");
+    quickstartOverlay.setAttribute("aria-hidden", "false");
+}
+
+function closeQuickstart() {
+    if (!quickstartOverlay) return;
+    quickstartOverlay.classList.remove("active");
+    quickstartOverlay.setAttribute("aria-hidden", "true");
+    try { localStorage.setItem(QUICKSTART_STORAGE_KEY, "1"); } catch (e) { /* storage may be unavailable in embedded contexts */ }
+}
+
+if (btnQuickstart) btnQuickstart.addEventListener("click", openQuickstart);
+if (btnQuickstartClose) btnQuickstartClose.addEventListener("click", closeQuickstart);
+if (quickstartOverlay) {
+    quickstartOverlay.addEventListener("click", (event) => {
+        if (event.target === quickstartOverlay) closeQuickstart();
+    });
+    window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && quickstartOverlay.classList.contains("active")) closeQuickstart();
+    });
+    try {
+        if (!localStorage.getItem(QUICKSTART_STORAGE_KEY)) setTimeout(openQuickstart, 700);
+    } catch (e) {
+        // Embedded browsers can deny localStorage; the button remains available.
+    }
 }
 
 // ============================================================

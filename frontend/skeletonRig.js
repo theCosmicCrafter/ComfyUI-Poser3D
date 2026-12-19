@@ -927,6 +927,8 @@
                 updateSlidersFromBone();
                 propagateBoneChange();
             }
+            if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
+            window.dispatchEvent(new CustomEvent("poser3d:object-transform-changed"));
         });
 
         console.log("[SkeletonRig] TransformControls initialized.");
@@ -947,7 +949,7 @@
         if (event.button !== 0) return;
         
         // Block when UI elements are clicked
-        if (event.target.closest(".dock, .scene-panel, .modal-overlay, .skeleton-badge, .bone-label, .bone-control-panel, .camera-hud")) {
+        if (event.target.closest(".dock, .scene-panel, .modal-overlay, .quickstart-overlay, .brand-chip, .skeleton-badge, .bone-label, .bone-control-panel, .camera-hud")) {
             return;
         }
         
@@ -2246,6 +2248,12 @@
         "Dance / Contrapposto": "Gestures and action"
     };
 
+    BUILTIN_POSES["Seated (three-quarter)"] = Object.assign({}, BUILTIN_POSES.Seated, {
+        description: "Upright seated pose turned 45 degrees for a readable adult silhouette",
+        yawDeg: 45
+    });
+    BUILTIN_POSE_CATEGORIES["Seated (three-quarter)"] = "Floor and seated";
+
     function findSkeletonBone(name) {
         return skeletonBones.find(function (bone) { return bone.name === name; }) || null;
     }
@@ -2530,6 +2538,12 @@
         });
 
         orientPoseFeet(preset, ctx, footReferences);
+        if (typeof activeItem !== "undefined" && activeItem) {
+            activeItem.poseLabel = name;
+            if (Number.isFinite(preset.yawDeg) && window.Poser3DFacing?.setFacing) {
+                window.Poser3DFacing.setFacing(activeItem, preset.yawDeg, { announce: false });
+            }
+        }
         propagateBoneChange();
         syncIKTargets();
         updateSlidersFromBone();

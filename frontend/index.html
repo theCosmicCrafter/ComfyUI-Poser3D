@@ -19,7 +19,7 @@
             if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=4.20">
+    <link rel="stylesheet" href="style.css?v=4.21">
     <!-- Three.js CDN -->
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
@@ -31,8 +31,11 @@
 
     <!-- ======== TOP-LEFT: Floating Brand Chip ======== -->
     <div class="brand-chip">
-        <span class="logo">3D Poser</span>
-        <span class="subtitle">Pose a mannequin for image-to-image</span>
+        <div class="brand-title-row">
+            <span class="logo">3D Poser</span>
+            <button id="btn-quickstart" class="quickstart-open" type="button">Quick start</button>
+        </div>
+        <span class="subtitle">3D pose control for ComfyUI</span>
     </div>
 
     <!-- ======== RIGHT: Scene Graph Panel ======== -->
@@ -42,6 +45,21 @@
             <span>Scene hierarchy</span>
         </div>
         <div class="scene-panel-hint">Select an object, choose <b>Move object</b>, then drag it across the ground. Hold Shift before dragging to adjust height.</div>
+        <div class="scene-object-tools" id="scene-object-tools">
+            <div class="scene-object-tools__header">
+                <span id="selected-object-name">No character selected</span>
+                <span id="object-facing-value">0°</span>
+            </div>
+            <label class="scene-facing-label" for="object-facing-slider">Facing / yaw</label>
+            <input type="range" id="object-facing-slider" min="-180" max="180" step="1" value="0" disabled>
+            <div class="facing-presets" aria-label="Facing presets">
+                <button type="button" data-facing="0" disabled>Front</button>
+                <button type="button" data-facing="45" disabled>¾ 45°</button>
+                <button type="button" data-facing="90" disabled>Side</button>
+                <button type="button" data-facing="180" disabled>Back</button>
+            </div>
+            <div class="scene-facing-hint">Seated poses read most clearly at 45° or in side view.</div>
+        </div>
         <ul class="scene-list" id="scene-list">
             <li class="scene-empty">No objects in the scene.</li>
         </ul>
@@ -56,11 +74,11 @@
                 <input type="checkbox" id="autosync-toggle" checked>
                 <span id="autosync-label">Auto-sync</span>
             </label>
-            <button id="btn-send-memory" class="dock-btn dock-btn--send" title="Push the current editor state into this ComfyUI node">
+            <button id="btn-send-memory" class="dock-btn dock-btn--send" title="Commit the exact current scene now; usually unnecessary while Auto-sync is enabled">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2L15 22 11 13 2 9l20-7z"/></svg>
                 <span id="send-memory-label">Send to node</span>
             </button>
-            <button id="btn-generate" class="dock-btn dock-btn--accent" title="Send the current pose and run the ComfyUI workflow">
+            <button id="btn-generate" class="dock-btn dock-btn--accent" title="Commit the exact current scene, then queue this ComfyUI workflow">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                 <span id="generate-label">Send + Run</span>
             </button>
@@ -88,7 +106,7 @@
 
         <div class="dock-group">
             <label class="dock-label" for="character-count">Characters</label>
-            <select id="character-count" class="res-dropdown" title="Number of built-in mannequin characters on the canvas">
+            <select id="character-count" class="res-dropdown" title="Number of independent built-in mannequin characters on one aligned control canvas">
                 <option value="0">0</option>
                 <option value="1" selected>1</option>
                 <option value="2">2</option>
@@ -154,6 +172,22 @@
 
     </div>
 
+    <!-- Quick-start onboarding -->
+    <div id="quickstart-overlay" class="quickstart-overlay" aria-hidden="true">
+        <div class="quickstart-card" role="dialog" aria-modal="true" aria-labelledby="quickstart-title">
+            <button id="btn-quickstart-close" class="quickstart-close" type="button" aria-label="Close quick start">×</button>
+            <h2 id="quickstart-title">Pose to image in five steps</h2>
+            <ol>
+                <li><b>Set the canvas.</b> Choose the render resolution and 0–4 built-in characters.</li>
+                <li><b>Pose each character.</b> Select it in Scene hierarchy, apply a preset, then adjust bones or IK targets.</li>
+                <li><b>Place and face characters.</b> Use Move object for placement and the Facing control for whole-character orientation. Use 45° or side view for seated poses.</li>
+                <li><b>Commit the state.</b> Auto-sync keeps the node current; Send + Run forces the exact current scene before queueing.</li>
+                <li><b>Wire the right output.</b> OpenPose is the primary pose control, depth/normal are secondary volume cues, masks drive regional work or inpainting, and JSON is metadata.</li>
+            </ol>
+            <p class="quickstart-note">Keep every character inside the camera frame and avoid heavy overlap unless occlusion is intentional.</p>
+        </div>
+    </div>
+
     <!-- Camera Distance HUD -->
     <div class="camera-hud" id="camera-hud">
         <span class="hud-label">📷 Camera</span>
@@ -179,9 +213,9 @@
     </div>
 
     <!-- WebGL Canvas will be injected here by app.js -->
-    <script src="controlPasses.js?v=1.6"></script>
-    <script src="app.js?v=4.28"></script>
-    <script src="skeletonRig.js?v=4.30"></script>
+    <script src="controlPasses.js?v=1.7"></script>
+    <script src="app.js?v=4.29"></script>
+    <script src="skeletonRig.js?v=4.31"></script>
     <script src="lensCamera.js?v=1.9"></script>
 </body>
 </html>

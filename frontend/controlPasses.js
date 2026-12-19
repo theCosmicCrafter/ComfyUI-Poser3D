@@ -195,6 +195,9 @@
             object_id: item.id,
             character_index: item.isPoserCharacter ? item.characterIndex : null,
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
+            pose_label: item.poseLabel || null,
+            facing_degrees: window.Poser3DFacing?.yawDegrees ? window.Poser3DFacing.yawDegrees(item) : null,
+            facing_label: window.Poser3DFacing?.yawDegrees && window.Poser3DFacing?.label ? window.Poser3DFacing.label(window.Poser3DFacing.yawDegrees(item)) : null,
             pose_keypoints_2d: flattenKeypoints(points),
             face_keypoints_2d: null,
             hand_left_keypoints_2d: leftHandProjected ? flattenKeypoints(leftHandProjected) : null,
@@ -402,6 +405,8 @@
             asset_id: item.assetId || null,
             character_index: item.isPoserCharacter ? item.characterIndex : null,
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
+            pose_label: item.poseLabel || null,
+            facing_degrees: window.Poser3DFacing?.yawDegrees ? window.Poser3DFacing.yawDegrees(item) : null,
             color: colorForIndex(index)
         }));
         registry.forEach((item, index) => {
