@@ -13,6 +13,7 @@ node_modules/
 assets/models/last_loaded.glb
 input_3d/
 test-artifacts/
+test-results/
 
 # OS artifacts
 .DS_Store
