@@ -18,6 +18,7 @@ from .companions import (
     Poser3DKreaPoseRenderer,
     Poser3DMaskSelector,
     Poser3DRegionComposer,
+    Poser3DSceneData,
 )
 from .pose_control import (
     Poser3DPoseControlApply,
@@ -583,6 +584,7 @@ class Poser3DExtension(ComfyExtension):
             Poser3DKreaPoseRenderer,
             Poser3DRegionComposer,
             Poser3DControlPackInfo,
+            Poser3DSceneData,
             Poser3DPoseControlLoader,
             Poser3DPoseControlEncode,
             Poser3DPoseControlApply,
