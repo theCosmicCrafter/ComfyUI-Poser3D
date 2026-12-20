@@ -1,29 +1,31 @@
 # Changelog
 
-## Unreleased — Nodes 2.0 host compatibility
+## v0.3.0-beta — 2026-12-19
 
-### Fixed / hardened
+### Nodes 2.0 host compatibility
+
+#### Fixed / hardened
 
 - The host-node **Check last send** button is capped at its intended compact height in the current ComfyUI DOM-widget layout system; the embedded editor iframe is the only uncapped growable row.
 - Added dual-renderer smoke coverage for classic LiteGraph and Nodes 2.0/Vue node creation, editor iframe layout, node-id handshake, direct/interactive resize guards, undersized workflow restore, scene-state restoration including limb-bone quaternions, last-send reporting, backend object registration, iframe pointer interaction, screenshots, console errors, and unexpected 404s.
 - Corrected stale Flux OpenPose/depth template wiring so the checkpoint VAE output connects to the optional `vae` inputs of both `ControlNetApplyAdvanced` nodes instead of dangling at widget slots; workflow template link integrity is now regression-tested.
 
-## Unreleased — floor and lying pose expansion
+### Floor and lying pose expansion
 
-### Added
+#### Added
 
 - Measured floor/recumbent presets: **Lying Prone**, **Lying on Back**, **Lying on Side**, and **Floor Sit / Cross-Legged**, plus diffusion-readable side/three-quarter variants for prone, supine, and cross-legged compositions.
 - Dynamic reach-aware IK target resolution for extended prone/supine legs so adult, realistic, and child body proportions use their own measured reach rather than hard-coded limb lengths.
 - Browser coverage for floor-contact anatomy, readable screen-space silhouettes, body-switch pose restoration, cross-body variants, and in-frame 18-keypoint floor-pose control capture.
 
-### Fixed / hardened
+#### Fixed / hardened
 
 - Prone/supine foot orientation, supine spine flattening, side-lying height, and cross-legged hip height were tuned with CPU-skinned surface probes rather than object bounds that ignore skinned deformation.
 - Body switching no longer loses a newly applied pose when an asynchronous replacement body finishes loading.
 
-## Unreleased — interaction expansion
+### Interaction expansion
 
-### Added
+#### Added
 
 - Editor-scoped undo/redo for pose, object, camera, resolution, imported-asset, background, and scene-constraint transactions, including bounded restoration of deleted/replaced assets without embedding large assets in every history entry.
 - Hand-shape presets for Open, Relaxed, Fist, Point, and Thumbs Up, plus deterministic one-click pose mirroring.
@@ -32,14 +34,14 @@
 - Render-camera lock/separation with a frustum helper and output-preview inset so editor inspection does not accidentally change output framing.
 - Bone attachments for props, hand/foot contact pins, character layout aids, constraint residuals, diagnostics, serialization, and undo/redo integration.
 
-### Fixed / hardened
+#### Fixed / hardened
 
 - Finger articulation now uses measured per-finger hinge/spread axes transformed into each parent bone frame, correcting distal twisting and improving fist, point, and thumbs-up anatomy.
 - Pose restoration verifies actual limb-bone transforms rather than relying only on pose labels.
 
-## Unreleased — Phase 3 scene building and spatial metadata
+### Scene building and spatial metadata
 
-### Added
+#### Added
 
 - Projected per-object spatial metadata in scene/control metadata: world bounds, screen-space pixel bounds, normalized bounds, projected corners, approximate depth range, visibility, stable object id, character index, and semantic tag.
 - **3D Poser | Scene Data** companion node with typed width, height, aspect, object/person/rig/character counts, validation summary, and spatial JSON outputs.
@@ -49,14 +51,14 @@
 - Box, sphere, cylinder, and plane layout primitives for placement/occlusion blocking, including workflow serialization and control/spatial metadata.
 - **Asset restore issues** panel naming objects/backgrounds that cannot be restored and why, including non-portable external `.gltf` dependency warnings.
 
-### Fixed / hardened
+#### Fixed / hardened
 
 - Horizontal flip remaps projected spatial bounding boxes, normalized boxes, centers, and corners without mutating the source control bundle.
 - Scene hierarchy is offset from the camera lens panel so expanded object metadata controls remain clickable instead of being occluded.
 
-## Unreleased — Phase 2 materials and pre-skinned passthrough
+### Materials and pre-skinned passthrough
 
-### Added
+#### Added
 
 - Reversible **Keep skins/materials** scene mode: imported materials/textures are preserved by default, while neutral clay remains available as a non-destructive display mode.
 - Per-asset compatibility reports covering meshes, skinned meshes, bones, materials, textures, animation clips, pre-skinned status, keypoint completeness, missing joints/hands, and portability warnings.
@@ -68,7 +70,7 @@
 - Imported original materials are no longer mutated for editor display; clay mode uses a separate shared override material instead.
 - Imported model node transforms are no longer overwritten during initial centering; Poser3D uses its own alignment wrapper around the imported scene instead.
 
-### Fixed / hardened
+#### Fixed / hardened
 
 - Control-pass rendering uses deterministic traversal order so display-material mode cannot alter shaded/depth/normal alignment through renderer material sorting.
 - Workflow asset restore uses the correct loader for embedded GLB/GLTF/FBX/OBJ data.
@@ -76,9 +78,9 @@
 - Last-send diagnostics now distinguish stored-send validation counts from current-editor preflight counts.
 - Vendored `fflate` is patched from 0.6.9 to 0.6.11 so the FBX import dependency is outside the documented ZIP64 denial-of-service affected ranges (GHSA-px8p-9vwx-vf98).
 
-## Unreleased — Phase 1 diagnostics
+### Diagnostics
 
-### Added
+#### Added
 
 - Pre-send validation with structured errors/warnings for empty scenes, invalid dimensions, missing rigs/skinning, partial keypoint mapping, stale-sync risk, control-capture failure, and portable-asset concerns.
 - Last-send diagnostics in the embedded editor plus a compact **Check last send** host-node widget.
@@ -86,7 +88,7 @@
 - Send reports embedded in scene metadata and surfaced through `3D Poser | Control Pack Info` when present.
 - `docs/LLM-GUIDE.md` for agent/automation operating procedures, wiring semantics, custom-rig expectations, and failure triage.
 
-### Fixed / hardened
+#### Fixed / hardened
 
 - **Send + Run** now blocks queueing when validation or control capture reports errors instead of silently using a bad/stale control state.
 

@@ -4,7 +4,7 @@
 
 **Pose the people you mean — where you mean them — without asking a detector to guess the scene back.**
 
-> **Status: beta / experimental upgrade branch.** The editor, multi-character control capture, workflow persistence, native Krea pose-control path, material preservation, expanded model import path, scene-building metadata, object locking, plan view, simple layout primitives, interaction constraints, floor/lying pose expansion, and dual classic/Nodes 2.0 host compatibility have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
+> **Status: beta.** The editor, multi-character control capture, workflow persistence, native Krea pose-control path, material preservation, expanded model import path, scene-building metadata, object locking, plan view, simple layout primitives, interaction constraints, floor/lying pose expansion, and dual classic/Nodes 2.0 host compatibility have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
 
 ![Three independently posed characters in the embedded 3D Poser editor](docs/images/editor-multi-character.png)
 
