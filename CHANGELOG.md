@@ -7,6 +7,35 @@
 - The host-node **Check last send** button is capped at its intended compact height in the current ComfyUI DOM-widget layout system; the embedded editor iframe is the only uncapped growable row.
 - Added dual-renderer smoke coverage for classic LiteGraph and Nodes 2.0/Vue node creation, editor iframe layout, node-id handshake, direct/interactive resize guards, undersized workflow restore, scene-state restoration including limb-bone quaternions, last-send reporting, backend object registration, iframe pointer interaction, screenshots, console errors, and unexpected 404s.
 
+## Unreleased — floor and lying pose expansion
+
+### Added
+
+- Measured floor/recumbent presets: **Lying Prone**, **Lying on Back**, **Lying on Side**, and **Floor Sit / Cross-Legged**, plus diffusion-readable side/three-quarter variants for prone, supine, and cross-legged compositions.
+- Dynamic reach-aware IK target resolution for extended prone/supine legs so adult, realistic, and child body proportions use their own measured reach rather than hard-coded limb lengths.
+- Browser coverage for floor-contact anatomy, readable screen-space silhouettes, body-switch pose restoration, cross-body variants, and in-frame 18-keypoint floor-pose control capture.
+
+### Fixed / hardened
+
+- Prone/supine foot orientation, supine spine flattening, side-lying height, and cross-legged hip height were tuned with CPU-skinned surface probes rather than object bounds that ignore skinned deformation.
+- Body switching no longer loses a newly applied pose when an asynchronous replacement body finishes loading.
+
+## Unreleased — interaction expansion
+
+### Added
+
+- Editor-scoped undo/redo for pose, object, camera, resolution, imported-asset, background, and scene-constraint transactions, including bounded restoration of deleted/replaced assets without embedding large assets in every history entry.
+- Hand-shape presets for Open, Relaxed, Fist, Point, and Thumbs Up, plus deterministic one-click pose mirroring.
+- Frame-selected, frame-all, and fit-to-background navigation/output controls.
+- Analytic two-bone IK with segment-length preservation, overreach clamping, manual-bone-map support, lock handling, and iterative fallback for irregular chains.
+- Render-camera lock/separation with a frustum helper and output-preview inset so editor inspection does not accidentally change output framing.
+- Bone attachments for props, hand/foot contact pins, character layout aids, constraint residuals, diagnostics, serialization, and undo/redo integration.
+
+### Fixed / hardened
+
+- Finger articulation now uses measured per-finger hinge/spread axes transformed into each parent bone frame, correcting distal twisting and improving fist, point, and thumbs-up anatomy.
+- Pose restoration verifies actual limb-bone transforms rather than relying only on pose labels.
+
 ## Unreleased — Phase 3 scene building and spatial metadata
 
 ### Added
