@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Nodes 2.0 host compatibility
+
+### Fixed / hardened
+
+- The host-node **Check last send** button is capped at its intended compact height in the current ComfyUI DOM-widget layout system; the embedded editor iframe is the only uncapped growable row.
+- Added dual-renderer smoke coverage for classic LiteGraph and Nodes 2.0/Vue node creation, editor iframe layout, node-id handshake, direct/interactive resize guards, undersized workflow restore, scene-state restoration including limb-bone quaternions, last-send reporting, backend object registration, iframe pointer interaction, screenshots, console errors, and unexpected 404s.
+
 ## Unreleased — Phase 3 scene building and spatial metadata
 
 ### Added

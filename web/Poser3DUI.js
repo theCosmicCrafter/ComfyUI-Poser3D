@@ -178,6 +178,7 @@ app.registerExtension({
                     hideOnZoom: false,
                     margin: 4,
                     getMinHeight: () => 24,
+                    getMaxHeight: () => 24,
                 });
 
                 // Add the editor widget as a DOM widget in LiteGraph. The row is

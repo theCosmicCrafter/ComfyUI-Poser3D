@@ -101,6 +101,14 @@ Render-camera locking kept pose/control captures invariant while the editor came
 
 Final interaction checks passed: 23/23 Python unit tests, Ruff, frontend JavaScript syntax, Markdown/TOML/workflow validation, status endpoint integration, and browser regressions for interaction history, imported-asset history restore, background history restore, hand presets/mirror, framing/fit, analytic IK, render-camera separation, constraints, object semantics, plan view, primitives/assets, spatial metadata, materials/assets, imports/bone maps, editor diagnostics, and the host status widget.
 
+## Nodes 2.0/Vue host compatibility validation
+
+The host-node compatibility lane in `tools/test_nodes2_compat.py` runs against the isolated whitelisted ComfyUI instance in both renderer modes by explicitly toggling `Comfy.VueNodes.Enabled` off and on, then restoring the user's original setting. It verifies backend V3 node registration through `/api/object_info` for all eleven Poser3D node types, including the custom `POSER3D_CONTROL_PACK` output type.
+
+Browser smoke coverage creates the real host node in classic LiteGraph and Nodes 2.0/Vue modes, verifies unique stable DOM widgets, node-id handshake into the embedded editor iframe, compact status-button layout, growable editor iframe sizing, direct minimum-size enforcement, interactive Vue resize-handle enforcement, undersized workflow-restore correction, serialized scene-state restoration of a Walking pose including limb-bone quaternions, last-send backend status reporting, quick-start pointer interaction inside the iframe, visible final editor rendering, unexpected 404s, page errors, and custom-node console errors. Screenshots are written under `test-results/nodes2-compat/`.
+
+This lane exposed a real layout defect in the shared DOM-widget sizing path: the uncapped status button was treated as a second growable row and expanded to roughly 297 pixels while stealing vertical space from the editor. The button is now capped at its intended 24-pixel row; the editor iframe remains the only uncapped growable row. The final compatibility lane passed in both renderer modes.
+
 ## Offline checks
 
 The final pre-publication checks run locally were:
@@ -130,5 +138,6 @@ The repository includes development harnesses under `tools/`:
 - `test_history_asset_restore.py` / `test_history_background_restore.py`: browser regressions for undoing imported-object deletion and background replacement without embedding assets in every history snapshot.
 - `test_hand_pose_mirror.py`, `test_frame_fit_controls.py`, `test_analytic_two_bone_ik.py`, `test_render_camera_separation.py`, and `test_constraints_attachments.py`: browser regressions for the interaction-expansion feature families.
 - `test_floor_lying_poses.py`: browser regression for floor/lying pose anatomy, readable variants, body-switch pose restoration, cross-body dynamic reach, and floor-pose control-pack capture.
+- `test_nodes2_compat.py`: dual-renderer host smoke regression for Nodes 2.0/Vue and classic LiteGraph creation, widget layout, resizing, workflow restore, scene-state restoration, backend registration, last-send status, iframe interaction, screenshots, and console/route errors.
 
 These harnesses assume a running local ComfyUI, appropriate models, and sufficient GPU capacity, except `build_body_assets.py`, which is offline. They are development tools rather than end-user runtime requirements.
