@@ -37,6 +37,18 @@
     var uniformScale      = false;       // Uniform scale X=Y=Z
     var BONE_B_COLOR      = 0xa78bfa;    // Purple for bone B
 
+    function activeObjectIsLocked() {
+        return typeof activeItem !== "undefined" && activeItem && activeItem.locked === true;
+    }
+
+    function lockedObjectBlocked() {
+        if (!activeObjectIsLocked()) return false;
+        if (typeof showStatus === "function" && typeof activeItem !== "undefined" && activeItem) {
+            showStatus(activeItem.name + " is locked", "error");
+        }
+        return true;
+    }
+
     var currentModelName = "default";
     var savedPairs = {};             // {modelName: [{a, b}, ...]}
     var topZIndex = 100;
@@ -294,6 +306,7 @@
         
         // Update all SkinnedMesh objects (mesh deformation)
         forceSkeletonUpdate();
+        window.dispatchEvent(new CustomEvent("poser3d:bone-pose-changed"));
         if (typeof window.Poser3DSceneChanged === "function") {
             window.Poser3DSceneChanged();
         }
@@ -411,23 +424,27 @@
     // ============================================================
 
     /**
-     * Name patterns used to detect effectors (chain endpoints).
-     * Supports: Blender (.L/.R), Mixamo (LeftHand/RightFoot), etc.
+     * Normalized effector detection. Blender (.L/.R), Mixamo
+     * (mixamorig:LeftHand), MakeHuman, VRoid/VRM, ReadyPlayerMe, and UE-style
+     * names all collapse to separator-free lowercase names here.
      */
-    var IK_EFFECTOR_PATTERNS = [
-        // Hands
-        { re: /hand[_\.]?l/i,   label: "Left hand",  chainLen: 3 },
-        { re: /hand[_\.]?r/i,   label: "Right hand",  chainLen: 3 },
-        { re: /hand\.l$/i,      label: "Left hand",  chainLen: 3 },
-        { re: /hand\.r$/i,      label: "Right hand",  chainLen: 3 },
-        // Feet
-        { re: /foot[_\.]?l/i,   label: "Left foot",   chainLen: 3 },
-        { re: /foot[_\.]?r/i,   label: "Right foot",   chainLen: 3 },
-        { re: /foot\.l$/i,      label: "Left foot",   chainLen: 3 },
-        { re: /foot\.r$/i,      label: "Right foot",   chainLen: 3 },
-        // Head
-        { re: /^head$/i,         label: "Head",    chainLen: 2 },
-    ];
+    function normalizedIKBoneName(name) {
+        return String(name || "").toLowerCase().replace(/^mixamorig\d*:/, "").replace(/[\s_:\-.]/g, "");
+    }
+
+    function ikEffectorInfo(bone) {
+        var n = normalizedIKBoneName(bone.name);
+        var leftHand = n.endsWith("handl") || n.indexOf("lefthand") !== -1 || n.indexOf("lhand") !== -1 || n.endsWith("handleft");
+        var rightHand = n.endsWith("handr") || n.indexOf("righthand") !== -1 || n.indexOf("rhand") !== -1 || n.endsWith("handright");
+        var leftFoot = n.endsWith("footl") || n.indexOf("leftfoot") !== -1 || n.indexOf("lfoot") !== -1 || n.endsWith("footleft");
+        var rightFoot = n.endsWith("footr") || n.indexOf("rightfoot") !== -1 || n.indexOf("rfoot") !== -1 || n.endsWith("footright");
+        if (leftHand) return { label: "Left hand", chainLen: 3 };
+        if (rightHand) return { label: "Right hand", chainLen: 3 };
+        if (leftFoot) return { label: "Left foot", chainLen: 3 };
+        if (rightFoot) return { label: "Right foot", chainLen: 3 };
+        if (n === "head" || n.endsWith("chead") || n.endsWith("head01")) return { label: "Head", chainLen: 2 };
+        return null;
+    }
 
     /**
      * Automatically detect IK chains from bone names.
@@ -438,21 +455,20 @@
         var usedEffectors = new Set();
 
         bones.forEach(function(bone) {
-            IK_EFFECTOR_PATTERNS.forEach(function(pat) {
-                if (pat.re.test(bone.name) && !usedEffectors.has(bone.uuid)) {
-                    // Build the chain by walking up the hierarchy
-                    var links = [];
-                    var curr = bone.parent;
-                    for (var i = 0; i < pat.chainLen && curr && curr.isBone; i++) {
-                        links.push(curr);
-                        curr = curr.parent;
-                    }
-                    if (links.length > 0) {
-                        chains.push({ effector: bone, links: links, label: pat.label });
-                        usedEffectors.add(bone.uuid);
-                    }
+            var info = ikEffectorInfo(bone);
+            if (info && !usedEffectors.has(bone.uuid)) {
+                // Build the chain by walking up the hierarchy
+                var links = [];
+                var curr = bone.parent;
+                for (var i = 0; i < info.chainLen && curr && curr.isBone; i++) {
+                    links.push(curr);
+                    curr = curr.parent;
                 }
-            });
+                if (links.length > 0) {
+                    chains.push({ effector: bone, links: links, label: info.label });
+                    usedEffectors.add(bone.uuid);
+                }
+            }
         });
         return chains;
     }
@@ -664,8 +680,45 @@
         }
     }
 
+    function solveAnalyticDynamicIK(effectorBone, target, lowerBone, upperBone) {
+        if (!effectorBone || !target || !lowerBone || !upperBone) return { ok: false, method: "analytic", error: Infinity };
+        var rootPos = upperBone.getWorldPosition(new THREE.Vector3());
+        var midPos = lowerBone.getWorldPosition(new THREE.Vector3());
+        var endPos = effectorBone.getWorldPosition(new THREE.Vector3());
+        var upperLength = rootPos.distanceTo(midPos);
+        var lowerLength = midPos.distanceTo(endPos);
+        var toTarget = target.clone().sub(rootPos);
+        var requestedDistance = toTarget.length();
+        if (upperLength < 1e-7 || lowerLength < 1e-7 || requestedDistance < 1e-8) {
+            return { ok: false, method: "analytic", error: Infinity };
+        }
+        var direction = toTarget.clone().divideScalar(requestedDistance);
+        var maxDistance = upperLength + lowerLength - 1e-5;
+        var minDistance = Math.abs(upperLength - lowerLength) + 1e-5;
+        var solvedDistance = THREE.MathUtils.clamp(requestedDistance, minDistance, maxDistance);
+        var effectiveTarget = rootPos.clone().addScaledVector(direction, solvedDistance);
+
+        // Preserve the current elbow/knee side as the dynamic pole. This keeps
+        // repeated drags stable and avoids snapping through the straightened limb.
+        var alongCurrent = midPos.clone().sub(rootPos).dot(direction);
+        var pole = midPos.clone().sub(rootPos).addScaledVector(direction, -alongCurrent);
+        var solved = solveTwoBoneIK(upperBone, lowerBone, effectorBone, effectiveTarget, pole);
+        if (!solved) return { ok: false, method: "analytic", error: Infinity };
+        effectorBone.updateMatrixWorld(true);
+        endPos = effectorBone.getWorldPosition(new THREE.Vector3());
+        var error = endPos.distanceTo(effectiveTarget);
+        return {
+            ok: error < Math.max(0.002, solvedDistance * 0.002),
+            method: "analytic",
+            error: error,
+            target_error: endPos.distanceTo(target),
+            clamped: Math.abs(solvedDistance - requestedDistance) > 1e-6,
+            reach: solvedDistance
+        };
+    }
+
     function solveDynamicIK(effectorBone, targetPosition, chainLength, iterations) {
-        if (!effectorBone || !effectorBone.parent) return;
+        if (!effectorBone || !effectorBone.parent) return { ok: false, method: "none", error: Infinity };
         
         chainLength = chainLength || 2;
         iterations = iterations || 5;
@@ -677,7 +730,20 @@
             chain.push(curr);
             curr = curr.parent;
         }
-        if (chain.length === 0) return;
+        if (chain.length === 0) return { ok: false, method: "none", error: Infinity };
+
+        var target = targetPosition.clone ? targetPosition.clone() : new THREE.Vector3().fromArray(targetPosition);
+        var rotationSnapshot = chain.map(function (bone) { return [bone, bone.quaternion.clone()]; });
+        rotationSnapshot.push([effectorBone, effectorBone.quaternion.clone()]);
+        var analyticResult = null;
+        if (chain.length >= 2) {
+            analyticResult = solveAnalyticDynamicIK(effectorBone, target, chain[0], chain[1]);
+            if (analyticResult.ok) return analyticResult;
+            rotationSnapshot.forEach(function (entry) {
+                entry[0].quaternion.copy(entry[1]);
+                entry[0].updateMatrixWorld(true);
+            });
+        }
 
         var effectorPos = new THREE.Vector3();
         var jointPos = new THREE.Vector3();
@@ -696,7 +762,7 @@
                 jointPos.setFromMatrixPosition(joint.matrixWorld);
 
                 vEffector.subVectors(effectorPos, jointPos).normalize();
-                vTarget.subVectors(targetPosition, jointPos).normalize();
+                vTarget.subVectors(target, jointPos).normalize();
 
                 var angle = vEffector.angleTo(vTarget);
                 if (angle > 0.0001) {
@@ -712,7 +778,124 @@
                 }
             }
         }
+        effectorBone.updateMatrixWorld(true);
+        effectorPos.setFromMatrixPosition(effectorBone.matrixWorld);
+        return {
+            ok: effectorPos.distanceTo(target) < 0.01,
+            method: analyticResult ? "iterative-fallback" : "iterative",
+            error: effectorPos.distanceTo(target),
+            analytic_error: analyticResult ? analyticResult.error : null
+        };
     }
+
+    function manualEffectorKey(effectorName) {
+        var wanted = normalizedIKBoneName(effectorName);
+        if (/^(lefthand|handl|leftwrist)$/.test(wanted)) return "left_wrist";
+        if (/^(righthand|handr|rightwrist)$/.test(wanted)) return "right_wrist";
+        if (/^(leftfoot|footl|leftankle)$/.test(wanted)) return "left_ankle";
+        if (/^(rightfoot|footr|rightankle)$/.test(wanted)) return "right_ankle";
+        return null;
+    }
+
+    function bonesUnderRoot(root) {
+        var bones = [];
+        if (!root || !root.traverse) return bones;
+        root.traverse(function (child) { if (child.isBone) bones.push(child); });
+        return bones;
+    }
+
+    function sceneItemForBone(bone) {
+        if (!bone || typeof sceneRegistry === "undefined" || !Array.isArray(sceneRegistry)) return null;
+        for (var itemIndex = 0; itemIndex < sceneRegistry.length; itemIndex++) {
+            var root = sceneRegistry[itemIndex] && sceneRegistry[itemIndex].root;
+            var cursor = bone;
+            while (cursor) {
+                if (cursor === root) return sceneRegistry[itemIndex];
+                cursor = cursor.parent;
+            }
+        }
+        return null;
+    }
+
+    function manualMappedEffector(effectorName, item) {
+        var key = manualEffectorKey(effectorName);
+        var mappedName = key && item && item.boneMap && item.boneMap[key];
+        if (!mappedName) return null;
+        return bonesUnderRoot(item.root).find(function (bone) { return bone.name === mappedName; }) || null;
+    }
+
+    function boneMatchesEffectorName(bone, wanted) {
+        var normalized = normalizedIKBoneName(bone.name);
+        var info = ikEffectorInfo(bone);
+        if (!info) return false;
+        if (info.label === "Left hand" && /^(lefthand|handl|leftwrist)$/.test(wanted)) return true;
+        if (info.label === "Right hand" && /^(righthand|handr|rightwrist)$/.test(wanted)) return true;
+        if (info.label === "Left foot" && /^(leftfoot|footl|leftankle)$/.test(wanted)) return true;
+        if (info.label === "Right foot" && /^(rightfoot|footr|rightankle)$/.test(wanted)) return true;
+        return normalized === wanted;
+    }
+
+    function namedEffectorInBones(bones, effectorName) {
+        var wanted = normalizedIKBoneName(effectorName);
+        return bones.find(function (bone) { return boneMatchesEffectorName(bone, wanted); }) || null;
+    }
+
+    function solveIKTarget(effectorName, targetPosition, options) {
+        options = options || {};
+        var wanted = normalizedIKBoneName(effectorName);
+        var effector = null;
+        var ownerItem = null;
+
+        if (options.itemId && typeof sceneRegistry !== "undefined" && Array.isArray(sceneRegistry)) {
+            ownerItem = sceneRegistry.find(function (item) { return String(item.id) === String(options.itemId); }) || null;
+            effector = manualMappedEffector(effectorName, ownerItem);
+        }
+
+        if (!effector && typeof activeItem !== "undefined" && activeItem) {
+            effector = manualMappedEffector(effectorName, activeItem);
+            if (effector) ownerItem = activeItem;
+        }
+
+        if (!effector && ownerItem) {
+            effector = namedEffectorInBones(bonesUnderRoot(ownerItem.root), effectorName);
+        }
+
+        if (!effector) {
+            effector = namedEffectorInBones(skeletonBones, effectorName);
+        }
+
+        if (!effector && typeof sceneRegistry !== "undefined" && Array.isArray(sceneRegistry)) {
+            var matches = [];
+            sceneRegistry.forEach(function (item) {
+                var mapped = manualMappedEffector(effectorName, item);
+                if (mapped) matches.push({ item: item, bone: mapped });
+            });
+            if (matches.length === 1) {
+                effector = matches[0].bone;
+                ownerItem = matches[0].item;
+            }
+        }
+
+        if (!effector) return { ok: false, method: "none", error: Infinity, reason: "effector-not-found" };
+        ownerItem = ownerItem || sceneItemForBone(effector);
+        if (ownerItem && ownerItem.locked) {
+            return { ok: false, method: "none", error: Infinity, reason: "object-locked", bone: effector.name };
+        }
+
+        var info = ikEffectorInfo(effector);
+        if (!info && manualEffectorKey(effectorName)) {
+            info = { label: manualEffectorKey(effectorName).indexOf("wrist") !== -1 ? "manual hand" : "manual foot", chainLen: 3 };
+        }
+        var target = Array.isArray(targetPosition) ? new THREE.Vector3().fromArray(targetPosition) : targetPosition.clone();
+        var solved = solveDynamicIK(effector, target, info ? info.chainLen : 2, (options && options.iterations) || 16);
+        propagateBoneChange();
+        syncIKTargets();
+        updateSlidersFromBone();
+        if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
+        solved.bone = effector.name;
+        return solved;
+    }
+
 
     // ============================================================
     // MODULE 3 — BONE SELECTION
@@ -953,7 +1136,7 @@
             return;
         }
         
-        if (!isSkeletonActive || !isSkelVisualEnabled) return;
+        if (!isSkeletonActive || !isSkelVisualEnabled || activeObjectIsLocked()) return;
 
         // If we get here, either there is no gizmo or the click was outside it
         var handled = handleJointSelection(event);
@@ -1017,11 +1200,25 @@
         }
 
         window.addEventListener("poser3d:active-item-changed", syncActiveItem);
+        window.addEventListener("poser3d:object-lock-changed", function () {
+            if (typeof activeItem === "undefined") return;
+            if (!activeItem || !activeItem.root || activeObjectIsLocked()) {
+                clearSkeletonVisualization();
+                lastActiveItem = activeItem || null;
+                return;
+            }
+            processModelForSkeleton(activeItem.root);
+            lastActiveItem = activeItem;
+        });
         syncActiveItem();
     }
 
     function processModelForSkeleton(object3D) {
         clearSkeletonVisualization();
+        if (activeObjectIsLocked()) {
+            console.log("[SkeletonRig] Active object is locked; rig editing disabled.");
+            return;
+        }
         var bones = detectSkeleton(object3D);
         if (bones.length > 0) {
             skeletonBones = bones;
@@ -2074,160 +2271,7 @@
     // space: x positive toward the character's left, y upward from the floor,
     // z positive forward.
     var POSE_SOLVER_ORDER = ["foot_l", "foot_r", "hand_l", "hand_r"];
-    var BUILTIN_POSES = {
-        "T-Pose / Neutral": {
-            description: "Bind-pose reference with arms horizontal",
-            targets: {}
-        },
-        "A-Pose / Relaxed": {
-            description: "Natural relaxed standing pose",
-            targets: {
-                hand_l: { p: [0.3215, 0.9111, 0.0276] },
-                hand_r: { p: [-0.3215, 0.9111, 0.0276] }
-            }
-        },
-        "Attention": {
-            description: "Feet together, arms straight at the sides",
-            targets: {
-                foot_l: { p: [0.07, 0.00, -0.02] },
-                foot_r: { p: [-0.07, 0.00, -0.02] },
-                hand_l: { p: [0.2641, 0.8973, -0.0008] },
-                hand_r: { p: [-0.2641, 0.8973, -0.0008] }
-            }
-        },
-        "Walking": {
-            description: "Mid-stride with counter-swinging arms",
-            hipsOffset: [0, 0, 0.03],
-            targets: {
-                foot_l: { p: [0.1297, 0.025, 0.246] },
-                foot_r: { p: [-0.13, 0.035, -0.17] },
-                hand_l: { p: [0.236, 0.9177, -0.1381], pole: [0.15, -0.35, -0.95] },
-                hand_r: { p: [-0.237, 0.9186, 0.143], pole: [-0.15, -0.35, -0.95] }
-            }
-        },
-        "Running": {
-            description: "Compact airborne running stride",
-            hipsY: 0.93,
-            hipsOffset: [0, 0, 0.06],
-            bones: {
-                hips:{rx:0.16,ry:0,rz:0}, spine:{rx:0.08,ry:0,rz:-0.1207}, neck:{rx:-0.05,ry:0,rz:0}
-            },
-            targets: {
-                foot_l: { p: [0.13, 0.15, 0.34] },
-                foot_r: { p: [-0.13, 0.02, -0.31] },
-                hand_l: { p: [0.26, 1.08, -0.15] },
-                hand_r: { p: [-0.26, 1.12, 0.17] }
-            }
-        },
-        "Lunge": {
-            description: "Deep forward lunge",
-            hipsY: 0.78,
-            hipsOffset: [0, 0, 0.10],
-            targets: {
-                foot_l: { p: [0.13, 0.00, 0.39] },
-                foot_r: { p: [-0.13, 0.00, -0.29] },
-                hand_l: { p: [0.28, 0.72, 0.04] },
-                hand_r: { p: [-0.28, 0.72, 0.04] }
-            }
-        },
-        "Crouching": {
-            description: "Low balanced crouch with hands forward",
-            hipsY: 0.56,
-            hipsOffset: [0, 0, -0.12],
-            bones: {
-                hips:{rx:0.24,ry:0,rz:0}, spine:{rx:0.10,ry:0,rz:-0.1207}, neck:{rx:-0.10,ry:0,rz:0}
-            },
-            targets: {
-                foot_l: { p: [0.15, 0.00, 0.03] },
-                foot_r: { p: [-0.15, 0.00, 0.03] },
-                hand_l: { p: [0.18, 0.55, 0.30] },
-                hand_r: { p: [-0.18, 0.55, 0.30] }
-            }
-        },
-        "Seated": {
-            description: "Upright seated pose with feet forward",
-            hipsY: 0.64,
-            hipsOffset: [0, 0, -0.08],
-            targets: {
-                foot_l: { p: [0.13, 0.00, 0.40] },
-                foot_r: { p: [-0.13, 0.00, 0.40] },
-                hand_l: { p: [0.2174, 0.6323, 0.2076] },
-                hand_r: { p: [-0.2174, 0.6323, 0.2076] }
-            }
-        },
-        "Kneeling": {
-            description: "Low kneel with lower legs folded behind",
-            hipsY: 0.45,
-            targets: {
-                foot_l: { p: [0.13, 0.00, -0.20], foot: [0, 0, -1] },
-                foot_r: { p: [-0.13, 0.00, -0.20], foot: [0, 0, -1] },
-                hand_l: { p: [0.24, 0.44, 0.06] },
-                hand_r: { p: [-0.24, 0.44, 0.06] }
-            }
-        },
-        "Waving": {
-            description: "Right hand raised in a wave",
-            targets: {
-                hand_l: { p: [0.30, 1.00, 0.03] },
-                hand_r: { p: [-0.31, 1.58, 0.05] }
-            }
-        },
-        "Pointing Forward": {
-            description: "Right arm extended toward the camera/front",
-            targets: {
-                hand_l: { p: [0.30, 1.00, 0.03] },
-                hand_r: { p: [-0.16, 1.25, 0.42] }
-            }
-        },
-        "Arms Raised": {
-            description: "Both hands lifted in a celebratory V",
-            targets: {
-                hand_l: { p: [0.33, 1.62, 0.03] },
-                hand_r: { p: [-0.33, 1.62, 0.03] }
-            }
-        },
-        "Hands on Hips": {
-            description: "Confident akimbo stance",
-            targets: {
-                foot_l: { p: [0.18, 0.00, 0.00] },
-                foot_r: { p: [-0.18, 0.00, 0.00] },
-                hand_l: { p: [0.25, 0.96, 0.06] },
-                hand_r: { p: [-0.25, 0.96, 0.06] }
-            }
-        },
-        "Guard / Boxing": {
-            description: "Hands up protecting the face",
-            targets: {
-                foot_l: { p: [0.15, 0.00, 0.15] },
-                foot_r: { p: [-0.15, 0.00, -0.10] },
-                hand_l: { p: [0.15, 1.30, 0.25] },
-                hand_r: { p: [-0.15, 1.30, 0.25] }
-            }
-        },
-        "Dance / Contrapposto": {
-            description: "Asymmetric expressive dance pose",
-            hipsY: 0.97,
-            targets: {
-                foot_l: { p: [0.23, 0.00, 0.09] },
-                foot_r: { p: [-0.08, 0.00, -0.03] },
-                hand_l: { p: [0.28, 1.55, 0.05] },
-                hand_r: { p: [-0.42, 1.15, 0.05] }
-            }
-        },
-        "Swimming": {
-            description: "Horizontal freestyle stroke with alternating flutter legs",
-            hipsY: 0.78,
-            bones: {
-                hips:{rx:1.45,ry:0,rz:0}
-            },
-            targets: {
-                foot_l: { p: [0.10, 0.77, -0.84], pole: [0, -1, 0], foot: [0, 0, -1] },
-                foot_r: { p: [-0.11, 0.69, -0.84], pole: [0, -1, 0], foot: [0, 0, -1] },
-                hand_l: { p: [0.1615, 0.7716, 0.9251], pole: [0.15, -1, 0] },
-                hand_r: { p: [-0.12, 0.55, 0.25], pole: [-0.55, -0.75, 0] }
-            }
-        }
-    };
+    var BUILTIN_POSES = (window.Poser3DPosePresets && window.Poser3DPosePresets.BUILTIN_POSES) || {};
 
     var BUILTIN_POSE_CATEGORIES = {
         "T-Pose / Neutral": "Reference",
@@ -2239,7 +2283,11 @@
         "Crouching": "Floor and seated",
         "Seated": "Floor and seated",
         "Kneeling": "Floor and seated",
-        "Swimming": "Floor and seated",
+        "Lying Prone": "Floor and lying",
+        "Lying on Back": "Floor and lying",
+        "Lying on Side": "Floor and lying",
+        "Floor Sit / Cross-Legged": "Floor and seated",
+        "Swimming": "Floor and lying",
         "Waving": "Gestures and action",
         "Pointing Forward": "Gestures and action",
         "Arms Raised": "Gestures and action",
@@ -2253,6 +2301,24 @@
         yawDeg: 45
     });
     BUILTIN_POSE_CATEGORIES["Seated (three-quarter)"] = "Floor and seated";
+
+    BUILTIN_POSES["Lying Prone (side view)"] = Object.assign({}, BUILTIN_POSES["Lying Prone"], {
+        description: "Face-down lying pose turned sideways for a readable silhouette",
+        yawDeg: 90
+    });
+    BUILTIN_POSE_CATEGORIES["Lying Prone (side view)"] = "Floor and lying";
+
+    BUILTIN_POSES["Lying on Back (side view)"] = Object.assign({}, BUILTIN_POSES["Lying on Back"], {
+        description: "Face-up lying pose turned sideways for a readable silhouette",
+        yawDeg: 90
+    });
+    BUILTIN_POSE_CATEGORIES["Lying on Back (side view)"] = "Floor and lying";
+
+    BUILTIN_POSES["Floor Sit / Cross-Legged (three-quarter)"] = Object.assign({}, BUILTIN_POSES["Floor Sit / Cross-Legged"], {
+        description: "Cross-legged floor pose turned 45 degrees for a readable silhouette",
+        yawDeg: 45
+    });
+    BUILTIN_POSE_CATEGORIES["Floor Sit / Cross-Legged (three-quarter)"] = "Floor and seated";
 
     function findSkeletonBone(name) {
         return skeletonBones.find(function (bone) { return bone.name === name; }) || null;
@@ -2459,7 +2525,7 @@
                 validation.targets[boneName] = { ok: false, missing: true };
                 return;
             }
-            var expected = poseTargetPoint(ctx, spec.p);
+            var expected = resolvePoseEffectorTarget(boneName, effector, poseTargetPoint(ctx, spec.p), spec);
             var actual = boneWorldPosition(effector);
             var error = actual ? actual.distanceTo(expected) : Infinity;
             var units = error / ctx.scale;
@@ -2478,15 +2544,42 @@
         return validation;
     }
 
-    function solvePoseEffector(boneName, effector, target, spec, ctx) {
+    function poseEffectorChain(boneName) {
         var side = /_l$/i.test(boneName) ? "l" : "r";
         var upperName = /^hand_/i.test(boneName) ? "upperarm_" + side : "thigh_" + side;
         var lowerName = /^hand_/i.test(boneName) ? "forearm_" + side : "shin_" + side;
-        var upper = findSkeletonBone(upperName);
-        var lower = findSkeletonBone(lowerName);
+        return {
+            upper: findSkeletonBone(upperName),
+            lower: findSkeletonBone(lowerName)
+        };
+    }
+
+    function resolvePoseEffectorTarget(boneName, effector, target, spec) {
+        var reach = Number(spec && spec.reach);
+        if (!Number.isFinite(reach) || reach <= 0) return target;
+        var chain = poseEffectorChain(boneName);
+        if (!chain.upper || !chain.lower || !effector) return target;
+        var rootPos = boneWorldPosition(chain.upper);
+        var midPos = boneWorldPosition(chain.lower);
+        var endPos = boneWorldPosition(effector);
+        var upperLen = rootPos.distanceTo(midPos);
+        var lowerLen = midPos.distanceTo(endPos);
+        if (upperLen < 1e-6 || lowerLen < 1e-6) return target;
+        var direction = target.clone().sub(rootPos);
+        var rawDistance = direction.length();
+        if (rawDistance < 1e-6) return target;
+        var reachDistance = Math.min(rawDistance, (upperLen + lowerLen) * Math.min(1, reach));
+        return rootPos.clone().addScaledVector(direction.normalize(), reachDistance);
+    }
+
+    function solvePoseEffector(boneName, effector, target, spec, ctx) {
+        var chain = poseEffectorChain(boneName);
+        var upper = chain.upper;
+        var lower = chain.lower;
         var pole = spec.pole ? poseDirection(ctx, spec.pole) : defaultPosePole(boneName, ctx);
-        if (solveTwoBoneIK(upper, lower, effector, target, pole)) return;
-        solveDynamicIK(effector, target, spec.chain || 2, spec.iterations || 24);
+        var solvedTarget = resolvePoseEffectorTarget(boneName, effector, target, spec);
+        if (solveTwoBoneIK(upper, lower, effector, solvedTarget, pole)) return;
+        solveDynamicIK(effector, solvedTarget, spec.chain || 2, spec.iterations || 24);
     }
 
     function applyManualPoseBones(preset) {
@@ -2500,7 +2593,255 @@
         });
     }
 
+    // ============================================================
+    // HAND SHAPES + POSE MIRRORING
+    // ============================================================
+    var HAND_FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
+    // CC0 MakeHuman fight01 finger rotations, converted into a lightweight
+    // naturalizing offset. The pure hinge curl closes the hand, while these
+    // small per-finger ZYX rotations reproduce the stagger, twist, and
+    // transverse arch of an authored hand pose instead of bending all four
+    // fingers as parallel mechanical claws.
+    var HAND_NATURAL_ZYX = {
+        index: [[62.6, -15.1, 44.4], [55.4, -15.2, 39.0], [66.9, -10.7, 49.1]],
+        middle: [[47.3, -33.3, 36.9], [66.0, -30.3, 55.6], [71.7, -30.8, 60.0]],
+        ring: [[43.5, -43.5, 32.8], [67.9, -42.8, 57.6], [65.9, -46.0, 53.5]],
+        pinky: [[19.7, -42.5, 17.6], [83.0, -59.5, 81.6], [28.6, -48.8, 26.8]]
+    };
+    var HAND_PRESETS = (window.Poser3DPosePresets && window.Poser3DPosePresets.HAND_PRESETS) || {};
+
+    function canonicalHandPresetName(name) {
+        var wanted = String(name || "").trim().toLowerCase();
+        return Object.keys(HAND_PRESETS).find(function (presetName) {
+            return presetName.toLowerCase() === wanted;
+        }) || null;
+    }
+
+    function handBone(side, finger, jointIndex) {
+        var prefix = side === "left" ? "lefthand" : "righthand";
+        return findSkeletonBone(prefix + finger + jointIndex);
+    }
+
+    function restoreBoneRestRotation(bone) {
+        var original = originalTransforms[bone.uuid];
+        if (original) bone.rotation.set(original.rx, original.ry, original.rz);
+        else bone.rotation.set(0, 0, 0);
+    }
+
+    function boneWorldPosition(bone) {
+        return bone.getWorldPosition(new THREE.Vector3());
+    }
+
+    function handWidthVector(handSide) {
+        var indexBase = handBone(handSide, "index", 1);
+        var pinkyBase = handBone(handSide, "pinky", 1);
+        if (!indexBase || !pinkyBase) return null;
+        var width = boneWorldPosition(pinkyBase).sub(boneWorldPosition(indexBase));
+        return width.lengthSq() > 1e-10 ? width.normalize() : null;
+    }
+
+    function handPalmNormal(handSide) {
+        var wristBone = findSkeletonBone(handSide === "left" ? "hand_l" : "hand_r");
+        var indexBase = handBone(handSide, "index", 1);
+        var pinkyBase = handBone(handSide, "pinky", 1);
+        if (!wristBone || !indexBase || !pinkyBase) return null;
+        var indexVector = boneWorldPosition(indexBase).sub(boneWorldPosition(wristBone));
+        var pinkyVector = boneWorldPosition(pinkyBase).sub(boneWorldPosition(wristBone));
+        var normal = indexVector.cross(pinkyVector).negate();
+        return normal.lengthSq() > 1e-10 ? normal.normalize() : null;
+    }
+
+    function fingerSegmentDirection(handSide, finger, jointIndex) {
+        var bone = handBone(handSide, finger, jointIndex);
+        if (!bone) return null;
+        var reference = jointIndex < 3 ? handBone(handSide, finger, jointIndex + 1) : handBone(handSide, finger, jointIndex - 1);
+        if (!reference) return null;
+        var direction = jointIndex < 3
+            ? boneWorldPosition(reference).sub(boneWorldPosition(bone))
+            : boneWorldPosition(bone).sub(boneWorldPosition(reference));
+        return direction.lengthSq() > 1e-10 ? direction.normalize() : null;
+    }
+
+    function fingerCurlAxis(handSide, finger, jointIndex, widthVector) {
+        var direction = fingerSegmentDirection(handSide, finger, jointIndex);
+        if (!direction || !widthVector) return null;
+        // The anatomical flexion axis is the across-knuckles width vector,
+        // orthogonalized against the current segment direction. Positive
+        // rotation about that axis wraps the finger inward across the palm;
+        // a single world-space X rotation was visibly hyperextending it.
+        var axis = widthVector.clone().addScaledVector(direction, -widthVector.dot(direction));
+        return axis.lengthSq() > 1e-8 ? axis.normalize() : null;
+    }
+
+    function applyFingerAxisRotation(bone, axis, angleRadians) {
+        if (!axis || !Number.isFinite(angleRadians) || Math.abs(angleRadians) < 1e-8) return false;
+        // `axis` is measured in world space, while `bone.quaternion` is local
+        // to its parent bone. Convert the axis into the parent's frame before
+        // premultiplying; using the world axis directly leaves the first joint
+        // looking plausible but twists every distal joint out of its hinge plane.
+        var parentQuaternion = bone.parent
+            ? bone.parent.getWorldQuaternion(new THREE.Quaternion())
+            : new THREE.Quaternion();
+        var parentInverse = parentQuaternion.clone().invert();
+        var localAxis = axis.clone().applyQuaternion(parentInverse);
+        if (localAxis.lengthSq() < 1e-10) return false;
+        var rotation = new THREE.Quaternion().setFromAxisAngle(localAxis.normalize(), angleRadians);
+        bone.quaternion.premultiply(rotation);
+        return true;
+    }
+
+    function applyEulerDelta(bone, x, y, z, order) {
+        var delta = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, order));
+        bone.quaternion.multiply(delta);
+    }
+
+    function applyNaturalFingerRotation(bone, components, mirrorSign, scale) {
+        if (!scale) return;
+        applyEulerDelta(
+            bone,
+            (components[0] || 0) * scale * Math.PI / 180,
+            (components[1] || 0) * mirrorSign * scale * Math.PI / 180,
+            (components[2] || 0) * mirrorSign * scale * Math.PI / 180,
+            "ZYX"
+        );
+    }
+
+    function applyHandPreset(name, side) {
+        if (lockedObjectBlocked()) return false;
+        var presetName = canonicalHandPresetName(name);
+        var preset = presetName && HAND_PRESETS[presetName];
+        if (!preset || skeletonBones.length === 0) return false;
+        var sides = side === "left" || side === "right" ? [side] : ["left", "right"];
+        var applied = 0;
+        var d2r = Math.PI / 180;
+
+        sides.forEach(function (handSide) {
+            // Axes are measured from the finger rest layout, not whatever
+            // pose the user happened to start from.
+            HAND_FINGERS.forEach(function (finger) {
+                for (var resetIndex = 1; resetIndex <= 3; resetIndex++) {
+                    var resetBone = handBone(handSide, finger, resetIndex);
+                    if (resetBone) restoreBoneRestRotation(resetBone);
+                }
+            });
+            if (currentModel) currentModel.updateMatrixWorld(true);
+            var mirrorSign = handSide === "right" ? -1 : 1;
+
+            Object.keys(HAND_NATURAL_ZYX).forEach(function (finger) {
+                var naturalScale = preset.naturalizeOverrides && Object.prototype.hasOwnProperty.call(preset.naturalizeOverrides, finger)
+                    ? preset.naturalizeOverrides[finger]
+                    : preset.naturalize || 0;
+                if (!naturalScale) return;
+                HAND_NATURAL_ZYX[finger].forEach(function (components, naturalIndex) {
+                    var naturalBone = handBone(handSide, finger, naturalIndex + 1);
+                    if (!naturalBone) return;
+                    applyNaturalFingerRotation(naturalBone, components, mirrorSign, naturalScale);
+                    naturalBone.updateMatrixWorld(true);
+                });
+            });
+            if (currentModel) currentModel.updateMatrixWorld(true);
+            if (preset.spread) {
+                var palmNormal = handPalmNormal(handSide);
+                Object.keys(preset.spread).forEach(function (finger) {
+                    var spreadBone = handBone(handSide, finger, 1);
+                    var spreadAngle = (preset.spread[finger] || 0) * d2r;
+                    if (spreadBone && palmNormal && Math.abs(spreadAngle) > 1e-8) {
+                        applyFingerAxisRotation(spreadBone, palmNormal, spreadAngle);
+                        spreadBone.updateMatrixWorld(true);
+                    }
+                });
+            }
+            var widthVector = handWidthVector(handSide);
+
+            HAND_FINGERS.forEach(function (finger) {
+                var curl = finger === "thumb" ? preset.thumbCurl : (preset.overrides && preset.overrides[finger]) || preset.defaultCurl;
+                for (var jointIndex = 1; jointIndex <= 3; jointIndex++) {
+                    var bone = handBone(handSide, finger, jointIndex);
+                    if (!bone) continue;
+                    if (finger === "thumb") {
+                        var components = Array.isArray(curl[jointIndex - 1]) ? curl[jointIndex - 1] : [curl[jointIndex - 1] || 0, 0, 0];
+                        applyEulerDelta(
+                            bone,
+                            (components[0] || 0) * d2r,
+                            (components[1] || 0) * mirrorSign * d2r,
+                            (components[2] || 0) * mirrorSign * d2r,
+                            "XYZ"
+                        );
+                    } else {
+                        var angle = (curl[jointIndex - 1] || 0) * d2r;
+                        var axis = fingerCurlAxis(handSide, finger, jointIndex, widthVector);
+                        if (!applyFingerAxisRotation(bone, axis, angle * mirrorSign)) bone.rotation.x -= angle * mirrorSign;
+                    }
+                    bone.updateMatrixWorld(true);
+                    applied++;
+                }
+            });
+        });
+
+        if (!applied) {
+            if (typeof showStatus === "function") showStatus("No compatible finger bones found", "error");
+            return false;
+        }
+        if (currentModel) currentModel.updateMatrixWorld(true);
+        propagateBoneChange();
+        if (typeof showStatus === "function") showStatus("Hand preset '" + presetName + "' applied");
+        return true;
+    }
+
+    function mirrorBoneName(name) {
+        if (name.endsWith("_l")) return name.slice(0, -2) + "_r";
+        if (name.endsWith("_L")) return name.slice(0, -2) + "_R";
+        if (name.endsWith("_r")) return name.slice(0, -2) + "_l";
+        if (name.endsWith("_R")) return name.slice(0, -2) + "_L";
+        if (/^lefthand/i.test(name)) return name.replace(/^lefthand/i, "righthand");
+        if (/^righthand/i.test(name)) return name.replace(/^righthand/i, "lefthand");
+        if (/left/i.test(name)) return name.replace(/left/i, function (match) { return match[0] === "L" ? "Right" : "right"; });
+        if (/right/i.test(name)) return name.replace(/right/i, function (match) { return match[0] === "R" ? "Left" : "left"; });
+        if (/^[Ll]_/.test(name)) return "R_" + name.slice(2);
+        if (/^[Rr]_/.test(name)) return "L_" + name.slice(2);
+        if (name.endsWith(".L")) return name.slice(0, -2) + ".R";
+        if (name.endsWith(".R")) return name.slice(0, -2) + ".L";
+        return null;
+    }
+
+    function mirrorPose() {
+        if (lockedObjectBlocked()) return false;
+        if (!skeletonBones.length) return false;
+        var byName = new Map(skeletonBones.map(function (bone) { return [bone.name, bone]; }));
+        var rotations = new Map(skeletonBones.map(function (bone) { return [bone, bone.rotation.clone()]; }));
+        var positions = new Map(skeletonBones.map(function (bone) { return [bone, bone.position.clone()]; }));
+        var pairedCount = 0;
+
+        skeletonBones.forEach(function (bone) {
+            var pairName = mirrorBoneName(bone.name || "");
+            var pair = pairName && byName.get(pairName);
+            var source = rotations.get(pair || bone);
+            if (!source) return;
+            // Mirroring across the character's YZ plane maps local XYZ Euler
+            // rotations to (x, -y, -z), matching the established pair-mirror
+            // convention used elsewhere in the editor.
+            bone.rotation.set(source.x, -source.y, -source.z);
+            if (pair) pairedCount++;
+        });
+
+        var hips = findSkeletonBone("hips");
+        if (hips && positions.has(hips)) hips.position.x = -positions.get(hips).x;
+        if (!pairedCount) {
+            if (typeof showStatus === "function") showStatus("No mirrored left/right bone pairs found", "error");
+            return false;
+        }
+
+        skeletonBones.forEach(function (bone) { bone.updateMatrixWorld(true); });
+        if (currentModel) currentModel.updateMatrixWorld(true);
+        propagateBoneChange();
+        syncIKTargets();
+        updateSlidersFromBone();
+        if (typeof showStatus === "function") showStatus("Pose mirrored");
+        return true;
+    }
+
     function applyBuiltinPose(name) {
+        if (lockedObjectBlocked()) return false;
         var preset = BUILTIN_POSES[name];
         if (!preset || skeletonBones.length === 0) return;
 
@@ -2554,8 +2895,8 @@
 
     function persistData() {
         try {
-            poser3dStorageSet("Poser3D_SavedPoses_v1", JSON.stringify(savedPoses));
-            poser3dStorageSet("Poser3D_SavedGroups_v1", JSON.stringify(savedGroups));
+            localStorage.setItem("Poser3D_SavedPoses_v1", JSON.stringify(savedPoses));
+            localStorage.setItem("Poser3D_SavedGroups_v1", JSON.stringify(savedGroups));
         } catch (e) {
             console.error("[SkeletonRig] Failed to save to localStorage:", e);
         }
@@ -2594,6 +2935,7 @@
     }
 
     function applyPose(poseName) {
+        if (lockedObjectBlocked()) return false;
         if (!currentModelName || !savedPoses[currentModelName]) return;
         var poseData = savedPoses[currentModelName][poseName];
         if (!poseData) return;
@@ -2678,6 +3020,24 @@
                 '<div class="plp-input-row plp-filter-row">' +
                     '<input type="text" id="plp-pose-filter" placeholder="Filter poses…" autocomplete="off" />' +
                 '</div>' +
+                '<div class="plp-title">Hand shapes</div>' +
+                '<div class="plp-input-row">' +
+                    '<select id="hand-preset-select" title="Hand shape preset">' +
+                        '<option>Open</option><option selected>Relaxed</option><option>Fist</option><option>Point</option><option>Thumbs Up</option>' +
+                    '</select>' +
+                    '<select id="hand-preset-side" title="Which hand to pose">' +
+                        '<option value="both">Both</option><option value="left">Left</option><option value="right">Right</option>' +
+                    '</select>' +
+                    '<button id="btn-apply-hand-preset" title="Apply the selected hand shape">Apply</button>' +
+                '</div>' +
+                '<div class="plp-input-row">' +
+                    '<button id="btn-mirror-pose" title="Mirror the current pose left/right" style="flex:1;">Mirror pose</button>' +
+                '</div>' +
+                '<div class="plp-input-row">' +
+                    '<button id="btn-export-pose-json" title="Export current pose as JSON" style="flex:1;">Export JSON</button>' +
+                    '<button id="btn-import-pose-json" title="Import pose or pose library JSON" style="flex:1;">Import JSON</button>' +
+                    '<input type="file" id="pose-json-file-input" accept=".json,application/json" style="display:none;" />' +
+                '</div>' +
                 '<ul id="plp-pose-list" class="plp-list plp-pose-list"></ul>' +
             '</div>' +
             '<div class="bcp-global-row">' +
@@ -2711,6 +3071,40 @@
             updatePoseLibraryUI();
         });
 
+        document.getElementById("btn-apply-hand-preset").addEventListener("click", function() {
+            applyHandPreset(
+                document.getElementById("hand-preset-select")?.value,
+                document.getElementById("hand-preset-side")?.value || "both"
+            );
+        });
+        document.getElementById("btn-mirror-pose").addEventListener("click", mirrorPose);
+        var exportJsonBtn = document.getElementById("btn-export-pose-json");
+        var importJsonBtn = document.getElementById("btn-import-pose-json");
+        var importJsonInput = document.getElementById("pose-json-file-input");
+        if (exportJsonBtn) {
+            exportJsonBtn.addEventListener("click", function () {
+                var payload = exportCurrentPoseJSON();
+                if (!payload || !window.Poser3DPoseTransfer) return;
+                var slug = (currentModelName || "pose").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+                window.Poser3DPoseTransfer.downloadJSON((slug || "pose") + ".poser3d-pose.json", payload);
+                if (typeof showStatus === "function") showStatus("Pose JSON exported!");
+            });
+        }
+        if (importJsonBtn && importJsonInput) {
+            importJsonBtn.addEventListener("click", function () { importJsonInput.click(); });
+            importJsonInput.addEventListener("change", function (e) {
+                var file = e.target.files && e.target.files[0];
+                e.target.value = "";
+                if (!file) return;
+                file.text().then(function (text) {
+                    var result = importPoseJSON(text);
+                    if (typeof showStatus === "function") {
+                        showStatus(result.ok ? "Pose JSON imported!" : (result.error || "Invalid pose JSON"), result.ok ? "success" : "error");
+                    }
+                });
+            });
+        }
+
         document.getElementById("plp-global-move-btn").addEventListener("click", function() {
             toggleGlobalMove("translate");
         });
@@ -2725,6 +3119,7 @@
     }
 
     function toggleGlobalMove(mode) {
+        if (lockedObjectBlocked()) return;
         if (isGlobalMoveEnabled && globalMoveMode === mode) {
             // Disable if already in the same mode
             isGlobalMoveEnabled = false;
@@ -2910,6 +3305,105 @@
         return true;
     }
 
+    function exportCurrentPoseJSON(name) {
+        if (!window.Poser3DPoseTransfer || skeletonBones.length === 0) return null;
+        var bones = {};
+        skeletonBones.forEach(function (bone) {
+            bones[bone.name || bone.uuid] = {
+                pos: [bone.position.x, bone.position.y, bone.position.z],
+                rot: [bone.rotation.x, bone.rotation.y, bone.rotation.z, bone.rotation.order || "XYZ"],
+                scl: [bone.scale.x, bone.scale.y, bone.scale.z]
+            };
+        });
+        return window.Poser3DPoseTransfer.buildSinglePosePayload(name || currentModelName || "Custom pose", bones);
+    }
+
+    function exportPoseLibraryJSON() {
+        if (!window.Poser3DPoseTransfer) return null;
+        var modelPoses = (currentModelName && savedPoses[currentModelName]) ? savedPoses[currentModelName] : {};
+        var convertedPoses = {};
+        Object.keys(modelPoses).forEach(function (poseName) {
+            var raw = modelPoses[poseName] || {};
+            var bones = {};
+            Object.keys(raw).forEach(function (boneName) {
+                var entry = raw[boneName];
+                if (!entry) return;
+                bones[boneName] = {
+                    pos: [entry.px || 0, entry.py || 0, entry.pz || 0],
+                    rot: [entry.rx || 0, entry.ry || 0, entry.rz || 0, "XYZ"],
+                    scl: [entry.sx ?? 1, entry.sy ?? 1, entry.sz ?? 1]
+                };
+            });
+            if (Object.keys(bones).length) convertedPoses[poseName] = bones;
+        });
+        var modelGroups = (currentModelName && savedGroups[currentModelName]) ? savedGroups[currentModelName] : {};
+        return window.Poser3DPoseTransfer.buildLibraryPayload(convertedPoses, modelGroups);
+    }
+
+    function importPoseJSON(payload, options) {
+        options = options || {};
+        if (!window.Poser3DPoseTransfer) return { ok: false, reason: "transfer-unavailable", error: "Pose transfer helper is not loaded." };
+        var parsed = window.Poser3DPoseTransfer.parseAndValidate(payload);
+        if (!parsed.ok) return parsed;
+
+        if (parsed.kind === "pose") {
+            if (lockedObjectBlocked()) return { ok: false, reason: "object-locked", error: "Selected object is locked." };
+            if (skeletonBones.length === 0) return { ok: false, reason: "no-skeleton", error: "No active skeleton." };
+            var byName = new Map(skeletonBones.map(function (bone) { return [bone.name || bone.uuid, bone]; }));
+            var applied = 0;
+            Object.keys(parsed.bones).forEach(function (boneName) {
+                var bone = byName.get(boneName);
+                var data = parsed.bones[boneName];
+                if (!bone || !data) return;
+                bone.position.set(data.pos[0], data.pos[1], data.pos[2]);
+                bone.rotation.set(data.rot[0], data.rot[1], data.rot[2], data.rot[3] || "XYZ");
+                bone.scale.set(data.scl[0], data.scl[1], data.scl[2]);
+                bone.updateMatrixWorld(true);
+                applied++;
+            });
+            if (!applied) return { ok: false, reason: "no-matching-bones", error: "No bone names matched the active skeleton." };
+            if (options.saveAs && currentModelName) {
+                saveCurrentPose(String(options.saveAs));
+            }
+            propagateBoneChange();
+            syncIKTargets();
+            updateSlidersFromBone();
+            if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
+            return { ok: true, kind: "pose", name: parsed.name, applied_bones: applied };
+        }
+
+        if (parsed.kind === "library") {
+            var targetModel = currentModelName || "default";
+            if (!savedPoses[targetModel]) savedPoses[targetModel] = {};
+            if (!savedGroups[targetModel]) savedGroups[targetModel] = {};
+            var poseCount = 0;
+            Object.keys(parsed.poses).forEach(function (poseName) {
+                var bones = parsed.poses[poseName];
+                var internal = {};
+                Object.keys(bones).forEach(function (boneName) {
+                    var b = bones[boneName];
+                    internal[boneName] = {
+                        px: b.pos[0], py: b.pos[1], pz: b.pos[2],
+                        rx: b.rot[0], ry: b.rot[1], rz: b.rot[2],
+                        sx: b.scl[0], sy: b.scl[1], sz: b.scl[2]
+                    };
+                });
+                savedPoses[targetModel][poseName] = internal;
+                poseCount++;
+            });
+            var groupCount = 0;
+            Object.keys(parsed.groups).forEach(function (groupName) {
+                savedGroups[targetModel][groupName] = parsed.groups[groupName].slice();
+                groupCount++;
+            });
+            persistData();
+            updatePoseLibraryUI();
+            return { ok: true, kind: "library", imported_poses: poseCount, imported_groups: groupCount };
+        }
+
+        return { ok: false, reason: "unsupported-kind", error: "Unsupported pose payload." };
+    }
+
     function withoutHelpers(draw) {
         var objects = [];
         [transformCtrl, skeletonGroup, ikTargetGroup].forEach(function(obj) {
@@ -2936,11 +3430,30 @@
         resetAll: resetAllBones,
         getBuiltinPoseNames: function () { return Object.keys(BUILTIN_POSES); },
         applyBuiltinPose: applyBuiltinPose,
+        applyHandPreset: applyHandPreset,
+        solveIKTarget: solveIKTarget,
+        solveDynamicIK: solveDynamicIK,
+        setIKEnabled: setIKEnabled,
+        isIKEnabled: function () { return isIKEnabled; },
+        getHandPresetNames: function () { return Object.keys(HAND_PRESETS); },
+        mirrorPose: mirrorPose,
         getLastBuiltinPoseValidation: function () { return lastBuiltinPoseValidation; },
         isVisible: function () { return isSkelVisualEnabled; },
         isActive: function () { return isSkeletonActive; },
         getPoseMetadata: getPoseMetadata,
-        applyPoseMetadata: applyPoseMetadata
+        applyPoseMetadata: applyPoseMetadata,
+        exportCurrentPoseJSON: exportCurrentPoseJSON,
+        exportPoseLibraryJSON: exportPoseLibraryJSON,
+        importPoseJSON: importPoseJSON,
+        inspectIKChains: function (bones) {
+            return detectIKChains(Array.isArray(bones) ? bones : []).map(function (chain) {
+                return {
+                    label: chain.label,
+                    effector: chain.effector.name || chain.effector.uuid,
+                    link_count: chain.links.length
+                };
+            });
+        }
     };
 
     // ============================================================

@@ -4,7 +4,7 @@
 
 **Pose the people you mean — where you mean them — without asking a detector to guess the scene back.**
 
-> **Status: v0.1 beta.** The editor, multi-character control capture, workflow persistence, and native Krea pose-control path have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
+> **Status: beta.** The editor, multi-character control capture, workflow persistence, native Krea pose-control path, material preservation, expanded model import path, scene-building metadata, object locking, plan view, simple layout primitives, interaction constraints, floor/lying pose expansion, and dual classic/Nodes 2.0 host compatibility have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
 
 ![Three independently posed characters in the embedded 3D Poser editor](docs/images/editor-multi-character.png)
 
@@ -24,10 +24,14 @@
 
 ## What makes it useful
 
-- Pose **0–4 built-in mannequin characters** on one aligned canvas, or load your own rigged GLB/GLTF models.
+- Pose **0–4 built-in mannequin characters** on one aligned canvas, or load your own GLB/GLTF/FBX/OBJ models.
 - Mix adult female/male bodies, realistic optional adult variants, and one adjustable non-anatomical child-size mannequin in the same scene.
 - Every rigged character is captured as a separate OpenPose person and object mask.
 - Whole-object placement and facing are explicit editor controls, not prompt guesses.
+- Optional **Plan view** provides a simplified top-down layout camera, object labels, and half-unit grid snapping.
+- Editor-scoped undo/redo covers pose, object, camera, resolution, and scene-constraint edits without conflating them with ComfyUI graph undo.
+- Deterministic analytic two-bone IK solves normal arm/leg chains exactly while preserving limb lengths; iterative IK remains the fallback for irregular rigs.
+- Objects can carry stable IDs, semantic tags, roles, descriptions, primitive type, and lock state in additive workflow/control metadata.
 - The editor emits exact projected keypoints; no pose detector is guessing joints back from a screenshot.
 - OpenPose, depth, normal, shaded mesh, color ID, masks, and keypoints share the same camera and dimensions.
 - Workflow state is serialized into the ComfyUI workflow and restored on reload.
@@ -103,11 +107,43 @@ The browser editor owns the scene. ComfyUI cannot execute a pose until the edito
 - When **Child adjustable** is selected, the **Child size** slider scales the selected child mannequin from 70% to 110% while preserving its ground contact. The default is 82%, about 1.43 scene units tall beside the 1.75-unit adult bodies.
 - Select each character in **Scene hierarchy** before posing it.
 - **Move object** drag moves the selected object across the ground; hold Shift before dragging to adjust height.
+- **Plan view** switches to a simplified top-down placement camera with object labels. **Snap grid** rounds dragged X/Z positions to half-unit grid coordinates; object positions remain the same scene coordinates when switching back to perspective view.
+- **Lock object** keeps the object selectable but blocks accidental dragging, facing changes, body replacement, scaling, whole-object gizmo movement, and rig/pose edits.
+- The Tag, Role, and Description fields are additive scene metadata for automation and downstream organization. They do not alter diffusion output by themselves.
+- Box, sphere, cylinder, and plane primitives can be added as simple layout blockers/occluders. They are scene objects rather than editable modeling geometry.
+- Bone attachments, hand/foot contact pins, and **Head / gaze look-at** constraints (`Camera` or any scene object, clamped yaw/pitch, serialized in workflow metadata).
+- **Animation clip scrubber** for imported GLB/FBX rigs with embedded animation clips, plus **Interactive bone-mapping** modal for custom rigs and **Pose JSON export/import** (`poser3d-pose/v1` and `poser3d-pose-library/v1`).
+- Safe character-region layout aids show object bounds for spacing and overlap inspection. They contain no anatomical or NSFW interaction logic.
 
 ![Adult and adjustable child mannequins posed together](docs/images/editor-child-adjustable.png)
 
 - **Facing / yaw** rotates the whole selected object. Front, 45°, side, and back presets are provided.
 - Orientation is stored as the object quaternion in workflow metadata and restored with the scene.
+
+
+### Interaction, framing, and output cameras
+
+- **Undo** / **Redo** (or Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z) restore editor scene and pose transactions. Drag gestures are coalesced so one drag is one undo step. Deleted imported models and replaced backgrounds can be restored through a bounded in-memory asset cache without embedding large assets in every history entry.
+- The pose library includes **hand-shape presets** — Open, Relaxed, Fist, Point, and Thumbs Up — for rigs with compatible finger bones. Apply them to both hands or either side, then use **Mirror pose** for a one-click left/right pose swap on recognized paired humanoid bones.
+- **Frame selected** and **Frame all** fit the editor camera to visible object bounds. **Fit output** matches output dimensions to a loaded background image, adding a custom resolution entry when necessary.
+- **Render cam: free/locked** separates output framing from editor inspection. While free, the render camera follows the editor camera. Lock it before navigating around the scene: pose images and every control pass continue to use the frozen render camera, a frustum helper appears in the editor, and a small output-preview inset is shown. Unlocking re-syncs output framing to the current editor camera.
+- IK dragging and the automation API use deterministic analytic two-bone IK for normal two-segment hand/foot chains. Overreach is clamped to maximum limb extension, bend direction is preserved where possible, and the iterative solver remains available as fallback.
+
+### Attachments, contact pins, and layout aids
+
+In **Scene hierarchy**, choose a prop and an attachment point, then click **Attach**. The prop preserves its current bone-local offset and follows subsequent hand/foot/head motion. **Pin contact** stores the current position of the selected hand/foot as a contact constraint and keeps solving that effector toward the target after later pose edits. Constraints serialize into workflow metadata, restore with the scene, participate in undo/redo, and respect object locks.
+
+**Layout aids** draw safe bounding boxes around characters and add character-region diagnostics to metadata. Diagnostics include attachment/contact counts, maximum residuals, per-constraint target/error data, and region bounds. These aids are intended for layout, occlusion, contact consistency, and family-safe scene construction; they are not physics simulation or NSFW interaction logic.
+
+### Custom models, skins, and rigs
+
+Poser3D accepts `.glb`, `.gltf`, `.fbx`, and `.obj` uploads. FBX import is intended primarily for Mixamo-style pre-skinned humanoids; OBJ import is for static props and objects, not rigged characters. FBX unit metadata is honored, so centimeter-native rigs arrive at meter-scale scene size through an outer conversion wrapper without altering bones, skin weights, materials, or animation clips. Blender, Mixamo-style, MakeHuman, VRoid/ReadyPlayerMe-style, and common UE-style bone names are normalized for IK and OpenPose projection where possible.
+
+The **Keep skins/materials** toggle is on by default. Imported skins, textures, materials, bone names, skin weights, hierarchy, and animation clips are preserved; clay mode is a reversible neutral display mode rather than a conversion. Material mode is currently scene-level rather than per-object. Control passes always use deterministic semantic override materials, so OpenPose/depth/normal/label outputs remain aligned and material-independent in either display mode.
+
+Every imported object receives an asset-compatibility report in workflow metadata with mesh/skinned-mesh/bone/material/texture/animation counts, keypoint completeness (`complete`, `partial`, or `none`), missing joints/hand keypoints, and portability warnings. Prefer packed `.glb` files for portable workflows; `.gltf` files can depend on external sibling resources. FBX files with external texture references can lose those textures when loaded from browser blobs or embedded workflow data; OBJ import currently does not load companion `.mtl` material libraries, so OBJ props may arrive with simple default materials. When a workflow cannot restore an embedded model or background, the Scene hierarchy shows an **Asset restore issues** panel naming the object and the exact portability/embedding reason.
+
+A manual canonical-bone map can be stored per object in workflow metadata for rigs whose bone names are not recognized automatically. The initial data model is available programmatically as `window.Poser3DBoneMapping.set(objectId, map)`, `get(objectId)`, and `clear(objectId)`; canonical keys include `hips`, `neck`, `head`, `left_shoulder`, `left_elbow`, `left_wrist`, `left_hip`, `left_knee`, `left_ankle`, and the matching right-side joints.
 
 ### Pose presets
 
@@ -115,10 +151,11 @@ Built-in presets are deterministic, model-measured starting poses rather than ha
 
 - **Reference:** T-Pose / Neutral, A-Pose / Relaxed, Attention
 - **Locomotion:** Walking, Running, Lunge
-- **Floor and seated:** Crouching, Seated, Seated (three-quarter), Kneeling, Swimming
+- **Floor and seated:** Crouching, Seated, Seated (three-quarter), Kneeling, Floor Sit / Cross-Legged, Floor Sit / Cross-Legged (three-quarter)
+- **Floor and lying:** Lying Prone, Lying on Back, Lying on Side, Swimming, plus side-view readable variants for prone/back poses
 - **Gestures and action:** Waving, Pointing Forward, Arms Raised, Hands on Hips, Guard / Boxing, Dance / Contrapposto
 
-Use **Seated (three-quarter)** for diffusion-oriented seated controls. A straight front-projected seated skeleton can read as a crouching or childlike figure in crowded multi-character scenes; the 45° variant produces a clearer adult seated silhouette.
+Use **Seated (three-quarter)** for diffusion-oriented seated controls. A straight front-projected seated skeleton can read as a crouching or childlike figure in crowded multi-character scenes; the 45° variant produces a clearer adult seated silhouette. Similarly, use **Lying Prone (side view)**, **Lying on Back (side view)**, or **Floor Sit / Cross-Legged (three-quarter)** for recumbent/floor compositions; the rotated variants preserve clearer silhouettes and limb separation than end-on projections.
 
 ### Pose semantics in prompts
 
@@ -136,12 +173,12 @@ The compact **3D Poser** node emits:
 |---|---|
 | `pose_image` | Full composed editor render for reference, img2img, or visual inspection |
 | `background_image` | Background plate only, or black when none is loaded |
-| `scene_json` | Versioned scene metadata: camera, objects, lighting, lens, rig transforms, facing, pose labels, and control-pack summary |
+| `scene_json` | Versioned scene metadata: editor/render cameras, objects, stable IDs, semantics, lock state, scene-building settings, attachments/contact constraints, lighting, lens, rig transforms, facing, pose labels, projected object bounds, and control-pack summary |
 | `prompt_hint` | Generated count/facing/spatial prompt guidance |
 | `width` / `height` | Render dimensions |
 | `control_pack` | In-memory aligned control data for **3D Poser \| Control Pack Expander** |
 
-Connect `control_pack` to **3D Poser | Control Pack Expander** only when a workflow needs control images, masks, or keypoints.
+Connect `control_pack` to **3D Poser | Control Pack Expander** only when a workflow needs control images, masks, or keypoints. Use **3D Poser | Scene Data** when workflow logic needs typed dimensions, aspect ratio, object/person/rig/character counts, validation summary, or projected spatial JSON without parsing the whole scene manually.
 
 | Expander output | Correct use | Audit result |
 |---|---|---|
@@ -153,7 +190,7 @@ Connect `control_pack` to **3D Poser | Control Pack Expander** only when a workf
 | `object_masks` | Regional prompting, per-object masking, or per-character inpainting | Structurally correct |
 | `alpha_mask` | Foreground inpainting or subject replacement | Passed bounded inpainting audit |
 | `pose_keypoints_json` | Advanced/interoperability tooling | Round trips are less faithful than direct `openpose_image` |
-| `control_pack_json` | Object order, dimensions, labels, and workflow logic | **Metadata only; never a diffusion control input** |
+| `control_pack_json` | Object order, dimensions, labels, semantics, projected bounds, and workflow logic | **Metadata only; never a diffusion control input** |
 
 All spatial outputs are camera-aligned and helper-free. Lens postprocess effects are visual references only and are excluded from control passes.
 
@@ -227,13 +264,14 @@ Local bounded validation on the current development machine produced:
 - Strict scene-count failures remained possible in crowd-inviting prompts because models may add uncontrolled background people.
 - Dark scene prompts remained model/prompt-sensitive; lighting wording alone did not reliably rescue night alley/cabin scenes.
 
-These are validation results for this node pack's control path, not a universal speed or quality guarantee. Your model, sampler, resolution, and control stack will change both. Detailed notes are in [`docs/validation.md`](docs/validation.md); release changes are summarized in [`CHANGELOG.md`](CHANGELOG.md).
+These are validation results for this node pack's control path, not a universal speed or quality guarantee. Your model, sampler, resolution, and control stack will change both. Detailed notes are in [`docs/validation.md`](docs/validation.md); automation and agent operating procedures are in [`docs/LLM-GUIDE.md`](docs/LLM-GUIDE.md); release changes are summarized in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | `3D Poser has no pose to output` | Press **Send + Run** or **Send to node** before queueing; check Auto-sync |
+| Unsure what ComfyUI received | Use the editor/node **Check last send** control or query `/Poser3D/Status?node_id=<id>` |
 | Output uses an old pose after changing resolution | Send again; all control passes are resolution-locked |
 | Controls are black after ComfyUI restart | Restart clears memory; send the scene again |
 | Characters face away when you expected front-facing | Set explicit **Facing / yaw**, concatenate `prompt_hint`, and prefer 45°/side for seated poses |
@@ -242,6 +280,7 @@ These are validation results for this node pack's control path, not a universal 
 | Template red/missing nodes | Install the backend-specific custom nodes or replace those nodes with your equivalent local stack |
 | Template model missing | Substitute a compatible local checkpoint/text encoder/VAE/adapter; template filenames are examples |
 | Custom `.gltf` does not restore portably | Use a self-contained `.glb`; external buffers/textures cannot be embedded in workflow state |
+| Custom rig produces no/partial OpenPose person | Inspect the asset report and validation warning, then provide a canonical manual bone map if names are nonstandard |
 | Large custom assets disappear from workflows | Workflow embedding caps are 16 MiB per asset and 24 MiB total |
 
 ## Development verification
@@ -287,6 +326,7 @@ Poser3D/
 ├── __init__.py         # ComfyUI extension and HTTP routes
 ├── web/Poser3DUI.js    # LiteGraph iframe integration and workflow persistence hook
 ├── frontend/           # Three.js editor, control capture, rig UI, camera/lens UI
+│   └── modules/        # Modularized history, serialization, constraints, assets, animation, bone-map UI, pose transfer
 ├── assets/characters/  # Bundled CC0 mannequin bodies
 ├── workflows/          # Drag-and-drop example graphs
 ├── docs/               # Control-pack documentation and release images
@@ -298,6 +338,6 @@ Poser3D/
 
 Apache License 2.0 — see `LICENSE` and `NOTICE`. This is a standalone third-party-derived ComfyUI custom-node package based on an Apache-2.0 3D pose editor codebase. It is not part of Cosmic Nodes. Modifications retain the upstream copyright/license notices.
 
-The bundled character bodies are newly generated MakeHuman Community CC0 assets. Their pinned sources, artifact hashes, variant inventory, and provenance are documented in `assets/characters/README.md`; no reuse-restricted reference body meshes are bundled. The vendored three.js license is in `frontend/vendor/THREE-LICENSE.txt`.
+The bundled character bodies are newly generated MakeHuman Community CC0 assets. Their pinned sources, artifact hashes, variant inventory, and provenance are documented in `assets/characters/README.md`; no reuse-restricted reference body meshes are bundled. The vendored Three.js license is in `frontend/vendor/THREE-LICENSE.txt`; the fflate compression library used by FBX import is MIT-licensed in `frontend/vendor/FFLATE-LICENSE.txt`.
 
 The native pose-control node implementation is original integration code, but it uses the separate third-party trained Krea pose-control artifact/weights. That artifact is **not bundled**; users supply it locally, and its upstream model metadata identifies the license as MIT.

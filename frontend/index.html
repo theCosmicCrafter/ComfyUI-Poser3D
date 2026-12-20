@@ -19,11 +19,16 @@
             if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=4.21">
+    <link rel="stylesheet" href="style.css?v=0.3.0">
     <!-- Three.js CDN -->
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
     <script src="vendor/GLTFLoader.js"></script>
+    <script src="vendor/fflate.min.js"></script>
+    <script src="vendor/NURBSUtils.js"></script>
+    <script src="vendor/NURBSCurve.js"></script>
+    <script src="vendor/FBXLoader.js?v=1.1"></script>
+    <script src="vendor/OBJLoader.js"></script>
     <script src="vendor/TransformControls.js"></script>
     <script src="vendor/CCDIKSolver.js"></script>
 </head>
@@ -45,6 +50,54 @@
             <span>Scene hierarchy</span>
         </div>
         <div class="scene-panel-hint">Select an object, choose <b>Move object</b>, then drag it across the ground. Hold Shift before dragging to adjust height.</div>
+        <div class="scene-layout-tools" aria-label="Scene layout controls">
+            <label class="scene-layout-toggle" for="plan-view-toggle" title="Use a simplified top-down placement view">
+                <input type="checkbox" id="plan-view-toggle">
+                <span>Plan view</span>
+            </label>
+            <label class="scene-layout-toggle" for="grid-snap-toggle" title="Snap dragged objects to half-unit grid positions in plan view">
+                <input type="checkbox" id="grid-snap-toggle" checked>
+                <span>Snap grid</span>
+            </label>
+            <div class="primitive-add-row">
+                <select id="primitive-type" title="Primitive type for simple layout blockers">
+                    <option value="box">Box</option>
+                    <option value="sphere">Sphere</option>
+                    <option value="cylinder">Cylinder</option>
+                    <option value="plane">Plane</option>
+                </select>
+                <button type="button" id="btn-add-primitive" title="Add a simple primitive for scene layout and occlusion control">Add</button>
+            </div>
+            <div class="primitive-add-row" title="Attach a prop/object to a character hand, foot, or head while preserving its current offset">
+                <select id="constraint-object-select" title="Object to attach"></select>
+                <select id="constraint-bone-select" title="Attachment/contact point">
+                    <option value="left_hand">Left hand</option>
+                    <option value="right_hand">Right hand</option>
+                    <option value="left_foot">Left foot</option>
+                    <option value="right_foot">Right foot</option>
+                    <option value="head">Head</option>
+                </select>
+                <button type="button" id="btn-attach-constraint" title="Attach selected object at its current offset">Attach</button>
+            </div>
+            <div class="primitive-add-row">
+                <button type="button" id="btn-pin-contact" title="Pin the selected hand/foot at its current position as a contact constraint">Pin contact</button>
+                <label class="scene-layout-toggle" for="layout-aids-toggle" title="Show safe character-region and layout bounds">
+                    <input type="checkbox" id="layout-aids-toggle">
+                    <span>Layout aids</span>
+                </label>
+            </div>
+            <div class="primitive-add-row" title="Aim the selected character's head/neck toward the camera or another object">
+                <select id="lookat-target-select" title="Gaze look-at target">
+                    <option value="camera">Camera</option>
+                </select>
+                <button type="button" id="btn-set-lookat" title="Aim head and neck toward the selected target">Look at</button>
+                <button type="button" id="btn-clear-lookat" title="Clear active gaze look-at constraint">Clear gaze</button>
+            </div>
+        </div>
+        <div id="asset-restore-panel" class="asset-restore-panel" hidden>
+            <div class="asset-restore-header">Asset restore issues</div>
+            <ul id="asset-restore-list"></ul>
+        </div>
         <div class="scene-object-tools" id="scene-object-tools">
             <div class="scene-object-tools__header">
                 <span id="selected-object-name">No character selected</span>
@@ -59,6 +112,30 @@
                 <button type="button" data-facing="180" disabled>Back</button>
             </div>
             <div class="scene-facing-hint">Seated poses read most clearly at 45° or in side view.</div>
+            <div class="scene-object-metadata">
+                <label class="scene-lock-toggle" for="object-lock-toggle" title="Prevent accidental movement, rotation, scaling, and rig edits while keeping this object selectable">
+                    <input type="checkbox" id="object-lock-toggle" disabled>
+                    <span>Lock object</span>
+                </label>
+                <button type="button" id="btn-open-bone-map" class="bone-map-open-btn" hidden>Map bones…</button>
+                <div id="anim-scrubber-section" class="anim-scrubber" hidden>
+                    <div class="anim-scrubber__header">
+                        <span class="scene-metadata-label">Animation clip</span>
+                        <span id="anim-time-value" class="anim-scrubber__time">0.00s / 0.00s</span>
+                    </div>
+                    <div class="anim-scrubber__controls">
+                        <select id="anim-clip-select" title="Select animation clip"></select>
+                        <button type="button" id="btn-anim-play">Play</button>
+                    </div>
+                    <input type="range" id="anim-time-slider" min="0" max="1" step="0.001" value="0">
+                </div>
+                <label class="scene-metadata-label" for="object-tag-input">Tag</label>
+                <input type="text" id="object-tag-input" maxlength="80" placeholder="object" disabled>
+                <label class="scene-metadata-label" for="object-role-input">Role</label>
+                <input type="text" id="object-role-input" maxlength="80" placeholder="optional role/type" disabled>
+                <label class="scene-metadata-label" for="object-description-input">Description</label>
+                <textarea id="object-description-input" rows="2" maxlength="240" placeholder="optional scene note" disabled></textarea>
+            </div>
         </div>
         <ul class="scene-list" id="scene-list">
             <li class="scene-empty">No objects in the scene.</li>
@@ -78,6 +155,18 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2L15 22 11 13 2 9l20-7z"/></svg>
                 <span id="send-memory-label">Send to node</span>
             </button>
+            <button id="btn-check-send" class="dock-btn dock-btn--status" title="Show what this ComfyUI node last received and what needs attention">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span id="check-send-label">Last send</span>
+            </button>
+            <button id="btn-undo" class="dock-btn" type="button" disabled title="Undo the last scene/pose edit (Ctrl+Z)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+                <span id="undo-label">Undo</span>
+            </button>
+            <button id="btn-redo" class="dock-btn" type="button" disabled title="Redo the last undone scene/pose edit (Ctrl+Y)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+                <span id="redo-label">Redo</span>
+            </button>
             <button id="btn-generate" class="dock-btn dock-btn--accent" title="Commit the exact current scene, then queue this ComfyUI workflow">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                 <span id="generate-label">Send + Run</span>
@@ -87,13 +176,16 @@
         <div class="dock-divider"></div>
 
         <!-- Scene render settings -->
-        <div class="dock-group">
+        <div class="dock-group dock-group--row">
             <label class="dock-label" for="res-selector">Resolution</label>
             <select id="res-selector" class="res-dropdown">
                 <option value="1024x1024">1024 × 1024</option>
                 <option value="720x960">720 × 960</option>
                 <option value="1024x720">1024 × 720</option>
             </select>
+            <button id="btn-frame-selected" class="dock-btn" type="button" title="Move the camera to frame the selected object">Frame selected</button>
+            <button id="btn-frame-all" class="dock-btn" type="button" title="Move the camera to frame every visible scene object">Frame all</button>
+            <button id="btn-render-camera-lock" class="dock-btn" type="button" title="Lock the output/render camera while continuing to move the editor camera">Render cam: free</button>
         </div>
 
         <div class="dock-group">
@@ -137,7 +229,11 @@
 
         <!-- Scene content -->
         <div class="dock-group dock-group--row">
-            <input type="file" id="model-upload" accept=".glb,.gltf" style="display: none;" />
+            <input type="file" id="model-upload" accept=".glb,.gltf,.fbx,.obj" style="display: none;" />
+            <label class="autosync-toggle materials-toggle" for="keep-materials-toggle" title="On: preserve imported skins/materials in the editor and pose image. Off: use reversible neutral clay for consistent scene layout.">
+                <input type="checkbox" id="keep-materials-toggle" checked>
+                <span id="keep-materials-label">Keep skins/materials</span>
+            </label>
             <button id="btn-load" class="dock-btn dock-btn--load">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 <span id="load-label">Load 3D model</span>
@@ -157,6 +253,9 @@
             <button id="btn-bg-load" class="dock-btn dock-btn--bg" title="Load a PNG/JPG image">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                 <span id="bg-load-label">+ Image</span>
+            </button>
+            <button id="btn-fit-bg-resolution" class="dock-btn" type="button" title="Set output dimensions to match the loaded background image">
+                Fit output
             </button>
             <button id="btn-bg-export-toggle" class="dock-btn bg-export-toggle" style="display:none;" title="Include background in export">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -205,6 +304,21 @@
         <span class="hud-value" id="hud-dist-val">0.00</span>
     </div>
 
+    <!-- Last-send diagnostics -->
+    <div id="send-report-panel" class="send-report-panel" hidden>
+        <div class="send-report-header">
+            <span>Last send diagnostics</span>
+            <button id="btn-close-send-report" type="button" aria-label="Close last-send diagnostics">×</button>
+        </div>
+        <div id="send-report-summary" class="send-report-summary">No report loaded.</div>
+        <div class="send-report-section">Details</div>
+        <ul id="send-report-details"></ul>
+        <div class="send-report-section send-report-section--error">Errors</div>
+        <ul id="send-report-errors"></ul>
+        <div class="send-report-section send-report-section--warning">Warnings</div>
+        <ul id="send-report-warnings"></ul>
+    </div>
+
     <!-- Status Toast -->
     <div id="status-message" class="status"></div>
 
@@ -220,10 +334,41 @@
         </div>
     </div>
 
+    <!-- Bone mapping modal -->
+    <div id="bone-map-modal" class="quickstart-overlay" aria-hidden="true">
+        <div class="quickstart-card bone-map-card" role="dialog" aria-modal="true" aria-labelledby="bone-map-title">
+            <button id="btn-bone-map-close" class="quickstart-close" type="button" aria-label="Close bone mapping">×</button>
+            <div class="bone-map-header">
+                <h2 id="bone-map-title">Bone mapping</h2>
+                <span id="bone-map-status" class="bone-map-badge">complete</span>
+            </div>
+            <p id="bone-map-summary" class="bone-map-summary"></p>
+            <p id="bone-map-lock-notice" class="bone-map-lock-notice" hidden>This object is locked. Unlock it to modify bone mappings.</p>
+            <div id="bone-map-rows" class="bone-map-rows"></div>
+            <div class="bone-map-actions">
+                <button id="btn-bone-map-reset" class="dock-btn" type="button">Reset</button>
+                <button id="btn-bone-map-apply" class="dock-btn dock-btn--accent" type="button">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Plan-view object labels -->
+    <div id="scene-plan-labels" class="scene-plan-labels" hidden></div>
+
     <!-- WebGL Canvas will be injected here by app.js -->
-    <script src="controlPasses.js?v=1.7"></script>
-    <script src="app.js?v=4.31"></script>
-    <script src="skeletonRig.js?v=4.32"></script>
-    <script src="lensCamera.js?v=1.9"></script>
+    <script src="controlPasses.js?v=0.3.0"></script>
+    <script src="app.js?v=0.3.0"></script>
+    <script src="modules/materialsAndAssets.js?v=0.3.0"></script>
+    <script src="modules/constraints.js?v=0.3.0"></script>
+    <script src="modules/diagnostics.js?v=0.3.0"></script>
+    <script src="modules/serialization.js?v=0.3.0"></script>
+    <script src="modules/history.js?v=0.3.0"></script>
+    <script src="modules/animationScrubber.js?v=0.3.0"></script>
+    <script src="modules/boneMappingUI.js?v=0.3.0"></script>
+    <script src="modules/bootstrap.js?v=0.3.0"></script>
+    <script src="modules/posePresets.js?v=0.3.0"></script>
+    <script src="modules/poseTransfer.js?v=0.3.0"></script>
+    <script src="skeletonRig.js?v=0.3.0"></script>
+    <script src="lensCamera.js?v=0.3.0"></script>
 </body>
 </html>

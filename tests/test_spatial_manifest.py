@@ -1,0 +1,120 @@
+import base64
+import importlib.util
+import json
+import os
+import sys
+import types
+import unittest
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+COMFY_ROOT = Path(os.environ.get("POSER3D_COMFY_ROOT", ""))
+if not COMFY_ROOT or not (COMFY_ROOT / "comfy_api").is_dir():
+    raise unittest.SkipTest("set POSER3D_COMFY_ROOT to a ComfyUI checkout")
+if str(COMFY_ROOT) not in sys.path:
+    sys.path.insert(0, str(COMFY_ROOT))
+
+package = types.ModuleType("poser3d_spatial_manifest_package")
+package.__path__ = [str(REPO_ROOT)]
+sys.modules.setdefault(package.__name__, package)
+spec = importlib.util.spec_from_file_location(
+    "poser3d_spatial_manifest_package.node",
+    REPO_ROOT / "node.py",
+)
+node_module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = node_module
+spec.loader.exec_module(node_module)
+
+
+def image_data_url(width, height, red):
+    image = Image.new("RGB", (width, height), (red, 0, 0))
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def spatial_fixture():
+    return {
+        "object_id": 42,
+        "object_name": "fixture",
+        "root_name": "fixture_root",
+        "semantic_tag": "object",
+        "visible": True,
+        "world_bbox": {"min": [0, 0, 0], "max": [1, 2, 1]},
+        "screen_bbox": {"x0": 1.0, "y0": 2.0, "x1": 5.0, "y1": 4.0, "width": 4.0, "height": 2.0, "center": [3.0, 3.0]},
+        "normalized_bbox": {"x0": 0.125, "y0": 1 / 3, "x1": 0.625, "y1": 2 / 3, "width": 0.5, "height": 1 / 3, "center": [0.375, 0.5]},
+        "corners_screen": [[1.0, 2.0], [5.0, 4.0], [1.0, 4.0], [5.0, 2.0], [1.0, 2.0], [5.0, 4.0], [1.0, 4.0], [5.0, 2.0]],
+        "depth_range": {"near": 4.0, "far": 6.0, "space": "view", "approximate": True},
+        "in_frame": True,
+    }
+
+
+def bundle_fixture():
+    return {
+        "schema": "poser3d-control-pack/v1",
+        "width": 8,
+        "height": 6,
+        "passes": {"label_id": image_data_url(8, 6, 1)},
+        "objects": [{
+            "index": 0,
+            "label": 1,
+            "id": 42,
+            "name": "fixture",
+            "root_name": "fixture_root",
+            "color": "#ff0000",
+            "semantic_tag": "object",
+            "primitive_type": "box",
+            "object_id": "fixture-object",
+            "role": "layout blocker",
+            "description": "test object metadata",
+            "locked": True,
+            "visible": True,
+            "spatial": spatial_fixture(),
+        }],
+        "keypoints": {"people": []},
+    }
+
+
+class SpatialManifestTests(unittest.TestCase):
+    def test_horizontal_flip_flips_spatial_edges_without_mutating_source_bundle(self):
+        bundle = bundle_fixture()
+        original_json = json.dumps(bundle, sort_keys=True)
+        control = node_module.Poser3D.decode_control_bundle(bundle, True, 8, 6)
+
+        spatial = control["manifest"]["objects"][0].get("spatial")
+        self.assertIsNotNone(spatial)
+        self.assertEqual(spatial["screen_bbox"]["x0"], 3.0)
+        self.assertEqual(spatial["screen_bbox"]["x1"], 7.0)
+        self.assertEqual(spatial["screen_bbox"]["center"][0], 5.0)
+        self.assertAlmostEqual(spatial["normalized_bbox"]["x0"], 0.375)
+        self.assertAlmostEqual(spatial["normalized_bbox"]["x1"], 0.875)
+        self.assertEqual(spatial["corners_screen"][0][0], 7.0)
+        self.assertEqual(spatial["screen_bbox"]["y0"], 2.0)
+        self.assertEqual(spatial["world_bbox"]["min"], [0, 0, 0])
+        self.assertEqual(control["manifest"]["spatial"]["objects"][0]["screen_bbox"]["x1"], 7.0)
+        self.assertEqual(json.dumps(bundle, sort_keys=True), original_json)
+
+    def test_unflipped_manifest_preserves_spatial_edges(self):
+        control = node_module.Poser3D.decode_control_bundle(bundle_fixture(), False, 8, 6)
+        spatial = control["manifest"]["objects"][0].get("spatial")
+        self.assertIsNotNone(spatial)
+        self.assertEqual(spatial["screen_bbox"]["x0"], 1.0)
+        self.assertEqual(spatial["screen_bbox"]["x1"], 5.0)
+        self.assertEqual(control["manifest"]["spatial"]["objects"][0]["screen_bbox"]["x1"], 5.0)
+
+    def test_manifest_preserves_additive_object_semantics(self):
+        control = node_module.Poser3D.decode_control_bundle(bundle_fixture(), False, 8, 6)
+        entry = control["manifest"]["objects"][0]
+        self.assertEqual(entry["object_id"], "fixture-object")
+        self.assertEqual(entry["semantic_tag"], "object")
+        self.assertEqual(entry["primitive_type"], "box")
+        self.assertEqual(entry["role"], "layout blocker")
+        self.assertEqual(entry["description"], "test object metadata")
+        self.assertIs(entry["locked"], True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -416,7 +416,8 @@ class Poser3DControlPackInfo(io.ComfyNode):
 
     @classmethod
     def execute(cls, control_pack_json) -> io.NodeOutput:
-        pack = extract_control_pack(control_pack_json)
+        source = parse_json_object(control_pack_json, "control_pack_json")
+        pack = extract_control_pack(source)
         width = int(pack.get("width", 0) or 0)
         height = int(pack.get("height", 0) or 0)
         objects = control_objects(pack)
@@ -424,10 +425,136 @@ class Poser3DControlPackInfo(io.ComfyNode):
         people_count = int(pack.get("people_count", 0) or 0)
         passes = pack.get("passes", [])
         passes_text = ", ".join(passes) if isinstance(passes, list) and passes else "no aligned passes"
-        summary = "\n".join([
+        lines = [
             f"3D Poser control pack: {width}x{height}, {object_count} object(s), {people_count} posed bodie(s).",
             f"Available passes: {passes_text}.",
-            "Recommended wiring: openpose_image and depth_image into separate ControlNets; use object_masks with 3D Poser Mask Selector or Region Composer for regional prompting.",
-        ])
-        return io.NodeOutput(width, height, object_count, people_count, summary)
+        ]
+
+        report = source.get("send_report") if isinstance(source.get("send_report"), dict) else pack.get("send_report")
+        if not isinstance(report, dict):
+            report = {}
+        validation = report.get("validation") if isinstance(report.get("validation"), dict) else source.get("validation")
+        if not isinstance(validation, dict):
+            validation = pack.get("validation") if isinstance(pack.get("validation"), dict) else {}
+        errors = validation.get("errors") if isinstance(validation.get("errors"), list) else []
+        warnings = validation.get("warnings") if isinstance(validation.get("warnings"), list) else []
+        sent_at = str(report.get("sent_at") or source.get("sent_at") or "")
+        if sent_at or errors or warnings:
+            lines.append(f"Send report: {sent_at or 'timestamp unavailable'}; validation has {len(errors)} error(s) and {len(warnings)} warning(s).")
+            lines.extend(f"Error: {error}" for error in errors)
+            lines.extend(f"Warning: {warning}" for warning in warnings)
+
+        lines.append("Recommended wiring: openpose_image and depth_image into separate ControlNets; use object_masks with 3D Poser Mask Selector or Region Composer for regional prompting.")
+        return io.NodeOutput(width, height, object_count, people_count, "\n".join(lines))
+
+
+class Poser3DSceneData(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DSceneData",
+            display_name="3D Poser | Scene Data",
+            category="3D/Pose/Control",
+            description="Expose typed scene dimensions, counts, validation status, and aligned spatial bounding-box metadata without changing the main 3D Poser outputs.",
+            search_aliases=["3D Poser", "scene data", "spatial metadata", "bounding boxes", "validation"],
+            inputs=[
+                io.String.Input("scene_json", multiline=True, force_input=True, tooltip="scene_json from the 3D Poser node. control_pack_json is also accepted with reduced rig/scene detail."),
+            ],
+            outputs=[
+                io.Int.Output("width", display_name="width"),
+                io.Int.Output("height", display_name="height"),
+                io.Float.Output("aspect", display_name="aspect"),
+                io.Int.Output("object_count", display_name="object_count"),
+                io.Int.Output("people_count", display_name="people_count"),
+                io.Int.Output("rigged_count", display_name="rigged_count"),
+                io.Int.Output("character_count", display_name="character_count"),
+                io.String.Output("validation_summary", display_name="validation_summary"),
+                io.String.Output("spatial_json", display_name="spatial_json"),
+            ],
+        )
+
+    @staticmethod
+    def _positive_int(value, fallback=0):
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return fallback
+        return number if number > 0 else fallback
+
+    @staticmethod
+    def _nonnegative_int(value, fallback=0):
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return fallback
+        return number if number >= 0 else fallback
+
+    @staticmethod
+    def _scene_objects(source):
+        objects = source.get("objects", [])
+        if not isinstance(objects, list):
+            return []
+        return [entry for entry in objects if isinstance(entry, dict)]
+
+    @staticmethod
+    def _is_rigged(entry):
+        report = entry.get("asset_report") if isinstance(entry.get("asset_report"), dict) else {}
+        return bool(
+            (isinstance(entry.get("bone_pose"), list) and entry["bone_pose"])
+            or Poser3DSceneData._positive_int(report.get("bone_count"), 0)
+            or Poser3DSceneData._positive_int(report.get("skinned_mesh_count"), 0)
+        )
+
+    @classmethod
+    def execute(cls, scene_json) -> io.NodeOutput:
+        source = parse_json_object(scene_json, "scene_json")
+        pack = extract_control_pack(source)
+        render = source.get("render") if isinstance(source.get("render"), dict) else {}
+        width = cls._positive_int(pack.get("width"), cls._positive_int(render.get("width"), 0))
+        height = cls._positive_int(pack.get("height"), cls._positive_int(render.get("height"), 0))
+        aspect = round(width / height, 6) if width and height else 0.0
+
+        scene_objects = cls._scene_objects(source)
+        visible_scene_objects = [entry for entry in scene_objects if entry.get("visible") is not False]
+        pack_objects = control_objects(pack)
+        object_count = cls._nonnegative_int(pack.get("object_count"), len(visible_scene_objects) if scene_objects else len(pack_objects))
+        people_count = cls._nonnegative_int(pack.get("people_count"), 0)
+        rigged_count = sum(1 for entry in visible_scene_objects if cls._is_rigged(entry))
+        character_count = sum(1 for entry in visible_scene_objects if entry.get("is_character") is True)
+
+        spatial = pack.get("spatial") if isinstance(pack.get("spatial"), dict) else None
+        if not isinstance(spatial, dict) or not isinstance(spatial.get("objects"), list):
+            spatial_objects = []
+            for entry in visible_scene_objects:
+                if isinstance(entry.get("spatial"), dict):
+                    spatial_objects.append(entry["spatial"])
+            if not spatial_objects:
+                spatial_objects = [entry["spatial"] for entry in pack_objects if isinstance(entry.get("spatial"), dict)]
+            spatial = {
+                "schema": "poser3d-spatial/v1",
+                "width": width,
+                "height": height,
+                "objects": spatial_objects,
+            }
+        else:
+            spatial = dict(spatial)
+            spatial.setdefault("schema", "poser3d-spatial/v1")
+            spatial["width"] = cls._positive_int(spatial.get("width"), width)
+            spatial["height"] = cls._positive_int(spatial.get("height"), height)
+        spatial_json = json.dumps(spatial, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+        validation = source.get("validation") if isinstance(source.get("validation"), dict) else {}
+        report = source.get("send_report") if isinstance(source.get("send_report"), dict) else {}
+        if not validation and isinstance(report.get("validation"), dict):
+            validation = report["validation"]
+        errors = validation.get("errors") if isinstance(validation.get("errors"), list) else []
+        warnings = validation.get("warnings") if isinstance(validation.get("warnings"), list) else []
+        lines = [
+            f"Scene data: {width}x{height}, aspect {aspect}, {object_count} object(s), {people_count} posed bodie(s), {rigged_count} rigged, {character_count} character(s).",
+            f"Validation: {len(errors)} error(s), {len(warnings)} warning(s)." if validation else "Validation: no scene validation report available.",
+        ]
+        lines.extend(f"Error: {error}" for error in errors)
+        lines.extend(f"Warning: {warning}" for warning in warnings)
+
+        return io.NodeOutput(width, height, aspect, object_count, people_count, rigged_count, character_count, "\n".join(lines), spatial_json)
 

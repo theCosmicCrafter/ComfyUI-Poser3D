@@ -5,8 +5,6 @@ import types
 import unittest
 from pathlib import Path
 
-import torch
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -27,6 +25,11 @@ if COMFY_ROOT is None:
     raise unittest.SkipTest("set POSER3D_COMFY_ROOT or run tests from a ComfyUI custom_nodes install")
 if str(COMFY_ROOT) not in sys.path:
     sys.path.insert(0, str(COMFY_ROOT))
+
+try:
+    import torch
+except ImportError as exc:
+    raise unittest.SkipTest("torch is not installed") from exc
 
 POSE_ARTIFACT = Path(os.environ.get(
     "POSER3D_POSE_ARTIFACT",

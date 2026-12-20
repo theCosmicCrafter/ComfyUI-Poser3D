@@ -1,4 +1,5 @@
 import base64
+import copy
 import json
 import re
 from io import BytesIO
@@ -17,6 +18,7 @@ from .companions import (
     Poser3DKreaPoseRenderer,
     Poser3DMaskSelector,
     Poser3DRegionComposer,
+    Poser3DSceneData,
 )
 from .pose_control import (
     Poser3DPoseControlApply,
@@ -84,6 +86,85 @@ class Poser3D(io.ComfyNode):
             cls.poses.pop(oldest_id, None)
             cls.scene_metadata.pop(oldest_id, None)
             cls.control_bundles.pop(oldest_id, None)
+
+    @classmethod
+    def describe_node_state(cls, node_id=""):
+        node_id = str(node_id or "")
+        if node_id and node_id in cls.poses:
+            pose_b64, bg_b64 = cls.poses.get(node_id, ("", ""))
+            metadata = cls.scene_metadata.get(node_id, {})
+            bundle = cls.control_bundles.get(node_id, {})
+        elif not node_id:
+            pose_b64, bg_b64 = cls.latest_pose_b64, cls.latest_bg_b64
+            metadata = cls.latest_scene_metadata
+            bundle = cls.latest_control_bundle
+        else:
+            pose_b64, bg_b64, metadata, bundle = "", "", {}, {}
+
+        if not pose_b64:
+            return {
+                "node_id": node_id,
+                "has_pose": False,
+                "has_background": False,
+                "control_pack_available": False,
+                "summary": "3D Poser has not received a scene yet.",
+            }
+
+        if not isinstance(metadata, dict):
+            metadata = {}
+        render = metadata.get("render") if isinstance(metadata.get("render"), dict) else {}
+        control_summary = metadata.get("control_pack") if isinstance(metadata.get("control_pack"), dict) else {}
+        send_report = metadata.get("send_report") if isinstance(metadata.get("send_report"), dict) else {}
+        validation = send_report.get("validation") if isinstance(send_report.get("validation"), dict) else {}
+
+        normalized_bundle = cls.normalize_control_bundle(bundle)
+        pass_names = control_summary.get("passes")
+        if not isinstance(pass_names, list):
+            pass_names = send_report.get("passes")
+        if not isinstance(pass_names, list):
+            pass_names = list(normalized_bundle.get("passes", {}).keys())
+        pass_names = [str(name) for name in pass_names]
+
+        objects = metadata.get("objects") if isinstance(metadata.get("objects"), list) else []
+        object_value = control_summary.get("object_count")
+        if object_value is None:
+            object_value = send_report.get("object_count")
+        people_value = control_summary.get("people_count")
+        if people_value is None:
+            people_value = send_report.get("people_count")
+        object_count = cls.nonnegative_int(object_value, len(objects))
+        people_count = cls.nonnegative_int(people_value, len(normalized_bundle.get("keypoints", {}).get("people", [])))
+        width_fallback = cls.positive_int(control_summary.get("width"), cls.positive_int(send_report.get("width"), normalized_bundle.get("width", 0)))
+        height_fallback = cls.positive_int(control_summary.get("height"), cls.positive_int(send_report.get("height"), normalized_bundle.get("height", 0)))
+        width = cls.positive_int(render.get("width"), width_fallback)
+        height = cls.positive_int(render.get("height"), height_fallback)
+        errors = validation.get("errors") if isinstance(validation.get("errors"), list) else []
+        warnings = validation.get("warnings") if isinstance(validation.get("warnings"), list) else []
+        dimensions = f"{width}x{height}" if width and height else "unknown dimensions"
+        summary = (
+            f"3D Poser last received a {dimensions} scene with {object_count} object(s) and "
+            f"{people_count} posed bod{'y' if people_count == 1 else 'ies'}."
+        )
+        if errors:
+            summary += f" Validation has {len(errors)} error(s)."
+        elif warnings:
+            summary += f" Validation has {len(warnings)} warning(s)."
+
+        return {
+            "node_id": node_id,
+            "has_pose": True,
+            "has_background": bool(bg_b64),
+            "control_pack_available": bool(normalized_bundle),
+            "width": width,
+            "height": height,
+            "object_count": object_count,
+            "people_count": people_count,
+            "passes": pass_names,
+            "sent_at": send_report.get("sent_at") or metadata.get("sent_at") or "",
+            "errors": errors,
+            "warnings": warnings,
+            "summary": summary,
+        }
 
     @classmethod
     def define_schema(cls):
@@ -205,6 +286,14 @@ class Poser3D(io.ComfyNode):
         return number if number > 0 else int(fallback)
 
     @staticmethod
+    def nonnegative_int(value, fallback):
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return int(fallback)
+        return number if number >= 0 else int(fallback)
+
+    @staticmethod
     def normalize_scene_metadata(scene):
         if isinstance(scene, dict):
             return scene
@@ -324,6 +413,42 @@ class Poser3D(io.ComfyNode):
                 person[key] = flip_flat(person.get(key))
         return flipped
 
+    @staticmethod
+    def flip_spatial_metadata(spatial, width):
+        if not isinstance(spatial, dict):
+            return spatial
+        flipped = copy.deepcopy(spatial)
+
+        def finite_number(value):
+            return value if isinstance(value, (int, float)) else None
+
+        screen = flipped.get("screen_bbox")
+        if isinstance(screen, dict):
+            x0 = finite_number(screen.get("x0"))
+            x1 = finite_number(screen.get("x1"))
+            if x0 is not None and x1 is not None:
+                screen["x0"], screen["x1"] = width - x1, width - x0
+            center = screen.get("center")
+            if isinstance(center, list) and center and isinstance(center[0], (int, float)):
+                center[0] = width - center[0]
+
+        normalized = flipped.get("normalized_bbox")
+        if isinstance(normalized, dict):
+            x0 = finite_number(normalized.get("x0"))
+            x1 = finite_number(normalized.get("x1"))
+            if x0 is not None and x1 is not None:
+                normalized["x0"], normalized["x1"] = 1.0 - x1, 1.0 - x0
+            center = normalized.get("center")
+            if isinstance(center, list) and center and isinstance(center[0], (int, float)):
+                center[0] = 1.0 - center[0]
+
+        corners = flipped.get("corners_screen")
+        if isinstance(corners, list):
+            for point in corners:
+                if isinstance(point, list) and point and isinstance(point[0], (int, float)):
+                    point[0] = width - point[0]
+        return flipped
+
     @classmethod
     def decode_control_bundle(cls, bundle, flip, width, height):
         bundle = cls.normalize_control_bundle(bundle)
@@ -350,6 +475,14 @@ class Poser3D(io.ComfyNode):
 
         object_entries = bundle.get("objects", []) if available else []
         object_entries = [entry for entry in object_entries if isinstance(entry, dict)]
+        if flip:
+            flipped_entries = []
+            for entry in object_entries:
+                copied = dict(entry)
+                if isinstance(copied.get("spatial"), dict):
+                    copied["spatial"] = cls.flip_spatial_metadata(copied["spatial"], width)
+                flipped_entries.append(copied)
+            object_entries = flipped_entries
         if label_img is not None:
             label_arr = np.array(label_img)
             labels = np.rint(label_arr[:, :, 0]).astype(np.int32)
@@ -376,19 +509,22 @@ class Poser3D(io.ComfyNode):
                 alpha = torch.zeros((1, height, width), dtype=torch.float32)
             color_arr = np.zeros((height, width, 3), dtype=np.uint8)
             manifest_objects = []
+            spatial_objects = []
             for mask_index, entry in enumerate(used_entries):
                 label = int(entry.get("label", mask_index + 1))
                 color = cls.parse_hex_color(entry.get("color"), cls.fallback_palette(mask_index))
                 color_arr[labels == label] = color
-                clean_entry = {key: entry.get(key) for key in ("index", "label", "id", "name", "root_name", "asset_id", "character_index", "body_variant", "color") if key in entry}
+                clean_entry = {key: entry.get(key) for key in ("index", "label", "id", "object_id", "name", "root_name", "asset_id", "character_index", "body_variant", "pose_label", "facing_degrees", "semantic_tag", "primitive_type", "role", "description", "locked", "visible", "color", "spatial") if key in entry}
                 clean_entry["mask_index"] = mask_index
                 manifest_objects.append(clean_entry)
+                spatial_objects.append(entry.get("spatial") if isinstance(entry.get("spatial"), dict) else None)
             color_id = torch.from_numpy(color_arr.astype(np.float32) / 255.0)[None,]
         else:
             object_masks = torch.zeros((1, height, width), dtype=torch.float32)
             alpha = torch.zeros((1, height, width), dtype=torch.float32)
             color_id = cls.black_image(width, height)
             manifest_objects = []
+            spatial_objects = []
 
         passes_available = sorted(bundle.get("passes", {}).keys()) if available else []
         people = keypoints.get("people", []) if isinstance(keypoints, dict) else []
@@ -399,6 +535,19 @@ class Poser3D(io.ComfyNode):
             "height": height,
             "object_count": len(manifest_objects),
             "objects": manifest_objects,
+            "spatial": {
+                "schema": "poser3d-spatial/v1",
+                "coordinate_space": (bundle.get("spatial", {}).get("coordinate_space") if available and isinstance(bundle.get("spatial"), dict) else {}) or {
+                    "screen_origin": "top_left",
+                    "x_axis": "right",
+                    "y_axis": "down",
+                    "units": "pixels",
+                    "bbox_edges": "continuous canvas coordinates in the range [0,width] x [0,height]"
+                },
+                "width": width,
+                "height": height,
+                "objects": spatial_objects,
+            },
             "people_count": len(people) if isinstance(people, list) else 0,
             "passes": passes_available,
             "depth_range": bundle.get("depth_range", {}) if available else {},
@@ -435,6 +584,7 @@ class Poser3DExtension(ComfyExtension):
             Poser3DKreaPoseRenderer,
             Poser3DRegionComposer,
             Poser3DControlPackInfo,
+            Poser3DSceneData,
             Poser3DPoseControlLoader,
             Poser3DPoseControlEncode,
             Poser3DPoseControlApply,
