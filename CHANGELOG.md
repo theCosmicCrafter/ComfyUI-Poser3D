@@ -6,6 +6,7 @@
 
 - The host-node **Check last send** button is capped at its intended compact height in the current ComfyUI DOM-widget layout system; the embedded editor iframe is the only uncapped growable row.
 - Added dual-renderer smoke coverage for classic LiteGraph and Nodes 2.0/Vue node creation, editor iframe layout, node-id handshake, direct/interactive resize guards, undersized workflow restore, scene-state restoration including limb-bone quaternions, last-send reporting, backend object registration, iframe pointer interaction, screenshots, console errors, and unexpected 404s.
+- Corrected stale Flux OpenPose/depth template wiring so the checkpoint VAE output connects to the optional `vae` inputs of both `ControlNetApplyAdvanced` nodes instead of dangling at widget slots; workflow template link integrity is now regression-tested.
 
 ## Unreleased — floor and lying pose expansion
 
@@ -73,6 +74,7 @@
 - Workflow asset restore uses the correct loader for embedded GLB/GLTF/FBX/OBJ data.
 - Model upload creates the runtime `assets/models` directory when absent instead of failing a first clean install upload.
 - Last-send diagnostics now distinguish stored-send validation counts from current-editor preflight counts.
+- Vendored `fflate` is patched from 0.6.9 to 0.6.11 so the FBX import dependency is outside the documented ZIP64 denial-of-service affected ranges (GHSA-px8p-9vwx-vf98).
 
 ## Unreleased — Phase 1 diagnostics
 

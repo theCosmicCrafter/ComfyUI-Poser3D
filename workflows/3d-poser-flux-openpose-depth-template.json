@@ -2,7 +2,7 @@
   "id": "2fb94ec0-a065-492b-a4fc-3443c39cb6ac",
   "revision": 0,
   "last_node_id": 14,
-  "last_link_id": 22,
+  "last_link_id": 24,
   "nodes": [
     {
       "id": 1,
@@ -142,7 +142,9 @@
           "name": "VAE",
           "type": "VAE",
           "links": [
-            20
+            20,
+            23,
+            24
           ]
         }
       ],
@@ -477,7 +479,7 @@
           "name": "vae",
           "shape": 7,
           "type": "VAE",
-          "link": null
+          "link": 23
         }
       ],
       "outputs": [
@@ -583,7 +585,7 @@
           "name": "vae",
           "shape": 7,
           "type": "VAE",
-          "link": null
+          "link": 24
         }
       ],
       "outputs": [
@@ -1166,7 +1168,7 @@
       2,
       2,
       8,
-      4,
+      7,
       "VAE"
     ],
     [
@@ -1174,7 +1176,7 @@
       2,
       2,
       9,
-      4,
+      7,
       "VAE"
     ]
   ],
