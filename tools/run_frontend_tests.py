@@ -38,6 +38,7 @@ DEFAULT_TESTS = [
     "test_bone_mapping_ui.py",
     "test_lookat_gaze.py",
     "test_pose_json_transfer.py",
+    "test_all_poses_all_mannequins.py",
 ]
 
 MODEL_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")
