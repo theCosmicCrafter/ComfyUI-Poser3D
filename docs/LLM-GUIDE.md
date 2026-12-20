@@ -70,6 +70,8 @@ Use the editor UI in this order:
 
 For seated poses, prefer **Seated (three-quarter)** or rotate the character to roughly 45°/side-facing. OpenPose does not encode whether a person faces toward or away from the camera; metadata and prompt wording can help, but the raster control itself is direction-ambiguous.
 
+For floor and recumbent layouts, use the floor/lying presets as measured starting points: **Lying Prone**, **Lying on Back**, **Lying on Side**, and **Floor Sit / Cross-Legged**. Prefer **Lying Prone (side view)**, **Lying on Back (side view)**, or **Floor Sit / Cross-Legged (three-quarter)** for diffusion-oriented controls because the rotated variants preserve clearer silhouettes and limb separation than end-on projections. After applying any preset, frame the character before capture; floor poses occupy a wider horizontal footprint than standing poses.
+
 ### 3. Validate before sending
 
 Click **Last send** in the editor. The panel combines local validation with the backend's last received state.

@@ -306,6 +306,7 @@
         
         // Update all SkinnedMesh objects (mesh deformation)
         forceSkeletonUpdate();
+        window.dispatchEvent(new CustomEvent("poser3d:bone-pose-changed"));
         if (typeof window.Poser3DSceneChanged === "function") {
             window.Poser3DSceneChanged();
         }
@@ -2361,6 +2362,58 @@
                 hand_r: { p: [-0.24, 0.44, 0.06] }
             }
         },
+        "Lying Prone": {
+            description: "Face-down lying pose with legs extended behind and arms reaching forward",
+            hipsY: 0.24,
+            bones: {
+                hips:{rx:1.50,ry:0,rz:0}, neck:{rx:-0.12,ry:0,rz:0}
+            },
+            targets: {
+                foot_l: { p: [0.11, 0.00, -1.16], reach: 1, pole: [0, 0, -1], foot: [0, 0, 1] },
+                foot_r: { p: [-0.11, 0.00, -1.16], reach: 1, pole: [0, 0, -1], foot: [0, 0, 1] },
+                hand_l: { p: [0.25, 0.05, 0.84], pole: [0.90, 0.15, 0.05] },
+                hand_r: { p: [-0.25, 0.05, 0.84], pole: [-0.90, 0.15, 0.05] }
+            }
+        },
+        "Lying on Back": {
+            description: "Face-up lying pose with legs extended forward and arms resting at the sides",
+            hipsY: 0.08,
+            bones: {
+                hips:{rx:-1.50,ry:0,rz:0}, spine:{rx:-0.10,ry:0,rz:0}, chest:{rx:0,ry:0,rz:0}, neck:{rx:-0.40,ry:0,rz:0}
+            },
+            targets: {
+                foot_l: { p: [0.11, 0.00, 1.02], reach: 1, pole: [0, 0, 1], foot: [0, 1, 0] },
+                foot_r: { p: [-0.11, 0.00, 1.02], reach: 1, pole: [0, 0, 1], foot: [0, 1, 0] },
+                hand_l: { p: [0.34, 0.05, -0.18], pole: [0.85, 0.20, 0.10] },
+                hand_r: { p: [-0.34, 0.05, -0.18], pole: [-0.85, 0.20, 0.10] }
+            }
+        },
+        "Lying on Side": {
+            description: "Side-lying pose with stacked legs and hands near the head",
+            hipsY: 0.22,
+            bones: {
+                hips:{rx:0,ry:0,rz:1.52}, neck:{rx:0,ry:0,rz:-0.10}
+            },
+            targets: {
+                foot_l: { p: [0.82, 0.01, -0.05], pole: [0.15, 0, 1], foot: [1, 0, 0] },
+                foot_r: { p: [0.75, 0.06, 0.17], pole: [0.15, 0, 1], foot: [1, 0, 0] },
+                hand_l: { p: [-0.43, 0.08, 0.12], pole: [0, -0.5, 0.75] },
+                hand_r: { p: [-0.34, 0.18, 0.25], pole: [0, -0.5, 0.75] }
+            }
+        },
+        "Floor Sit / Cross-Legged": {
+            description: "Floor-seated cross-legged pose with hands resting toward the knees",
+            hipsY: 0.28,
+            bones: {
+                hips:{rx:0.10,ry:0,rz:0}, spine:{rx:0.04,ry:0,rz:0}, neck:{rx:-0.04,ry:0,rz:0}
+            },
+            targets: {
+                foot_l: { p: [-0.10, 0.00, 0.27], pole: [0.85, -0.15, 0.45], foot: [0, 0, 1] },
+                foot_r: { p: [0.10, 0.00, 0.24], pole: [-0.85, -0.15, 0.45], foot: [0, 0, 1] },
+                hand_l: { p: [0.24, 0.32, 0.26], pole: [0.75, -0.25, 0.20] },
+                hand_r: { p: [-0.24, 0.32, 0.26], pole: [-0.75, -0.25, 0.20] }
+            }
+        },
         "Waving": {
             description: "Right hand raised in a wave",
             targets: {
@@ -2435,7 +2488,11 @@
         "Crouching": "Floor and seated",
         "Seated": "Floor and seated",
         "Kneeling": "Floor and seated",
-        "Swimming": "Floor and seated",
+        "Lying Prone": "Floor and lying",
+        "Lying on Back": "Floor and lying",
+        "Lying on Side": "Floor and lying",
+        "Floor Sit / Cross-Legged": "Floor and seated",
+        "Swimming": "Floor and lying",
         "Waving": "Gestures and action",
         "Pointing Forward": "Gestures and action",
         "Arms Raised": "Gestures and action",
@@ -2449,6 +2506,24 @@
         yawDeg: 45
     });
     BUILTIN_POSE_CATEGORIES["Seated (three-quarter)"] = "Floor and seated";
+
+    BUILTIN_POSES["Lying Prone (side view)"] = Object.assign({}, BUILTIN_POSES["Lying Prone"], {
+        description: "Face-down lying pose turned sideways for a readable silhouette",
+        yawDeg: 90
+    });
+    BUILTIN_POSE_CATEGORIES["Lying Prone (side view)"] = "Floor and lying";
+
+    BUILTIN_POSES["Lying on Back (side view)"] = Object.assign({}, BUILTIN_POSES["Lying on Back"], {
+        description: "Face-up lying pose turned sideways for a readable silhouette",
+        yawDeg: 90
+    });
+    BUILTIN_POSE_CATEGORIES["Lying on Back (side view)"] = "Floor and lying";
+
+    BUILTIN_POSES["Floor Sit / Cross-Legged (three-quarter)"] = Object.assign({}, BUILTIN_POSES["Floor Sit / Cross-Legged"], {
+        description: "Cross-legged floor pose turned 45 degrees for a readable silhouette",
+        yawDeg: 45
+    });
+    BUILTIN_POSE_CATEGORIES["Floor Sit / Cross-Legged (three-quarter)"] = "Floor and seated";
 
     function findSkeletonBone(name) {
         return skeletonBones.find(function (bone) { return bone.name === name; }) || null;
@@ -2655,7 +2730,7 @@
                 validation.targets[boneName] = { ok: false, missing: true };
                 return;
             }
-            var expected = poseTargetPoint(ctx, spec.p);
+            var expected = resolvePoseEffectorTarget(boneName, effector, poseTargetPoint(ctx, spec.p), spec);
             var actual = boneWorldPosition(effector);
             var error = actual ? actual.distanceTo(expected) : Infinity;
             var units = error / ctx.scale;
@@ -2674,15 +2749,42 @@
         return validation;
     }
 
-    function solvePoseEffector(boneName, effector, target, spec, ctx) {
+    function poseEffectorChain(boneName) {
         var side = /_l$/i.test(boneName) ? "l" : "r";
         var upperName = /^hand_/i.test(boneName) ? "upperarm_" + side : "thigh_" + side;
         var lowerName = /^hand_/i.test(boneName) ? "forearm_" + side : "shin_" + side;
-        var upper = findSkeletonBone(upperName);
-        var lower = findSkeletonBone(lowerName);
+        return {
+            upper: findSkeletonBone(upperName),
+            lower: findSkeletonBone(lowerName)
+        };
+    }
+
+    function resolvePoseEffectorTarget(boneName, effector, target, spec) {
+        var reach = Number(spec && spec.reach);
+        if (!Number.isFinite(reach) || reach <= 0) return target;
+        var chain = poseEffectorChain(boneName);
+        if (!chain.upper || !chain.lower || !effector) return target;
+        var rootPos = boneWorldPosition(chain.upper);
+        var midPos = boneWorldPosition(chain.lower);
+        var endPos = boneWorldPosition(effector);
+        var upperLen = rootPos.distanceTo(midPos);
+        var lowerLen = midPos.distanceTo(endPos);
+        if (upperLen < 1e-6 || lowerLen < 1e-6) return target;
+        var direction = target.clone().sub(rootPos);
+        var rawDistance = direction.length();
+        if (rawDistance < 1e-6) return target;
+        var reachDistance = Math.min(rawDistance, (upperLen + lowerLen) * Math.min(1, reach));
+        return rootPos.clone().addScaledVector(direction.normalize(), reachDistance);
+    }
+
+    function solvePoseEffector(boneName, effector, target, spec, ctx) {
+        var chain = poseEffectorChain(boneName);
+        var upper = chain.upper;
+        var lower = chain.lower;
         var pole = spec.pole ? poseDirection(ctx, spec.pole) : defaultPosePole(boneName, ctx);
-        if (solveTwoBoneIK(upper, lower, effector, target, pole)) return;
-        solveDynamicIK(effector, target, spec.chain || 2, spec.iterations || 24);
+        var solvedTarget = resolvePoseEffectorTarget(boneName, effector, target, spec);
+        if (solveTwoBoneIK(upper, lower, effector, solvedTarget, pole)) return;
+        solveDynamicIK(effector, solvedTarget, spec.chain || 2, spec.iterations || 24);
     }
 
     function applyManualPoseBones(preset) {

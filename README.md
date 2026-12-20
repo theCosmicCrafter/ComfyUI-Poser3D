@@ -4,7 +4,7 @@
 
 **Pose the people you mean — where you mean them — without asking a detector to guess the scene back.**
 
-> **Status: beta / experimental Phase 3 branch.** The editor, multi-character control capture, workflow persistence, native Krea pose-control path, material preservation, expanded model import path, scene-building metadata, object locking, plan view, and simple layout primitives have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
+> **Status: beta / experimental upgrade branch.** The editor, multi-character control capture, workflow persistence, native Krea pose-control path, material preservation, expanded model import path, scene-building metadata, object locking, plan view, simple layout primitives, interaction constraints, and floor/lying pose expansion have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
 
 ![Three independently posed characters in the embedded 3D Poser editor](docs/images/editor-multi-character.png)
 
@@ -150,10 +150,11 @@ Built-in presets are deterministic, model-measured starting poses rather than ha
 
 - **Reference:** T-Pose / Neutral, A-Pose / Relaxed, Attention
 - **Locomotion:** Walking, Running, Lunge
-- **Floor and seated:** Crouching, Seated, Seated (three-quarter), Kneeling, Swimming
+- **Floor and seated:** Crouching, Seated, Seated (three-quarter), Kneeling, Floor Sit / Cross-Legged, Floor Sit / Cross-Legged (three-quarter)
+- **Floor and lying:** Lying Prone, Lying on Back, Lying on Side, Swimming, plus side-view readable variants for prone/back poses
 - **Gestures and action:** Waving, Pointing Forward, Arms Raised, Hands on Hips, Guard / Boxing, Dance / Contrapposto
 
-Use **Seated (three-quarter)** for diffusion-oriented seated controls. A straight front-projected seated skeleton can read as a crouching or childlike figure in crowded multi-character scenes; the 45° variant produces a clearer adult seated silhouette.
+Use **Seated (three-quarter)** for diffusion-oriented seated controls. A straight front-projected seated skeleton can read as a crouching or childlike figure in crowded multi-character scenes; the 45° variant produces a clearer adult seated silhouette. Similarly, use **Lying Prone (side view)**, **Lying on Back (side view)**, or **Floor Sit / Cross-Legged (three-quarter)** for recumbent/floor compositions; the rotated variants preserve clearer silhouettes and limb separation than end-on projections.
 
 ### Pose semantics in prompts
 

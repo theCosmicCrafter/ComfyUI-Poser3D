@@ -958,7 +958,12 @@ let bodyItem = null;
 let bodyLoadsPending = 0;
 let desiredBuiltInCharacterCount = 1;
 let nextCharacterLoadToken = 1;
+let bonePoseMutationSerial = 0;
 const characterLoadState = new Map();
+
+window.addEventListener("poser3d:bone-pose-changed", () => {
+    bonePoseMutationSerial += 1;
+});
 
 const bodySelector = document.getElementById('body-selector');
 const characterCountSelector = document.getElementById('character-count');
@@ -1080,6 +1085,7 @@ function loadBodyVariant(key, pose, options = {}) {
     if (pending && pending.variant === key) return null;
 
     const token = nextCharacterLoadToken++;
+    const poseSerialAtLoad = bonePoseMutationSerial;
     characterLoadState.set(characterIndex, { token, variant: key, countWhilePending });
     bodyLoadsPending += 1;
 
@@ -1126,8 +1132,11 @@ function loadBodyVariant(key, pose, options = {}) {
         // Apply after the rig observer rescans so it snapshots the rest pose
         // for reset before the restored or transferred pose is applied.
         if (pose) {
-            setTimeout(() => applyBonePose(item.root, pose), 400);
-            setTimeout(() => applyBonePose(item.root, pose), 1000);
+            const applyPoseIfUnchanged = () => {
+                if (bonePoseMutationSerial === poseSerialAtLoad) applyBonePose(item.root, pose);
+            };
+            setTimeout(applyPoseIfUnchanged, 400);
+            setTimeout(applyPoseIfUnchanged, 1000);
         }
         if (resetCamera) {
             controls.target.set(0, 0.86, 0);
