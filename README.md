@@ -111,7 +111,8 @@ The browser editor owns the scene. ComfyUI cannot execute a pose until the edito
 - **Lock object** keeps the object selectable but blocks accidental dragging, facing changes, body replacement, scaling, whole-object gizmo movement, and rig/pose edits.
 - The Tag, Role, and Description fields are additive scene metadata for automation and downstream organization. They do not alter diffusion output by themselves.
 - Box, sphere, cylinder, and plane primitives can be added as simple layout blockers/occluders. They are scene objects rather than editable modeling geometry.
-- Props can be attached to hands, feet, or head bones with their current relative offset preserved. Hand/foot contact pins hold simple contact targets and report residual error as editor diagnostics; these are deterministic layout aids, not a physics engine.
+- Bone attachments, hand/foot contact pins, and **Head / gaze look-at** constraints (`Camera` or any scene object, clamped yaw/pitch, serialized in workflow metadata).
+- **Animation clip scrubber** for imported GLB/FBX rigs with embedded animation clips, plus **Interactive bone-mapping** modal for custom rigs and **Pose JSON export/import** (`poser3d-pose/v1` and `poser3d-pose-library/v1`).
 - Safe character-region layout aids show object bounds for spacing and overlap inspection. They contain no anatomical or NSFW interaction logic.
 
 ![Adult and adjustable child mannequins posed together](docs/images/editor-child-adjustable.png)
@@ -325,6 +326,7 @@ Poser3D/
 ├── __init__.py         # ComfyUI extension and HTTP routes
 ├── web/Poser3DUI.js    # LiteGraph iframe integration and workflow persistence hook
 ├── frontend/           # Three.js editor, control capture, rig UI, camera/lens UI
+│   └── modules/        # Modularized history, serialization, constraints, assets, animation, bone-map UI, pose transfer
 ├── assets/characters/  # Bundled CC0 mannequin bodies
 ├── workflows/          # Drag-and-drop example graphs
 ├── docs/               # Control-pack documentation and release images

@@ -2,6 +2,14 @@
 
 ## v0.3.0-beta — 2026-12-19
 
+### Added (Editor & Architecture)
+
+- **Animation clip scrubber** (`frontend/modules/animationScrubber.js`): clip selector, play/pause, and timeline slider for imported GLB/FBX rigs with embedded `AnimationClip`s; seeks deterministically, pauses on export/lock, and participates in undo/redo.
+- **Interactive bone-mapping UI** (`frontend/modules/boneMappingUI.js`): **Map bones…** button and modal in **Scene hierarchy** for assigning the 15 canonical OpenPose joints on custom rigs without DevTools scripting, with completeness status badges and lock enforcement.
+- **Head / gaze look-at target** (`frontend/modules/constraints.js`): **Look at** / **Clear gaze** controls aiming neck and head bones toward the camera or another scene object with clamped yaw (`±65°`) and pitch (`±35°`), rest-pose base-quaternion stability, workflow serialization, and undo/redo support.
+- **Portable pose JSON export/import** (`frontend/modules/poseTransfer.js`): **Export JSON** and **Import JSON** in the Pose Library supporting `poser3d-pose/v1` single poses and `poser3d-pose-library/v1` libraries, plus `window.SkeletonRig` transfer APIs.
+- **Frontend modularization & CI**: extracted `frontend/modules/` (`materialsAndAssets.js`, `constraints.js`, `diagnostics.js`, `serialization.js`, `history.js`, `bootstrap.js`, `posePresets.js`, `animationScrubber.js`, `boneMappingUI.js`, `poseTransfer.js`), unified `?v=0.3.0` cache-busting, added `.github/workflows/ci.yml`, `tests/test_frontend_modules.py`, and the offline Playwright runner `tools/run_frontend_tests.py`.
+
 ### Nodes 2.0 host compatibility
 
 #### Fixed / hardened

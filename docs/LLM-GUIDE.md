@@ -65,8 +65,11 @@ Use the editor UI in this order:
 13. Use frame selected/frame all for navigation, and lock the render camera before inspection moves that must not alter output framing.
 14. Attach props only after placing them in the desired relative position; the attachment preserves that bone-local offset.
 15. Pin hand/foot contacts when a contact point must survive subsequent pose edits, then inspect residual diagnostics instead of assuming exact contact.
-16. Repeat for each character.
-17. Add a background plate only when the workflow intentionally uses it.
+16. Use **Look at** / **Clear gaze** (`window.Poser3DConstraints.setLookAt` / `clearLookAt`) to aim neck and head toward `camera` or `object:<id>` without manual bone twisting.
+17. For imported rigs with embedded animation clips, use the **Animation clip** scrubber (`window.Poser3DAnimation`) to freeze a frame before refining bones/IK.
+18. For custom rigs with `partial` or `none` keypoint completeness, open **Map bones…** (`window.Poser3DBoneMappingUI`) to map canonical joints visually, and use **Export JSON** / **Import JSON** (`window.SkeletonRig.exportCurrentPoseJSON` / `importPoseJSON`) to share poses.
+19. Repeat for each character.
+20. Add a background plate only when the workflow intentionally uses it.
 
 For seated poses, prefer **Seated (three-quarter)** or rotate the character to roughly 45°/side-facing. OpenPose does not encode whether a person faces toward or away from the camera; metadata and prompt wording can help, but the raster control itself is direction-ambiguous.
 
