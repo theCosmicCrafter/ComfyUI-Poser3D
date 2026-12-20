@@ -34,6 +34,10 @@ DEFAULT_TESTS = [
     "test_spatial_bbox.py",
     "test_editor_diagnostics.py",
     "test_floor_lying_poses.py",
+    "test_animation_scrubber.py",
+    "test_bone_mapping_ui.py",
+    "test_lookat_gaze.py",
+    "test_pose_json_transfer.py",
 ]
 
 MODEL_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")

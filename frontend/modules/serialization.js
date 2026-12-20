@@ -506,6 +506,7 @@ function restoreSceneState(sceneData) {
     }
 
     const constraintState = sceneData.constraints || {};
+    window.Poser3DConstraints?.resetCache?.();
     sceneConstraints = Array.isArray(constraintState.constraints)
         ? constraintState.constraints.map((entry) => ({ ...entry, residual: 0 }))
         : [];

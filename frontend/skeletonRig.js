@@ -2895,8 +2895,8 @@
 
     function persistData() {
         try {
-            poser3dStorageSet("Poser3D_SavedPoses_v1", JSON.stringify(savedPoses));
-            poser3dStorageSet("Poser3D_SavedGroups_v1", JSON.stringify(savedGroups));
+            localStorage.setItem("Poser3D_SavedPoses_v1", JSON.stringify(savedPoses));
+            localStorage.setItem("Poser3D_SavedGroups_v1", JSON.stringify(savedGroups));
         } catch (e) {
             console.error("[SkeletonRig] Failed to save to localStorage:", e);
         }
@@ -3033,6 +3033,11 @@
                 '<div class="plp-input-row">' +
                     '<button id="btn-mirror-pose" title="Mirror the current pose left/right" style="flex:1;">Mirror pose</button>' +
                 '</div>' +
+                '<div class="plp-input-row">' +
+                    '<button id="btn-export-pose-json" title="Export current pose as JSON" style="flex:1;">Export JSON</button>' +
+                    '<button id="btn-import-pose-json" title="Import pose or pose library JSON" style="flex:1;">Import JSON</button>' +
+                    '<input type="file" id="pose-json-file-input" accept=".json,application/json" style="display:none;" />' +
+                '</div>' +
                 '<ul id="plp-pose-list" class="plp-list plp-pose-list"></ul>' +
             '</div>' +
             '<div class="bcp-global-row">' +
@@ -3073,6 +3078,32 @@
             );
         });
         document.getElementById("btn-mirror-pose").addEventListener("click", mirrorPose);
+        var exportJsonBtn = document.getElementById("btn-export-pose-json");
+        var importJsonBtn = document.getElementById("btn-import-pose-json");
+        var importJsonInput = document.getElementById("pose-json-file-input");
+        if (exportJsonBtn) {
+            exportJsonBtn.addEventListener("click", function () {
+                var payload = exportCurrentPoseJSON();
+                if (!payload || !window.Poser3DPoseTransfer) return;
+                var slug = (currentModelName || "pose").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+                window.Poser3DPoseTransfer.downloadJSON((slug || "pose") + ".poser3d-pose.json", payload);
+                if (typeof showStatus === "function") showStatus("Pose JSON exported!");
+            });
+        }
+        if (importJsonBtn && importJsonInput) {
+            importJsonBtn.addEventListener("click", function () { importJsonInput.click(); });
+            importJsonInput.addEventListener("change", function (e) {
+                var file = e.target.files && e.target.files[0];
+                e.target.value = "";
+                if (!file) return;
+                file.text().then(function (text) {
+                    var result = importPoseJSON(text);
+                    if (typeof showStatus === "function") {
+                        showStatus(result.ok ? "Pose JSON imported!" : (result.error || "Invalid pose JSON"), result.ok ? "success" : "error");
+                    }
+                });
+            });
+        }
 
         document.getElementById("plp-global-move-btn").addEventListener("click", function() {
             toggleGlobalMove("translate");
@@ -3274,6 +3305,105 @@
         return true;
     }
 
+    function exportCurrentPoseJSON(name) {
+        if (!window.Poser3DPoseTransfer || skeletonBones.length === 0) return null;
+        var bones = {};
+        skeletonBones.forEach(function (bone) {
+            bones[bone.name || bone.uuid] = {
+                pos: [bone.position.x, bone.position.y, bone.position.z],
+                rot: [bone.rotation.x, bone.rotation.y, bone.rotation.z, bone.rotation.order || "XYZ"],
+                scl: [bone.scale.x, bone.scale.y, bone.scale.z]
+            };
+        });
+        return window.Poser3DPoseTransfer.buildSinglePosePayload(name || currentModelName || "Custom pose", bones);
+    }
+
+    function exportPoseLibraryJSON() {
+        if (!window.Poser3DPoseTransfer) return null;
+        var modelPoses = (currentModelName && savedPoses[currentModelName]) ? savedPoses[currentModelName] : {};
+        var convertedPoses = {};
+        Object.keys(modelPoses).forEach(function (poseName) {
+            var raw = modelPoses[poseName] || {};
+            var bones = {};
+            Object.keys(raw).forEach(function (boneName) {
+                var entry = raw[boneName];
+                if (!entry) return;
+                bones[boneName] = {
+                    pos: [entry.px || 0, entry.py || 0, entry.pz || 0],
+                    rot: [entry.rx || 0, entry.ry || 0, entry.rz || 0, "XYZ"],
+                    scl: [entry.sx ?? 1, entry.sy ?? 1, entry.sz ?? 1]
+                };
+            });
+            if (Object.keys(bones).length) convertedPoses[poseName] = bones;
+        });
+        var modelGroups = (currentModelName && savedGroups[currentModelName]) ? savedGroups[currentModelName] : {};
+        return window.Poser3DPoseTransfer.buildLibraryPayload(convertedPoses, modelGroups);
+    }
+
+    function importPoseJSON(payload, options) {
+        options = options || {};
+        if (!window.Poser3DPoseTransfer) return { ok: false, reason: "transfer-unavailable", error: "Pose transfer helper is not loaded." };
+        var parsed = window.Poser3DPoseTransfer.parseAndValidate(payload);
+        if (!parsed.ok) return parsed;
+
+        if (parsed.kind === "pose") {
+            if (lockedObjectBlocked()) return { ok: false, reason: "object-locked", error: "Selected object is locked." };
+            if (skeletonBones.length === 0) return { ok: false, reason: "no-skeleton", error: "No active skeleton." };
+            var byName = new Map(skeletonBones.map(function (bone) { return [bone.name || bone.uuid, bone]; }));
+            var applied = 0;
+            Object.keys(parsed.bones).forEach(function (boneName) {
+                var bone = byName.get(boneName);
+                var data = parsed.bones[boneName];
+                if (!bone || !data) return;
+                bone.position.set(data.pos[0], data.pos[1], data.pos[2]);
+                bone.rotation.set(data.rot[0], data.rot[1], data.rot[2], data.rot[3] || "XYZ");
+                bone.scale.set(data.scl[0], data.scl[1], data.scl[2]);
+                bone.updateMatrixWorld(true);
+                applied++;
+            });
+            if (!applied) return { ok: false, reason: "no-matching-bones", error: "No bone names matched the active skeleton." };
+            if (options.saveAs && currentModelName) {
+                saveCurrentPose(String(options.saveAs));
+            }
+            propagateBoneChange();
+            syncIKTargets();
+            updateSlidersFromBone();
+            if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
+            return { ok: true, kind: "pose", name: parsed.name, applied_bones: applied };
+        }
+
+        if (parsed.kind === "library") {
+            var targetModel = currentModelName || "default";
+            if (!savedPoses[targetModel]) savedPoses[targetModel] = {};
+            if (!savedGroups[targetModel]) savedGroups[targetModel] = {};
+            var poseCount = 0;
+            Object.keys(parsed.poses).forEach(function (poseName) {
+                var bones = parsed.poses[poseName];
+                var internal = {};
+                Object.keys(bones).forEach(function (boneName) {
+                    var b = bones[boneName];
+                    internal[boneName] = {
+                        px: b.pos[0], py: b.pos[1], pz: b.pos[2],
+                        rx: b.rot[0], ry: b.rot[1], rz: b.rot[2],
+                        sx: b.scl[0], sy: b.scl[1], sz: b.scl[2]
+                    };
+                });
+                savedPoses[targetModel][poseName] = internal;
+                poseCount++;
+            });
+            var groupCount = 0;
+            Object.keys(parsed.groups).forEach(function (groupName) {
+                savedGroups[targetModel][groupName] = parsed.groups[groupName].slice();
+                groupCount++;
+            });
+            persistData();
+            updatePoseLibraryUI();
+            return { ok: true, kind: "library", imported_poses: poseCount, imported_groups: groupCount };
+        }
+
+        return { ok: false, reason: "unsupported-kind", error: "Unsupported pose payload." };
+    }
+
     function withoutHelpers(draw) {
         var objects = [];
         [transformCtrl, skeletonGroup, ikTargetGroup].forEach(function(obj) {
@@ -3312,6 +3442,9 @@
         isActive: function () { return isSkeletonActive; },
         getPoseMetadata: getPoseMetadata,
         applyPoseMetadata: applyPoseMetadata,
+        exportCurrentPoseJSON: exportCurrentPoseJSON,
+        exportPoseLibraryJSON: exportPoseLibraryJSON,
+        importPoseJSON: importPoseJSON,
         inspectIKChains: function (bones) {
             return detectIKChains(Array.isArray(bones) ? bones : []).map(function (chain) {
                 return {

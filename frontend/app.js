@@ -1427,6 +1427,7 @@ function showStatus(msg, type = "success") {
 // EXPORT HELPER — respects the background export toggle
 // ============================================================
 function renderForExport() {
+    window.Poser3DAnimation?.pauseAll?.();
     const draw = () => {
         const helperWasVisible = renderCameraHelper.visible;
         const layoutAidVisibility = [...layoutAidHelpers.values()].map((helper) => helper.visible);

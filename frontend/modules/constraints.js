@@ -4,11 +4,15 @@
 let sceneConstraints = [];
 let layoutAidsEnabled = false;
 const layoutAidHelpers = new Map();
+let lookAtBaseQuats = new WeakMap();
 const constraintObjectSelect = document.getElementById("constraint-object-select");
 const constraintBoneSelect = document.getElementById("constraint-bone-select");
 const btnAttachConstraint = document.getElementById("btn-attach-constraint");
 const btnPinContact = document.getElementById("btn-pin-contact");
 const layoutAidsToggle = document.getElementById("layout-aids-toggle");
+const lookAtTargetSelect = document.getElementById("lookat-target-select");
+const btnSetLookAt = document.getElementById("btn-set-lookat");
+const btnClearLookAt = document.getElementById("btn-clear-lookat");
 
 function normalizedConstraintBoneName(name) {
     return String(name || "").toLowerCase().replace(/^mixamorig\d*:/, "").replace(/[\s_:\-.]/g, "");
@@ -21,6 +25,7 @@ function constraintBoneKey(effectorName) {
     if (["leftfoot", "footl", "leftankle"].includes(normalized)) return "left_ankle";
     if (["rightfoot", "footr", "rightankle"].includes(normalized)) return "right_ankle";
     if (normalized === "head") return "head";
+    if (normalized === "neck") return "neck";
     return null;
 }
 
@@ -53,7 +58,8 @@ function findEffectorBoneInItem(item, effectorName) {
         right_wrist: ["handr", "righthand"],
         left_ankle: ["footl", "leftfoot"],
         right_ankle: ["footr", "rightfoot"],
-        head: ["head"]
+        head: ["head"],
+        neck: ["neck"]
     }[key] || [];
     return bones.find((bone) => wanted.includes(normalizedConstraintBoneName(bone.name))) || null;
 }
@@ -186,10 +192,211 @@ function applyContactConstraint(constraint) {
     constraint.residual = bone.getWorldPosition(new THREE.Vector3()).distanceTo(target);
 }
 
+function getLookAtBaseQuat(bone) {
+    if (!bone) return null;
+    if (!lookAtBaseQuats.has(bone)) {
+        lookAtBaseQuats.set(bone, bone.quaternion.clone());
+    }
+    return lookAtBaseQuats.get(bone);
+}
+
+function restoreLookAtBase(host, constraint = null) {
+    if (!host?.root) return;
+    const headBone = findEffectorBoneInItem(host, "head");
+    const neckBone = findEffectorBoneInItem(host, "neck");
+    if (neckBone) {
+        if (lookAtBaseQuats.has(neckBone)) {
+            neckBone.quaternion.copy(lookAtBaseQuats.get(neckBone));
+            lookAtBaseQuats.delete(neckBone);
+        } else if (Array.isArray(constraint?.base_neck_quat) && constraint.base_neck_quat.length >= 4) {
+            neckBone.quaternion.fromArray(constraint.base_neck_quat);
+        }
+    }
+    if (headBone) {
+        if (lookAtBaseQuats.has(headBone)) {
+            headBone.quaternion.copy(lookAtBaseQuats.get(headBone));
+            lookAtBaseQuats.delete(headBone);
+        } else if (Array.isArray(constraint?.base_head_quat) && constraint.base_head_quat.length >= 4) {
+            headBone.quaternion.fromArray(constraint.base_head_quat);
+        }
+    }
+    host.root.updateMatrixWorld(true);
+}
+
+function resolveLookAtTargetWorld(constraint) {
+    if (!constraint) return null;
+    if (constraint.target_kind === "camera") {
+        const cam = (typeof renderCamera !== "undefined" && typeof renderCameraLocked !== "undefined" && renderCameraLocked)
+            ? renderCamera
+            : camera;
+        return cam?.position ? cam.position.clone() : null;
+    }
+    if (constraint.target_kind === "object" && constraint.target_object_id) {
+        const targetItem = findSceneItemById(constraint.target_object_id);
+        if (!targetItem?.root) return null;
+        targetItem.root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(targetItem.root);
+        return box.isEmpty() ? targetItem.root.getWorldPosition(new THREE.Vector3()) : box.getCenter(new THREE.Vector3());
+    }
+    if (Array.isArray(constraint.target_position) && constraint.target_position.length >= 3) {
+        return new THREE.Vector3().fromArray(constraint.target_position.slice(0, 3));
+    }
+    return null;
+}
+
+function setLookAtConstraint(target, options = {}) {
+    const host = findConstraintHost(options);
+    if (!host) return constraintFailure("host-not-found");
+    if (host.locked) return constraintFailure("host-locked");
+    const headBone = findEffectorBoneInItem(host, "head");
+    if (!headBone) return constraintFailure("effector-not-found");
+
+    let targetKind = "camera";
+    let targetObjectId = null;
+    let targetPosition = null;
+    if (Array.isArray(target) && target.length >= 3) {
+        targetKind = "point";
+        targetPosition = target.slice(0, 3).map(Number);
+    } else if (typeof target === "string" && target.startsWith("object:")) {
+        targetKind = "object";
+        targetObjectId = target.slice("object:".length);
+    } else if (target && typeof target === "object" && target.id !== undefined) {
+        targetKind = "object";
+        targetObjectId = String(target.id);
+    } else if (typeof target === "string" && target !== "camera") {
+        const itemMatch = findSceneItemById(target);
+        if (itemMatch) {
+            targetKind = "object";
+            targetObjectId = String(itemMatch.id);
+        }
+    }
+
+    if (targetKind === "object" && (!targetObjectId || targetObjectId === String(host.id) || !findSceneItemById(targetObjectId))) {
+        return constraintFailure("target-not-found");
+    }
+
+    const maxYawDeg = Number.isFinite(options.maxYawDeg) ? Math.max(5, Math.min(85, options.maxYawDeg)) : 65;
+    const maxPitchDeg = Number.isFinite(options.maxPitchDeg) ? Math.max(5, Math.min(60, options.maxPitchDeg)) : 35;
+    const neckBone = findEffectorBoneInItem(host, "neck");
+    const baseHeadQuat = getLookAtBaseQuat(headBone);
+    const baseNeckQuat = neckBone ? getLookAtBaseQuat(neckBone) : null;
+
+    const constraint = {
+        id: `lookat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        type: "look_at",
+        host_object_id: String(host.id),
+        target_kind: targetKind,
+        target_object_id: targetObjectId,
+        target_position: targetPosition,
+        max_yaw_deg: maxYawDeg,
+        max_pitch_deg: maxPitchDeg,
+        base_head_quat: baseHeadQuat ? constraintQuaternion(baseHeadQuat) : null,
+        base_neck_quat: baseNeckQuat ? constraintQuaternion(baseNeckQuat) : null,
+        enabled: true,
+        clamped: false,
+        angle_error_deg: 0
+    };
+    sceneConstraints = sceneConstraints.filter((entry) => !(entry.type === "look_at" && entry.host_object_id === constraint.host_object_id));
+    sceneConstraints.push(constraint);
+    applyLookAtConstraint(constraint);
+    if (options.markDirty !== false) markSceneDirty();
+    showStatus(`Gaze look-at set (${targetKind})`);
+    return { ok: true, constraint };
+}
+
+function clearLookAtConstraint(options = {}) {
+    const host = findConstraintHost(options);
+    if (host?.locked) return constraintFailure("host-locked");
+    const hostId = host ? String(host.id) : null;
+    const before = sceneConstraints.length;
+    sceneConstraints = sceneConstraints.filter((entry) => {
+        if (entry.type !== "look_at") return true;
+        if (hostId && entry.host_object_id !== hostId) return true;
+        const targetHost = findSceneItemById(entry.host_object_id);
+        if (targetHost) restoreLookAtBase(targetHost, entry);
+        return false;
+    });
+    if (sceneConstraints.length !== before && options.markDirty !== false) markSceneDirty();
+    return { ok: true, removed: before - sceneConstraints.length };
+}
+
+function applyLookAtConstraint(constraint) {
+    if (constraint.enabled === false) return;
+    const host = findSceneItemById(constraint.host_object_id);
+    if (!host?.root) return;
+    const headBone = findEffectorBoneInItem(host, "head");
+    if (!headBone) return;
+    const neckBone = findEffectorBoneInItem(host, "neck");
+    const targetPos = resolveLookAtTargetWorld(constraint);
+    if (!targetPos) return;
+
+    const baseHeadQuat = Array.isArray(constraint.base_head_quat) && constraint.base_head_quat.length >= 4
+        ? new THREE.Quaternion().fromArray(constraint.base_head_quat)
+        : getLookAtBaseQuat(headBone);
+    const baseNeckQuat = neckBone
+        ? (Array.isArray(constraint.base_neck_quat) && constraint.base_neck_quat.length >= 4
+            ? new THREE.Quaternion().fromArray(constraint.base_neck_quat)
+            : getLookAtBaseQuat(neckBone))
+        : null;
+    if (neckBone && baseNeckQuat) neckBone.quaternion.copy(baseNeckQuat);
+    headBone.quaternion.copy(baseHeadQuat);
+    host.root.updateMatrixWorld(true);
+
+    const headWorldPos = headBone.getWorldPosition(new THREE.Vector3());
+    const desiredWorldDir = targetPos.clone().sub(headWorldPos);
+    if (desiredWorldDir.lengthSq() < 1e-6) return;
+    desiredWorldDir.normalize();
+
+    const hostWorldQuat = host.root.getWorldQuaternion(new THREE.Quaternion());
+    const localDir = desiredWorldDir.clone().applyQuaternion(hostWorldQuat.clone().invert()).normalize();
+
+    const rawYaw = Math.atan2(localDir.x, localDir.z);
+    const horiz = Math.hypot(localDir.x, localDir.z);
+    const rawPitch = -Math.atan2(localDir.y, Math.max(1e-5, horiz));
+
+    const maxYawRad = THREE.MathUtils.degToRad(Number.isFinite(constraint.max_yaw_deg) ? constraint.max_yaw_deg : 65);
+    const maxPitchRad = THREE.MathUtils.degToRad(Number.isFinite(constraint.max_pitch_deg) ? constraint.max_pitch_deg : 35);
+    const yaw = Math.max(-maxYawRad, Math.min(maxYawRad, rawYaw));
+    const pitch = Math.max(-maxPitchRad, Math.min(maxPitchRad, rawPitch));
+    constraint.clamped = Math.abs(rawYaw - yaw) > 1e-4 || Math.abs(rawPitch - pitch) > 1e-4;
+
+    if (neckBone && baseNeckQuat) {
+        const neckWorldDelta = hostWorldQuat.clone()
+            .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * 0.35, yaw * 0.35, 0, "YXZ")))
+            .multiply(hostWorldQuat.clone().invert());
+        const neckParentWorldQuat = neckBone.parent ? neckBone.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+        const neckLocalDelta = neckParentWorldQuat.clone().invert().multiply(neckWorldDelta).multiply(neckParentWorldQuat);
+        neckBone.quaternion.copy(neckLocalDelta).multiply(baseNeckQuat);
+        neckBone.updateMatrixWorld(true);
+
+        const headWorldDelta = hostWorldQuat.clone()
+            .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * 0.65, yaw * 0.65, 0, "YXZ")))
+            .multiply(hostWorldQuat.clone().invert());
+        const headParentWorldQuat = headBone.parent ? headBone.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+        const headLocalDelta = headParentWorldQuat.clone().invert().multiply(headWorldDelta).multiply(headParentWorldQuat);
+        headBone.quaternion.copy(headLocalDelta).multiply(baseHeadQuat);
+    } else {
+        const headWorldDelta = hostWorldQuat.clone()
+            .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ")))
+            .multiply(hostWorldQuat.clone().invert());
+        const headParentWorldQuat = headBone.parent ? headBone.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+        const headLocalDelta = headParentWorldQuat.clone().invert().multiply(headWorldDelta).multiply(headParentWorldQuat);
+        headBone.quaternion.copy(headLocalDelta).multiply(baseHeadQuat);
+    }
+    host.root.updateMatrixWorld(true);
+
+    const achievedWorldDir = new THREE.Vector3(0, 0, 1)
+        .applyEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"))
+        .applyQuaternion(hostWorldQuat)
+        .normalize();
+    constraint.angle_error_deg = +THREE.MathUtils.radToDeg(achievedWorldDir.angleTo(desiredWorldDir)).toFixed(2);
+}
+
 function applySceneConstraints() {
     sceneConstraints.forEach((constraint) => {
         if (constraint.type === "attachment") applyAttachmentConstraint(constraint);
         else if (constraint.type === "contact") applyContactConstraint(constraint);
+        else if (constraint.type === "look_at") applyLookAtConstraint(constraint);
     });
 }
 
@@ -229,14 +436,25 @@ function refreshConstraintDiagnostics() {
         within_tolerance: (entry.residual || 0) <= (entry.tolerance || 0.01) + 0.025,
         enabled: entry.enabled !== false
     }));
+    const lookAts = sceneConstraints.filter((entry) => entry.type === "look_at").map((entry) => ({
+        id: entry.id,
+        host_object_id: entry.host_object_id,
+        target_kind: entry.target_kind,
+        target_object_id: entry.target_object_id || null,
+        clamped: Boolean(entry.clamped),
+        angle_error_deg: +(entry.angle_error_deg || 0).toFixed(2),
+        enabled: entry.enabled !== false
+    }));
     return {
         schema: "poser3d-constraints/v1",
         attachment_count: attachments.length,
         contact_count: contacts.length,
+        look_at_count: lookAts.length,
         max_attachment_residual: attachments.reduce((best, entry) => Math.max(best, entry.residual), 0),
         max_contact_residual: contacts.reduce((best, entry) => Math.max(best, entry.residual), 0),
         attachments,
         contacts,
+        look_ats: lookAts,
         character_regions: characterLayoutRegions(),
         layout_aids_enabled: layoutAidsEnabled
     };
@@ -280,24 +498,43 @@ function setLayoutAidsVisible(enabled, options = {}) {
 }
 
 function populateConstraintObjectOptions() {
-    if (!constraintObjectSelect) return;
-    const previous = constraintObjectSelect.value;
-    constraintObjectSelect.replaceChildren();
-    const objects = sceneRegistry.filter((item) => !item.isPoserCharacter);
-    if (!objects.length) {
-        const option = document.createElement("option");
-        option.value = "";
-        option.textContent = "No prop objects";
-        constraintObjectSelect.appendChild(option);
-        return;
+    if (constraintObjectSelect) {
+        const previous = constraintObjectSelect.value;
+        constraintObjectSelect.replaceChildren();
+        const objects = sceneRegistry.filter((item) => !item.isPoserCharacter);
+        if (!objects.length) {
+            const option = document.createElement("option");
+            option.value = "";
+            option.textContent = "No prop objects";
+            constraintObjectSelect.appendChild(option);
+        } else {
+            objects.forEach((item) => {
+                const option = document.createElement("option");
+                option.value = String(item.id);
+                option.textContent = item.name;
+                constraintObjectSelect.appendChild(option);
+            });
+            if (objects.some((item) => String(item.id) === previous)) constraintObjectSelect.value = previous;
+        }
     }
-    objects.forEach((item) => {
-        const option = document.createElement("option");
-        option.value = String(item.id);
-        option.textContent = item.name;
-        constraintObjectSelect.appendChild(option);
-    });
-    if (objects.some((item) => String(item.id) === previous)) constraintObjectSelect.value = previous;
+    if (lookAtTargetSelect) {
+        const previousLookAt = lookAtTargetSelect.value || "camera";
+        lookAtTargetSelect.replaceChildren();
+        const camOpt = document.createElement("option");
+        camOpt.value = "camera";
+        camOpt.textContent = "Camera";
+        lookAtTargetSelect.appendChild(camOpt);
+        const currentHost = findConstraintHost();
+        sceneRegistry.forEach((item) => {
+            if (currentHost && item === currentHost) return;
+            const option = document.createElement("option");
+            option.value = `object:${item.id}`;
+            option.textContent = item.name;
+            lookAtTargetSelect.appendChild(option);
+        });
+        const hasPrev = [...lookAtTargetSelect.options].some((opt) => opt.value === previousLookAt);
+        lookAtTargetSelect.value = hasPrev ? previousLookAt : "camera";
+    }
 }
 
 if (btnAttachConstraint) {
@@ -310,20 +547,41 @@ if (btnPinContact) {
         pinContactConstraint(constraintBoneSelect?.value || "left_hand");
     });
 }
+if (btnSetLookAt) {
+    btnSetLookAt.addEventListener("click", () => {
+        setLookAtConstraint(lookAtTargetSelect?.value || "camera");
+    });
+}
+if (btnClearLookAt) {
+    btnClearLookAt.addEventListener("click", () => {
+        clearLookAtConstraint();
+        showStatus("Cleared gaze look-at");
+    });
+}
 if (layoutAidsToggle) {
     layoutAidsToggle.addEventListener("change", () => setLayoutAidsVisible(layoutAidsToggle.checked));
 }
+window.addEventListener("poser3d:active-item-changed", populateConstraintObjectOptions);
 
 window.Poser3DConstraints = {
     list: function () { return serializedConstraints(); },
     createAttachment: createAttachmentConstraint,
     pinContact: pinContactConstraint,
+    setLookAt: setLookAtConstraint,
+    clearLookAt: clearLookAtConstraint,
     diagnostics: refreshConstraintDiagnostics,
     clear: function (options = {}) {
+        sceneConstraints.forEach((entry) => {
+            if (entry.type === "look_at") {
+                const host = findSceneItemById(entry.host_object_id);
+                if (host) restoreLookAtBase(host, entry);
+            }
+        });
         sceneConstraints = [];
         if (options.markDirty !== false && !options.silent) markSceneDirty();
     },
     setLayoutAidsVisible,
     layoutAidsVisible: function () { return layoutAidsEnabled; },
-    apply: applySceneConstraints
+    apply: applySceneConstraints,
+    resetCache: function () { lookAtBaseQuats = new WeakMap(); }
 };

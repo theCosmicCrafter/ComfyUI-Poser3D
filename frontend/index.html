@@ -86,6 +86,13 @@
                     <span>Layout aids</span>
                 </label>
             </div>
+            <div class="primitive-add-row" title="Aim the selected character's head/neck toward the camera or another object">
+                <select id="lookat-target-select" title="Gaze look-at target">
+                    <option value="camera">Camera</option>
+                </select>
+                <button type="button" id="btn-set-lookat" title="Aim head and neck toward the selected target">Look at</button>
+                <button type="button" id="btn-clear-lookat" title="Clear active gaze look-at constraint">Clear gaze</button>
+            </div>
         </div>
         <div id="asset-restore-panel" class="asset-restore-panel" hidden>
             <div class="asset-restore-header">Asset restore issues</div>
@@ -110,6 +117,18 @@
                     <input type="checkbox" id="object-lock-toggle" disabled>
                     <span>Lock object</span>
                 </label>
+                <button type="button" id="btn-open-bone-map" class="bone-map-open-btn" hidden>Map bones…</button>
+                <div id="anim-scrubber-section" class="anim-scrubber" hidden>
+                    <div class="anim-scrubber__header">
+                        <span class="scene-metadata-label">Animation clip</span>
+                        <span id="anim-time-value" class="anim-scrubber__time">0.00s / 0.00s</span>
+                    </div>
+                    <div class="anim-scrubber__controls">
+                        <select id="anim-clip-select" title="Select animation clip"></select>
+                        <button type="button" id="btn-anim-play">Play</button>
+                    </div>
+                    <input type="range" id="anim-time-slider" min="0" max="1" step="0.001" value="0">
+                </div>
                 <label class="scene-metadata-label" for="object-tag-input">Tag</label>
                 <input type="text" id="object-tag-input" maxlength="80" placeholder="object" disabled>
                 <label class="scene-metadata-label" for="object-role-input">Role</label>
@@ -315,6 +334,24 @@
         </div>
     </div>
 
+    <!-- Bone mapping modal -->
+    <div id="bone-map-modal" class="quickstart-overlay" aria-hidden="true">
+        <div class="quickstart-card bone-map-card" role="dialog" aria-modal="true" aria-labelledby="bone-map-title">
+            <button id="btn-bone-map-close" class="quickstart-close" type="button" aria-label="Close bone mapping">×</button>
+            <div class="bone-map-header">
+                <h2 id="bone-map-title">Bone mapping</h2>
+                <span id="bone-map-status" class="bone-map-badge">complete</span>
+            </div>
+            <p id="bone-map-summary" class="bone-map-summary"></p>
+            <p id="bone-map-lock-notice" class="bone-map-lock-notice" hidden>This object is locked. Unlock it to modify bone mappings.</p>
+            <div id="bone-map-rows" class="bone-map-rows"></div>
+            <div class="bone-map-actions">
+                <button id="btn-bone-map-reset" class="dock-btn" type="button">Reset</button>
+                <button id="btn-bone-map-apply" class="dock-btn dock-btn--accent" type="button">Apply</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Plan-view object labels -->
     <div id="scene-plan-labels" class="scene-plan-labels" hidden></div>
 
@@ -326,8 +363,11 @@
     <script src="modules/diagnostics.js?v=0.3.0"></script>
     <script src="modules/serialization.js?v=0.3.0"></script>
     <script src="modules/history.js?v=0.3.0"></script>
+    <script src="modules/animationScrubber.js?v=0.3.0"></script>
+    <script src="modules/boneMappingUI.js?v=0.3.0"></script>
     <script src="modules/bootstrap.js?v=0.3.0"></script>
     <script src="modules/posePresets.js?v=0.3.0"></script>
+    <script src="modules/poseTransfer.js?v=0.3.0"></script>
     <script src="skeletonRig.js?v=0.3.0"></script>
     <script src="lensCamera.js?v=0.3.0"></script>
 </body>
