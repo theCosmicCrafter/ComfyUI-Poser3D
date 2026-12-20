@@ -1,0 +1,555 @@
+// ============================================================
+// SCENE METADATA — JSON metadata sent alongside the rendered pose
+// ============================================================
+function metadataNumber(value, digits = 4) {
+    const number = Number(value);
+    return Number.isFinite(number) ? +number.toFixed(digits) : 0;
+}
+
+function vectorMetadata(vector) {
+    return [metadataNumber(vector.x), metadataNumber(vector.y), metadataNumber(vector.z)];
+}
+
+function quaternionMetadata(quaternion) {
+    return [
+        metadataNumber(quaternion.x),
+        metadataNumber(quaternion.y),
+        metadataNumber(quaternion.z),
+        metadataNumber(quaternion.w)
+    ];
+}
+
+function cameraMetadata() {
+    const offset = camera.position.clone().sub(controls.target);
+    const distance = Math.max(offset.length(), 0.0001);
+    const azimuth = THREE.MathUtils.radToDeg(Math.atan2(offset.x, offset.z));
+    const elevation = THREE.MathUtils.radToDeg(Math.asin(offset.y / distance));
+    return {
+        position: vectorMetadata(camera.position),
+        target: vectorMetadata(controls.target),
+        azimuth: metadataNumber(azimuth, 2),
+        elevation: metadataNumber(elevation, 2),
+        distance: metadataNumber(distance, 3),
+        fov: metadataNumber(camera.fov, 2)
+    };
+}
+
+function renderCameraMetadata() {
+    syncRenderCameraState();
+    return {
+        locked: renderCameraLocked,
+        position: vectorMetadata(renderCamera.position),
+        quaternion: quaternionMetadata(renderCamera.quaternion),
+        fov: metadataNumber(renderCamera.fov, 2),
+        aspect: metadataNumber(renderCamera.aspect, 5)
+    };
+}
+
+function objectMetadata() {
+    return sceneRegistry.map((item) => {
+        const bonePose = captureBonePose(item.root);
+        return {
+            object_id: String(item.id),
+            name: item.name,
+            root_name: item.root.name || item.name,
+            asset_id: item.assetId || null,
+            is_character: item.isPoserCharacter === true,
+            body_variant: item.isPoserCharacter ? item.bodyVariant : null,
+            character_index: item.isPoserCharacter ? item.characterIndex : null,
+            primitive_type: item.primitiveType || null,
+            semantic_tag: objectSemanticTag(item),
+            role: cleanObjectText(item.role, 80) || null,
+            description: cleanObjectText(item.description, 240) || null,
+            locked: item.locked === true,
+            pose_label: item.isPoserCharacter ? (item.poseLabel || null) : null,
+            facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
+            facing_label: item.isPoserCharacter ? facingLabel(objectYawDegrees(item)) : null,
+            visible: item.root.visible !== false,
+            spatial: window.Poser3DControlPasses?.projectObjectSpatial?.(item, renderCamera, targetWidth, targetHeight) || undefined,
+            material_mode: currentMaterialMode(),
+            asset_report: item.assetReport || undefined,
+            animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
+            bone_map: item.boneMap && Object.keys(item.boneMap).length ? { ...item.boneMap } : undefined,
+            position: vectorMetadata(item.root.position),
+            quaternion: quaternionMetadata(item.root.quaternion),
+            scale: vectorMetadata(item.root.scale),
+            bone_pose: bonePose.length ? bonePose : undefined
+        };
+    });
+}
+
+function buildPromptHint(camera, objects, rig) {
+    const parts = [
+        "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references."
+    ];
+    const visibleObjects = objects.filter((object) => object.visible !== false);
+    const visibleCharacters = visibleObjects
+        .filter((object) => object.is_character)
+        .sort((a, b) => (a.character_index || 0) - (b.character_index || 0));
+    if (visibleCharacters.length > 0) {
+        const count = visibleCharacters.length;
+        parts.push(`Use exactly ${count} human figure${count === 1 ? "" : "s"}; do not add extra people, crowd members, reflections, or background passersby.`);
+        if (count > 1) {
+            parts.push("Preserve the distinct pose, order, spacing, orientation, and occlusion relationship of every controlled character.");
+        }
+        const facing = visibleCharacters.map((object, index) => `character ${object.character_index || index + 1}: ${object.facing_label || "front view"}`).join("; ");
+        parts.push(`Facing guidance: ${facing}.`);
+    }
+    if (visibleObjects.length > visibleCharacters.length) {
+        parts.push(visibleCharacters.length ? "Keep the controlled character arrangement in the same spatial relationship to the other scene objects." : "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects.");
+    }
+    return parts.join("\n");
+}
+
+function buildSceneMetadata(nodeId, options = {}) {
+    const includePortableAssets = options.includePortableAssets === true;
+    syncRenderCameraState();
+    const camera = cameraMetadata();
+    const objects = objectMetadata();
+    const rig = window.SkeletonRig?.getPoseMetadata?.() || { active: false, bone_count: 0, bones: [] };
+    const metadata = {
+        schema: "poser3d-scene/v1",
+        node_id: String(nodeId || ""),
+        body: {
+            variant: builtInCharacters()[0]?.bodyVariant || currentBodyKey,
+            label: BODY_VARIANTS[builtInCharacters()[0]?.bodyVariant || currentBodyKey]?.label || currentBodyKey,
+            character_count: builtInCharacters().length
+        },
+        render: {
+            width: targetWidth,
+            height: targetHeight,
+            background_included: bgExportEnabled
+        },
+        camera,
+        render_camera: renderCameraMetadata(),
+        lighting: {
+            key_intensity: metadataNumber(dirLight.intensity, 3),
+            ambient_intensity: metadataNumber(ambientLight.intensity, 3)
+        },
+        materials: {
+            mode: currentMaterialMode(),
+            keep_original: keepOriginalMaterials,
+            semantics: "original preserves imported skins/materials in editor and pose_image; clay is a reversible neutral display mode. Control passes are material-independent overrides either way."
+        },
+        lens: window.LensCamera?.getState?.() || {
+            focal_length_mm: 50,
+            fov: metadataNumber(camera.fov, 2),
+            mode: "normal",
+            postprocess_enabled: false
+        },
+        background: {
+            present: Boolean(currentBgBase64),
+            include_in_export: bgExportEnabled,
+            asset_id: currentBgAsset?.id || null,
+            file_name: currentBgAsset?.file_name || null
+        },
+        scene_building: {
+            plan_view: planViewEnabled,
+            grid_snap: gridSnapEnabled,
+            grid_step: PLAN_GRID_STEP
+        },
+        constraints: {
+            schema: "poser3d-constraints/v1",
+            constraints: serializedConstraints(),
+            layout_aids_enabled: layoutAidsEnabled,
+            diagnostics: refreshConstraintDiagnostics()
+        },
+        objects,
+        active_object: activeItem ? {
+            object_id: String(activeItem.id),
+            name: activeItem.name,
+            root_name: activeItem.root.name || activeItem.name,
+            asset_id: activeItem.assetId || null,
+            is_character: activeItem.isPoserCharacter === true,
+            body_variant: activeItem.isPoserCharacter ? activeItem.bodyVariant : null,
+            character_index: activeItem.isPoserCharacter ? activeItem.characterIndex : null
+        } : null,
+        rig
+    };
+    if (includePortableAssets) metadata.assets = portableAssetsMetadata();
+    metadata.prompt_hint = buildPromptHint(camera, objects, rig);
+    return metadata;
+}
+
+window.Poser3DSceneMetadata = { build: buildSceneMetadata };
+
+// ============================================================
+// WORKFLOW STATE RESTORE — rehydrate pose/camera/settings saved
+// in the ComfyUI workflow by the host node widget.
+// ============================================================
+function arrayIsVector(value, length = 3) {
+    return Array.isArray(value) && value.length >= length && value.slice(0, length).every(Number.isFinite);
+}
+
+
+function characterIndexFromState(objectState) {
+    if (!objectState) return null;
+    if (objectState.is_character && Number.isFinite(objectState.character_index)) {
+        return Math.max(1, Math.min(MAX_BUILTIN_CHARACTERS, Math.round(objectState.character_index)));
+    }
+    if (objectState.is_character === false) return null;
+    if (objectState.root_name === "BodyMannequin" || /mannequin/i.test(objectState.name || "")) return 1;
+    return null;
+}
+
+function objectMatchesState(item, objectState) {
+    if (!item || !objectState) return false;
+    if (objectState.object_id && String(item.id) === String(objectState.object_id)) return true;
+    const characterIndex = characterIndexFromState(objectState);
+    if (characterIndex !== null || item.isPoserCharacter) {
+        return item.isPoserCharacter === true && item.characterIndex === characterIndex;
+    }
+    if (objectState.asset_id) return item.assetId === objectState.asset_id;
+    return item.name === objectState.name ||
+        item.root.name === objectState.root_name ||
+        item.root.name === objectState.name;
+}
+
+function disposeMaterial(material) {
+    Object.values(material).forEach((value) => {
+        if (value?.isTexture) value.dispose();
+    });
+    material.dispose?.();
+}
+
+function disposeObject3D(root) {
+    const materials = new Set();
+    root.traverse((object) => {
+        object.geometry?.dispose?.();
+        materialList(object.material).forEach((material) => materials.add(material));
+        materialList(object.userData?.poser3dOriginalMaterial).forEach((material) => materials.add(material));
+    });
+    materials.forEach((material) => {
+        if (material !== neutralClayMaterial) disposeMaterial(material);
+    });
+}
+
+function removeRegistryItem(item) {
+    scene.remove(item.root);
+    disposeObject3D(item.root);
+    const index = sceneRegistry.indexOf(item);
+    if (index !== -1) sceneRegistry.splice(index, 1);
+    if (activeItem === item) setActiveItem(null);
+    if (bodyItem === item) bodyItem = builtInCharacters()[0] || null;
+    if (item.assetId && !sceneRegistry.some((entry) => entry.assetId === item.assetId)) {
+        retainOrphanedAsset(item.assetId);
+    }
+}
+
+function ensureWorkflowAssets(sceneData) {
+    const assets = sceneData.assets || {};
+    let waiting = false;
+    (sceneData.objects || []).forEach((objectState) => {
+        const assetId = objectState.asset_id;
+        if (!assetId) return;
+        if (sceneRegistry.some((item) => item.assetId === assetId)) {
+            clearAssetRestoreIssue(`missing-${assetId}`);
+            return;
+        }
+        const asset = assets[assetId] || portableAssets.get(assetId);
+        const objectName = objectState.name || asset?.file_name || asset?.name || assetId;
+        if (!asset?.data_url) {
+            waiting = true;
+            const reason = objectState.asset_report?.portability_warning || asset?.omitted_reason || "the workflow does not contain embedded asset data for this object";
+            warnAssetRestoreOnce(
+                `missing-${assetId}`,
+                `${objectName} cannot be restored: ${reason}`,
+                { object_name: objectName, asset_id: assetId, reason }
+            );
+            return;
+        }
+        clearAssetRestoreIssue(`missing-${assetId}`);
+        const externalWarning = objectState.asset_report?.portability_warning || "";
+        if ((objectState.asset_report?.external_dependency_count || 0) > 0 || /external \.gltf/i.test(externalWarning)) {
+            warnAssetRestoreOnce(
+                `external-${assetId}`,
+                `${objectName} cannot be fully restored: ${externalWarning || "external asset dependencies are not embedded in the workflow"}`,
+                { object_name: objectName, asset_id: assetId, reason: externalWarning }
+            );
+        }
+        if (!pendingAssetLoads.has(assetId)) {
+            pendingAssetLoads.add(assetId);
+            portableAssets.set(assetId, { ...asset });
+            loadModelAsset(asset.data_url, modelExtension(asset.file_name || asset.name), (loadedModel) => {
+                pendingAssetLoads.delete(assetId);
+                insertGLTFIntoScene(loadedModel, asset.name || objectState.name || "Model", false, asset.name || objectState.name || "Model", assetId, asset.file_name || null);
+            }, (error) => {
+                pendingAssetLoads.delete(assetId);
+                console.warn("3D Poser workflow model restore failed:", error);
+            });
+        }
+        waiting = true;
+    });
+    return !waiting;
+}
+
+function ensurePrimitivesForScene(sceneData) {
+    const objectStates = Array.isArray(sceneData.objects) ? sceneData.objects : [];
+    objectStates.forEach((objectState) => {
+        const kind = String(objectState?.primitive_type || "").toLowerCase();
+        if (!PRIMITIVE_TYPES.has(kind)) return;
+        if (sceneRegistry.some((item) => objectMatchesState(item, objectState))) return;
+        addPrimitive(kind, {
+            objectId: objectState.object_id,
+            position: objectState.position,
+            markDirty: false,
+            announce: false
+        });
+    });
+}
+
+function reconcileSceneObjects(sceneData) {
+    const objectStates = Array.isArray(sceneData.objects) ? sceneData.objects : [];
+    [...sceneRegistry].forEach((item) => {
+        if (!objectStates.some((objectState) => objectMatchesState(item, objectState))) {
+            removeRegistryItem(item);
+        }
+    });
+    refreshSceneGraph();
+}
+
+function ensureCharactersForScene(sceneData) {
+    const objectStates = Array.isArray(sceneData.objects) ? sceneData.objects : [];
+    const characterEntries = [];
+    const seenIndexes = new Set();
+    objectStates.forEach((objectState) => {
+        const characterIndex = characterIndexFromState(objectState);
+        if (characterIndex === null || seenIndexes.has(characterIndex)) return;
+        seenIndexes.add(characterIndex);
+        characterEntries.push({ objectState, characterIndex });
+    });
+
+    setDesiredCharacterCount(characterEntries.length);
+    if (!characterEntries.length) return bodyLoadsPending === 0;
+
+    const fallbackVariant = BODY_VARIANTS[sceneData.body?.variant] ? sceneData.body.variant : currentBodyKey;
+    let waiting = false;
+    characterEntries.forEach(({ objectState, characterIndex }) => {
+        const desiredBody = BODY_VARIANTS[objectState.body_variant] ? objectState.body_variant : fallbackVariant;
+        const existing = builtInCharacters().find((item) => item.characterIndex === characterIndex);
+        if (!existing) {
+            loadBodyVariant(desiredBody, null, {
+                characterIndex,
+                resetCamera: false,
+                countWhilePending: true
+            });
+            waiting = true;
+            return;
+        }
+        if (existing.bodyVariant !== desiredBody) {
+            replaceCharacterBody(existing, desiredBody, { resetCamera: false });
+            waiting = true;
+        }
+    });
+
+    return !waiting && bodyLoadsPending === 0;
+}
+
+function updateBackgroundControls(hasBackground) {
+    if (btnBgRemove) btnBgRemove.style.display = hasBackground ? "" : "none";
+    if (btnBgExportToggle) btnBgExportToggle.style.display = hasBackground ? "" : "none";
+    if (btnBgLoad) btnBgLoad.style.opacity = hasBackground ? "0.65" : "";
+    if (btnFitBackgroundResolution) btnFitBackgroundResolution.disabled = !hasBackground;
+}
+
+function restoreBackgroundState(sceneData) {
+    const background = sceneData.background || {};
+    if (!background.present) {
+        if (currentBgBase64) {
+            scene.background = SCENE_BG_SOLID;
+            currentBgBase64 = "";
+            if (currentBgAsset) retainOrphanedAsset(currentBgAsset.id);
+            currentBgAsset = null;
+        }
+        bgExportEnabled = false;
+        updateBackgroundControls(false);
+        return;
+    }
+
+    const asset = (sceneData.assets || {})[background.asset_id] || portableAssets.get(background.asset_id);
+    if (!asset?.data_url) {
+        const objectName = background.file_name || "background image";
+        const reason = asset?.omitted_reason || "the workflow does not contain embedded image data for the background";
+        warnAssetRestoreOnce(
+            `missing-${background.asset_id || "background"}`,
+            `${objectName} cannot be restored: ${reason}`,
+            { object_name: objectName, asset_id: background.asset_id || "background", reason }
+        );
+        return;
+    }
+
+    const key = `${asset.id}:${asset.size}:${asset.data_url.length}`;
+    if (restoredBackgroundKey !== key || currentBgBase64 !== asset.data_url) {
+        restoredBackgroundKey = key;
+        currentBgBase64 = asset.data_url;
+        currentBgAsset = { ...asset };
+        unretainOrphanedAsset(asset.id);
+        portableAssets.set(asset.id, currentBgAsset);
+        new THREE.TextureLoader().load(asset.data_url, (texture) => {
+            if (currentBgAsset) {
+                currentBgAsset.width = currentBgAsset.width || texture.image?.naturalWidth || texture.image?.width || null;
+                currentBgAsset.height = currentBgAsset.height || texture.image?.naturalHeight || texture.image?.height || null;
+            }
+            scene.background = texture;
+            markSceneDirty();
+        }, undefined, (error) => {
+            console.warn("3D Poser workflow background restore failed:", error);
+        });
+    }
+
+    bgExportEnabled = background.include_in_export === true;
+    if (btnBgExportToggle) {
+        btnBgExportToggle.classList.toggle("bg-export-toggle--on", bgExportEnabled);
+        btnBgExportToggle.title = bgExportEnabled ?
+            "Background INCLUDED in export — click to disable" :
+            "Include background in export for ComfyUI";
+    }
+    updateBackgroundControls(true);
+}
+
+function restoreSceneState(sceneData) {
+    if (!sceneData || !["poser3d-scene/v1"].includes(sceneData.schema)) return true;
+
+    const render = sceneData.render || {};
+    if (resSelector && render.width && render.height) {
+        ensureResolutionOption(Math.round(render.width), Math.round(render.height));
+        updateResolution();
+    }
+
+    const light = sceneData.lighting || {};
+    if (Number.isFinite(light.key_intensity) && lightSlider) {
+        lightSlider.value = light.key_intensity;
+        dirLight.intensity = light.key_intensity;
+        ambientLight.intensity = Number.isFinite(light.ambient_intensity) ? light.ambient_intensity : light.key_intensity * 0.5;
+        if (lightValEl) lightValEl.innerText = Number(light.key_intensity).toFixed(1);
+    }
+
+    if (sceneData.materials && typeof sceneData.materials === "object") {
+        const mode = sceneData.materials.mode || (sceneData.materials.keep_original === false ? "clay" : "original");
+        setMaterialMode(mode, { silent: true });
+    }
+
+    if (sceneData.lens && window.LensCamera?.setState) {
+        window.LensCamera.setState(sceneData.lens);
+    }
+
+    if (sceneData.render_camera && typeof sceneData.render_camera === "object") {
+        const renderState = sceneData.render_camera;
+        setRenderCameraLocked(renderState.locked === true, { markDirty: false, announce: false });
+        if (arrayIsVector(renderState.position)) renderCamera.position.fromArray(renderState.position.slice(0, 3));
+        if (Array.isArray(renderState.quaternion) && renderState.quaternion.length >= 4) renderCamera.quaternion.fromArray(renderState.quaternion.slice(0, 4));
+        if (Number.isFinite(renderState.fov)) renderCamera.fov = renderState.fov;
+        renderCamera.aspect = targetWidth / targetHeight;
+        renderCamera.updateProjectionMatrix();
+        renderCamera.updateMatrixWorld(true);
+        syncRenderCameraState();
+    } else {
+        setRenderCameraLocked(false, { markDirty: false, announce: false });
+    }
+
+    restoreBackgroundState(sceneData);
+
+    if (!ensureWorkflowAssets(sceneData)) return false;
+    ensurePrimitivesForScene(sceneData);
+    reconcileSceneObjects(sceneData);
+    if (!ensureCharactersForScene(sceneData)) return false;
+
+    if (Array.isArray(sceneData.objects)) {
+        let objectLockChanged = false;
+        sceneData.objects.forEach((objectState) => {
+            const item = sceneRegistry.find((entry) => objectMatchesState(entry, objectState));
+            if (!item) return;
+            adoptObjectId(item, objectState.object_id);
+            const wasLocked = item.locked === true;
+            item.semanticTag = cleanObjectText(objectState.semantic_tag, 80);
+            item.role = cleanObjectText(objectState.role, 80);
+            item.description = cleanObjectText(objectState.description, 240);
+            item.locked = objectState.locked === true;
+            if (typeof objectState.primitive_type === "string" && PRIMITIVE_TYPES.has(objectState.primitive_type)) item.primitiveType = objectState.primitive_type;
+            objectLockChanged = objectLockChanged || wasLocked !== item.locked;
+            if (arrayIsVector(objectState.position)) item.root.position.fromArray(objectState.position.slice(0, 3));
+            if (arrayIsVector(objectState.quaternion, 4)) item.root.quaternion.fromArray(objectState.quaternion.slice(0, 4));
+            if (arrayIsVector(objectState.scale)) item.root.scale.fromArray(objectState.scale.slice(0, 3));
+            if (typeof objectState.pose_label === "string" || objectState.pose_label === null) item.poseLabel = objectState.pose_label || null;
+            if (typeof objectState.visible === "boolean") item.root.visible = objectState.visible;
+            item.boneMap = normalizeBoneMapValue(objectState.bone_map);
+            refreshItemAssetReport(item);
+            if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
+        });
+        if (objectLockChanged) window.dispatchEvent(new CustomEvent("poser3d:object-lock-changed"));
+    }
+
+    if (sceneData.active_object) {
+        const activeState = sceneData.active_object;
+        const item = sceneRegistry.find((entry) => objectMatchesState(entry, activeState));
+        if (item) setActiveItem(item);
+    }
+
+    const rig = sceneData.rig || {};
+    const rigNeeded = rig.active && Array.isArray(rig.bones) && rig.bones.length > 0;
+    if (rigNeeded) {
+        const applied = window.SkeletonRig?.applyPoseMetadata?.(rig);
+        if (!applied) return false;
+    }
+
+    const cameraState = sceneData.camera || {};
+    if (arrayIsVector(cameraState.position)) camera.position.fromArray(cameraState.position.slice(0, 3));
+    if (arrayIsVector(cameraState.target)) controls.target.fromArray(cameraState.target.slice(0, 3));
+
+    const building = sceneData.scene_building || {};
+    if (typeof building.grid_snap === "boolean") {
+        gridSnapEnabled = building.grid_snap;
+        if (gridSnapToggle) gridSnapToggle.checked = gridSnapEnabled;
+    }
+    if (building.plan_view === true || planViewEnabled) {
+        setPlanViewEnabled(building.plan_view === true, { announce: false, markDirty: false });
+    }
+
+    const constraintState = sceneData.constraints || {};
+    sceneConstraints = Array.isArray(constraintState.constraints)
+        ? constraintState.constraints.map((entry) => ({ ...entry, residual: 0 }))
+        : [];
+    setLayoutAidsVisible(constraintState.layout_aids_enabled === true, { markDirty: false });
+    applySceneConstraints();
+
+    sceneRegistry.forEach((entry) => entry.root.updateMatrixWorld(true));
+    updateFacingControls();
+    updateChildSizeControls();
+    controls.update();
+    return true;
+}
+
+function beginSceneRestore(sceneData) {
+    let attempts = 0;
+    const tryRestore = () => {
+        attempts += 1;
+        let done = false;
+        try {
+            done = restoreSceneState(sceneData);
+        } catch (err) {
+            console.warn("3D Poser scene restore failed:", err);
+        }
+        if (done) {
+            clearInterval(timer);
+            // Initial fallback model loads can finish just after the first
+            // successful pass; reconcile once more before settling.
+            setTimeout(() => {
+                try { restoreSceneState(sceneData); } catch (err) { console.warn("3D Poser final scene reconcile failed:", err); }
+            }, 1000);
+            markSceneDirty();
+            showStatus("Workflow pose restored.");
+        } else if (attempts >= 30) {
+            clearInterval(timer);
+            console.warn("3D Poser scene restore timed out waiting for the model/rig.");
+        }
+    };
+    const timer = setInterval(tryRestore, 400);
+    setTimeout(tryRestore, 100);
+}
+
+window.addEventListener("message", (event) => {
+    if (event.data?.type === "poser3d:restore_scene" && event.data.scene) {
+        beginSceneRestore(event.data.scene);
+    }
+});
+
