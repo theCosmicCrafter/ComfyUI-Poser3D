@@ -392,11 +392,16 @@ function applyLookAtConstraint(constraint) {
 }
 
 function applySceneConstraints() {
-    sceneConstraints.forEach((constraint) => {
-        if (constraint.type === "attachment") applyAttachmentConstraint(constraint);
-        else if (constraint.type === "contact") applyContactConstraint(constraint);
-        else if (constraint.type === "look_at") applyLookAtConstraint(constraint);
-    });
+    // Constraint types can depend on one another in either creation order. A
+    // second fixed-point pass lets bone constraints settle before dependent
+    // attachments are positioned and measured.
+    for (let pass = 0; pass < 2; pass++) {
+        sceneConstraints.forEach((constraint) => {
+            if (constraint.type === "attachment") applyAttachmentConstraint(constraint);
+            else if (constraint.type === "contact") applyContactConstraint(constraint);
+            else if (constraint.type === "look_at") applyLookAtConstraint(constraint);
+        });
+    }
 }
 
 function characterLayoutRegions() {

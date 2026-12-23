@@ -45,6 +45,23 @@ def main():
             };
         }""")
 
+        # Attach a prop before creating camera gaze so the constraint order is attachment -> look_at.
+        setup["head_prop"] = page.evaluate("""(hostId) => {
+            const item = sceneRegistry.find((entry) => String(entry.id) === String(hostId));
+            let headBone = null;
+            item.root.traverse((obj) => { if (!headBone && obj.isBone && /^head$/i.test(obj.name)) headBone = obj; });
+            const headPos = headBone.getWorldPosition(new THREE.Vector3());
+            const prop = window.Poser3DPrimitives.add('box', {
+                position: headPos.add(new THREE.Vector3(0.12, 0.02, 0.03)).toArray(),
+                objectId: 'head-attached-prop',
+                markDirty: false,
+                announce: false
+            });
+            const attached = window.Poser3DConstraints.createAttachment(String(prop.id), 'head', { hostObjectId: hostId });
+            return { propId: String(prop.id), attached };
+        }""", setup["hostId"])
+        assert setup["head_prop"]["attached"]["ok"] is True, setup["head_prop"]
+
         # 1. Aim at camera (in front of character) -> should not clamp
         cam_res = page.evaluate("""() => {
             const res = window.Poser3DConstraints.setLookAt('camera');
@@ -53,6 +70,34 @@ def main():
         }""")
         assert cam_res["res"]["ok"] is True, cam_res
         assert cam_res["diag"]["look_at_count"] == 1, cam_res
+
+        # Attachment-first ordering must not leave the prop behind after gaze moves the head.
+        order_res = page.evaluate("""(propId) => {
+            const originalCameraPos = camera.position.clone();
+            camera.position.set(4.5, 1.7, 2.2);
+            window.Poser3DConstraints.apply();
+            const item = builtInCharacters()[0];
+            const prop = sceneRegistry.find((entry) => String(entry.id) === String(propId));
+            let headBone = null;
+            item.root.traverse((obj) => { if (!headBone && obj.isBone && /^head$/i.test(obj.name)) headBone = obj; });
+            headBone.updateMatrixWorld(true);
+            const attachment = window.Poser3DConstraints.list().find((entry) => entry.type === 'attachment' && entry.object_id === String(propId));
+            const desired = new THREE.Vector3().fromArray(attachment.offset_position).applyMatrix4(headBone.matrixWorld);
+            const actual = prop.root.getWorldPosition(new THREE.Vector3());
+            const constraintTypes = window.Poser3DConstraints.list().map((entry) => entry.type);
+            const measuredResidual = actual.distanceTo(desired);
+            camera.position.copy(originalCameraPos);
+            controls.update();
+            window.Poser3DConstraints.apply();
+            return {
+                constraintTypes,
+                measuredResidual,
+                diagnostics: window.Poser3DConstraints.diagnostics()
+            };
+        }""", setup["head_prop"]["propId"])
+        assert order_res["constraintTypes"].index("attachment") < order_res["constraintTypes"].index("look_at"), order_res
+        assert order_res["measuredResidual"] < 0.002, order_res
+        assert order_res["diagnostics"]["max_attachment_residual"] < 0.002, order_res
 
         # 2. Aim at box behind character -> must clamp yaw within ±65° and stay stable across frames
         box_res1 = page.evaluate("""(targetId) => {
