@@ -616,7 +616,7 @@
         return { restPose, restPoseByUuid };
     }
 
-    function buildCanonicalFrames(slots, restPose, forwardWorld, root) {
+    function buildCanonicalFrames(slots, restPoseByUuid, forwardWorld, root) {
         const frames = {};
         const scaleAnomalies = [];
         Object.entries(slots).forEach(([slot, bone]) => {
@@ -647,7 +647,8 @@
                 hasNonUniformScale: flags.hasNonUniformScale,
                 hasNegativeScale: flags.hasNegativeScale
             };
-            if (restPose[bone.name]) restPose[bone.name].worldQuaternion.copy(boneRestWorldQuat);
+            const rest = restPoseByUuid[bone.uuid];
+            if (rest) rest.worldQuaternion.copy(boneRestWorldQuat);
         });
         return { frames, scaleAnomalies };
     }
@@ -730,7 +731,7 @@
         restForwardWorld.normalize();
 
         const { restPose, restPoseByUuid } = captureRestPose(bones, slots, boneToSlot, charLeftWorld, root);
-        const { frames, scaleAnomalies } = buildCanonicalFrames(slots, restPose, restForwardWorld, root);
+        const { frames, scaleAnomalies } = buildCanonicalFrames(slots, restPoseByUuid, restForwardWorld, root);
         const adapter = createRigAdapter(slots, frames);
         const restLimbLengths = {
             leftArm: measurePair(slots, "LeftArm", "LeftForeArm", "LeftHand"),

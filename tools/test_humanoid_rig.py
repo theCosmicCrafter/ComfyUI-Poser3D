@@ -258,6 +258,17 @@ def main():
             const duplicateFirstError = duplicateFirstOriginal.angleTo(duplicateFixture.first.quaternion);
             const duplicateSecondError = duplicateSecondOriginal.angleTo(duplicateFixture.second.quaternion);
 
+            duplicateFixture.first.quaternion.setFromEuler(new THREE.Euler(0.35, 0.1, 0));
+            duplicateFixture.second.quaternion.setFromEuler(new THREE.Euler(0, -0.2, 0.45));
+            duplicateFixture.root.updateMatrixWorld(true);
+            const reassignedDuplicateRig = api.build(duplicateFixture.root, { left_elbow: 'LeftArm' });
+            const reassignedFirstRestError = reassignedDuplicateRig.restPoseByUuid[duplicateFixture.first.uuid].worldQuaternion.angleTo(
+                api.extractWorldRotationQuat(duplicateFixture.first, new THREE.Quaternion())
+            );
+            const reassignedSecondRestError = reassignedDuplicateRig.restPoseByUuid[duplicateFixture.second.uuid].worldQuaternion.angleTo(
+                api.extractWorldRotationQuat(duplicateFixture.second, new THREE.Quaternion())
+            );
+
             const armatureFixture = makeArmatureRootFixture();
             const armatureRig = api.build(armatureFixture.root, {});
             const rootOnly = new THREE.Bone();
@@ -337,7 +348,11 @@ def main():
                     firstUuid: duplicateFixture.first.uuid,
                     secondUuid: duplicateFixture.second.uuid,
                     firstError: duplicateFirstError,
-                    secondError: duplicateSecondError
+                    secondError: duplicateSecondError,
+                    reassignedFirstSlot: reassignedDuplicateRig.boneToSlot.get(duplicateFixture.first) || null,
+                    reassignedSecondSlot: reassignedDuplicateRig.boneToSlot.get(duplicateFixture.second) || null,
+                    reassignedFirstRestError,
+                    reassignedSecondRestError
                 },
                 armatureRoot: {
                     hipsUuid: armatureRig.getBone('Hips')?.uuid || null,
@@ -426,6 +441,10 @@ def main():
     assert duplicate_bones["slotUuid"] != duplicate_bones["secondUuid"], duplicate_bones
     assert duplicate_bones["firstError"] < 1e-8, duplicate_bones
     assert duplicate_bones["secondError"] < 1e-8, duplicate_bones
+    assert duplicate_bones["reassignedFirstSlot"] == "LeftForeArm", duplicate_bones
+    assert duplicate_bones["reassignedSecondSlot"] == "LeftArm", duplicate_bones
+    assert duplicate_bones["reassignedFirstRestError"] < 1e-8, duplicate_bones
+    assert duplicate_bones["reassignedSecondRestError"] < 1e-8, duplicate_bones
 
     armature_root = result["armatureRoot"]
     assert armature_root["hipsUuid"] == armature_root["pelvisUuid"], armature_root
