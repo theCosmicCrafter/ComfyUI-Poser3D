@@ -228,6 +228,7 @@ def main():
                     forward: builtIn.restForwardWorld.toArray(),
                     up: builtIn.restUpWorld.toArray(),
                     fingerChainLengths: builtIn.appendageChains.fingers.left_index,
+                    spineLengths: builtIn.restSpineLengths,
                     restArm: builtIn.restLimbLengths.leftArm
                 },
                 mixamo: {
@@ -296,6 +297,8 @@ def main():
     assert abs(sum(v * v for v in built_in["forward"]) - 1) < 1e-6, built_in
     assert built_in["up"] == [0, 1, 0], built_in
     assert len(built_in["fingerChainLengths"]) == 2, built_in
+    assert len(built_in["spineLengths"]) == 3, built_in
+    assert all(length > 0 for length in built_in["spineLengths"]), built_in
     assert built_in["restArm"]["upper"] > 0 and built_in["restArm"]["lower"] > 0, built_in
 
     mixamo = result["mixamo"]

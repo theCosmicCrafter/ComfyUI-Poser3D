@@ -530,11 +530,11 @@
     }
 
     function measureChainLengths(bones) {
+        const chain = bones.filter(Boolean);
         const lengths = [];
-        for (let index = 0; index < bones.length - 1; index += 1) {
-            if (!bones[index] || !bones[index + 1]) continue;
-            lengths.push(bones[index].getWorldPosition(new THREE.Vector3()).distanceTo(
-                bones[index + 1].getWorldPosition(new THREE.Vector3())
+        for (let index = 0; index < chain.length - 1; index += 1) {
+            lengths.push(chain[index].getWorldPosition(new THREE.Vector3()).distanceTo(
+                chain[index + 1].getWorldPosition(new THREE.Vector3())
             ));
         }
         return lengths;
