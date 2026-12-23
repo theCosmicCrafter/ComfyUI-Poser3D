@@ -20,6 +20,7 @@
     var isSkelVisualEnabled = true;
     var currentMode = "rotate";      // "rotate", "translate", "scale"
     var isDraggingGizmo = false;
+    var gizmoDragChanged = false;
     var skinnedMeshes = [];          // SkinnedMesh objects found in the model
     var originalTransforms = {};     // Original bone pose {boneName: {pos, rot, scl}}
     var isIKEnabled = false;         // Inverse kinematics state
@@ -27,6 +28,7 @@
     var skeletonRaycaster = new THREE.Raycaster();
     var skeletonMouse = new THREE.Vector2();
     var jointSelectionDown = null;
+    var skinPickCycle = null;
 
     var selectedBone = null;           // Primary bone (for single-bone gizmo/UI)
     var selectedBoneB = null;          // Second selected bone (for pair linking)
@@ -927,6 +929,73 @@
         return false;
     }
 
+    function skinSelectionTargets() {
+        if (!window.Poser3DSkinSelection || typeof sceneRegistry === "undefined") return [];
+        return sceneRegistry
+            .filter(function (item) {
+                return item && item.root && item.humanoidRig && item.locked !== true;
+            })
+            .map(function (item) {
+                return {
+                    id: item.id,
+                    item: item,
+                    root: item.root,
+                    humanoidRig: item.humanoidRig
+                };
+            });
+    }
+
+    function skinPickKey(results) {
+        return results.map(function (result) {
+            return result.target.id + ":" + result.bone.uuid;
+        }).join("|");
+    }
+
+    function handleSkinSelection(event) {
+        if (!window.Poser3DSkinSelection) return false;
+
+        var rect = renderer.domElement.getBoundingClientRect();
+        skeletonMouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        skeletonMouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        skeletonRaycaster.setFromCamera(skeletonMouse, camera);
+
+        var results = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(skeletonRaycaster, skinSelectionTargets());
+        if (!results.length) {
+            skinPickCycle = null;
+            return false;
+        }
+
+        var key = skinPickKey(results);
+        var index = 0;
+        if (!event.shiftKey && skinPickCycle && skinPickCycle.key === key &&
+                Math.hypot(event.clientX - skinPickCycle.x, event.clientY - skinPickCycle.y) <= 5) {
+            index = (skinPickCycle.index + 1) % results.length;
+        }
+
+        var chosen = results[index];
+        skinPickCycle = {
+            key: key,
+            index: index,
+            x: event.clientX,
+            y: event.clientY
+        };
+
+        var bone = chosen.bone;
+        if (!bone || !bone.isBone) return false;
+        var item = chosen.target.item;
+        if (item && typeof activeItem !== "undefined" && item !== activeItem && typeof setActiveItem === "function") {
+            setActiveItem(item);
+        }
+        if (item && item.locked === true) return false;
+
+        if (event.shiftKey) {
+            toggleBoneSelection(bone, null);
+        } else {
+            selectBone(bone, null);
+        }
+        return true;
+    }
+
     // ============================================================
     // SELECTION AND MULTI-SELECTION LOGIC
     // ============================================================
@@ -1078,6 +1147,7 @@
 
         transformCtrl.addEventListener("mouseDown", function () {
             isDraggingGizmo = true;
+            gizmoDragChanged = false;
             controls.enabled = false;
         });
 
@@ -1087,6 +1157,7 @@
         });
 
         transformCtrl.addEventListener("change", function () {
+            if (isDraggingGizmo) gizmoDragChanged = true;
             if (selectedBone && isDraggingGizmo) {
                 if (isIKEnabled && currentMode === "translate") {
                     // Try to recover the current translation requested by the gizmo
@@ -1136,11 +1207,14 @@
             return;
         }
         
-        if (!isSkeletonActive || !isSkelVisualEnabled || activeObjectIsLocked()) return;
+        if (!isSkelVisualEnabled) return;
 
-        // If we get here, either there is no gizmo or the click was outside it
-        var handled = handleJointSelection(event);
-        if (!handled && !event.shiftKey) {
+        // Joint helpers belong to the active rig, but surface picking can still
+        // activate another rigged character (including when the active object is locked).
+        var handled = false;
+        if (isSkeletonActive && !activeObjectIsLocked()) handled = handleJointSelection(event);
+        if (!handled) handled = handleSkinSelection(event);
+        if (!handled && !event.shiftKey && !activeObjectIsLocked()) {
             // Clicking empty space without Shift deselects bone A (and hides the panel)
             deselectBone();
         }
@@ -1149,7 +1223,7 @@
     function setupEventListeners() {
         renderer.domElement.addEventListener("pointerdown", function (event) {
             if (event.button !== 0) return;
-            if (!isSkeletonActive || !isSkelVisualEnabled) {
+            if (!isSkelVisualEnabled) {
                 jointSelectionDown = null;
                 return;
             }
@@ -1165,9 +1239,9 @@
             var down = jointSelectionDown;
             jointSelectionDown = null;
             if (!down || down.pointerId !== event.pointerId) return;
-            if (!isSkeletonActive || !isSkelVisualEnabled) return;
+            if (!isSkelVisualEnabled) return;
             if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) return;
-            if (isDraggingGizmo || ikDragTarget) return;
+            if ((isDraggingGizmo && gizmoDragChanged) || ikDragTarget) return;
             onSkeletonMouseDown(event);
         });
 
@@ -3441,6 +3515,8 @@
         getLastBuiltinPoseValidation: function () { return lastBuiltinPoseValidation; },
         isVisible: function () { return isSkelVisualEnabled; },
         isActive: function () { return isSkeletonActive; },
+        getSelectedBoneName: function () { return selectedBone ? selectedBone.name : null; },
+        getSelectedBoneNames: function () { return selectedBonesGroup.map(function (bone) { return bone.name; }); },
         getPoseMetadata: getPoseMetadata,
         applyPoseMetadata: applyPoseMetadata,
         exportCurrentPoseJSON: exportCurrentPoseJSON,
