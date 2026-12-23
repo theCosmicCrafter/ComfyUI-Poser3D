@@ -659,6 +659,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     item.animationClips = Array.isArray(gltf?.animations) ? gltf.animations.slice() : [];
     item.boneMap = item.boneMap || {};
     item.sourceFileName = sourceFileName;
+    item.humanoidRig = window.Poser3DHumanoidRig?.build?.(rootGroup, item.boneMap) || null;
     item.assetReport = inspectLoadedAsset(gltf, rootGroup, assetId, storageName, item.boneMap, sourceFileName);
     applyMaterialModeToItem(item, currentMaterialMode());
 

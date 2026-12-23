@@ -107,6 +107,11 @@ function registryItemFromReference(reference) {
 
 function refreshItemAssetReport(item) {
     if (!item?.root) return;
+    if (window.Poser3DHumanoidRig) {
+        item.humanoidRig = item.humanoidRig
+            ? window.Poser3DHumanoidRig.remap(item.humanoidRig, item.boneMap || {})
+            : window.Poser3DHumanoidRig.build(item.root, item.boneMap || {});
+    }
     item.assetReport = inspectLoadedAsset(
         { animations: Array.isArray(item.animationClips) ? item.animationClips : [] },
         item.root,
