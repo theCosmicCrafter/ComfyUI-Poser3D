@@ -139,6 +139,27 @@ def main():
                 return { root, bone };
             }
 
+            function makeDuplicateBoneFixture() {
+                const root = new THREE.Group();
+                const hips = new THREE.Bone();
+                hips.name = 'Hips';
+                root.add(hips);
+                const first = new THREE.Bone();
+                first.name = 'LeftArm';
+                first.position.set(0.2, 0.2, 0);
+                hips.add(first);
+                const firstChild = new THREE.Bone();
+                firstChild.name = 'LeftForeArm';
+                firstChild.position.set(0.2, 0, 0);
+                first.add(firstChild);
+                const second = new THREE.Bone();
+                second.name = 'LeftArm';
+                second.position.set(-0.2, 0.2, 0);
+                hips.add(second);
+                root.updateMatrixWorld(true);
+                return { root, first, second };
+            }
+
             const item = builtInCharacters()[0];
             const builtIn = api.build(item.root, item.boneMap || {});
             const before = captureLocal(item.root);
@@ -213,6 +234,17 @@ def main():
             const constructorApplied = constructorRig.applyRestPose();
             const constructorRestoreError = constructorOriginal.angleTo(constructorFixture.bone.quaternion);
 
+            const duplicateFixture = makeDuplicateBoneFixture();
+            const duplicateRig = api.build(duplicateFixture.root, {});
+            const duplicateFirstOriginal = duplicateFixture.first.quaternion.clone();
+            const duplicateSecondOriginal = duplicateFixture.second.quaternion.clone();
+            duplicateFixture.first.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.2));
+            duplicateFixture.second.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.3));
+            duplicateFixture.root.updateMatrixWorld(true);
+            duplicateRig.applyRestPose();
+            const duplicateFirstError = duplicateFirstOriginal.angleTo(duplicateFixture.first.quaternion);
+            const duplicateSecondError = duplicateSecondOriginal.angleTo(duplicateFixture.second.quaternion);
+
             return {
                 constants: {
                     canonical: api.CANONICAL_SLOTS.length,
@@ -272,6 +304,13 @@ def main():
                     slotCount: Object.keys(constructorRig.slots).length,
                     applied: constructorApplied,
                     restoreError: constructorRestoreError
+                },
+                duplicateBones: {
+                    slotUuid: duplicateRig.getBone('LeftArm')?.uuid || null,
+                    firstUuid: duplicateFixture.first.uuid,
+                    secondUuid: duplicateFixture.second.uuid,
+                    firstError: duplicateFirstError,
+                    secondError: duplicateSecondError
                 }
             };
         }""")
@@ -343,6 +382,12 @@ def main():
     assert constructor_bone["slotCount"] == 0, constructor_bone
     assert constructor_bone["applied"] == 1, constructor_bone
     assert constructor_bone["restoreError"] < 1e-8, constructor_bone
+
+    duplicate_bones = result["duplicateBones"]
+    assert duplicate_bones["slotUuid"] == duplicate_bones["firstUuid"], duplicate_bones
+    assert duplicate_bones["slotUuid"] != duplicate_bones["secondUuid"], duplicate_bones
+    assert duplicate_bones["firstError"] < 1e-8, duplicate_bones
+    assert duplicate_bones["secondError"] < 1e-8, duplicate_bones
 
     print(json.dumps(result))
 

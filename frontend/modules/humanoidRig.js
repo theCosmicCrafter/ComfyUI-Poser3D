@@ -240,12 +240,15 @@
 
     function validateRigBones(bones, boneMap = null) {
         const slotToBoneName = Object.create(null);
+        const slotToBoneIndex = Object.create(null);
         const usedBoneNames = new Set();
         const availableBoneNames = bones.map((bone) => bone.name);
 
         function assign(slot, bone) {
-            if (!slot || !bone || slotToBoneName[slot] || usedBoneNames.has(bone.name)) return false;
+            const boneIndex = bones.indexOf(bone);
+            if (!slot || !bone || boneIndex < 0 || slotToBoneName[slot] || usedBoneNames.has(bone.name)) return false;
             slotToBoneName[slot] = bone.name;
+            slotToBoneIndex[slot] = boneIndex;
             usedBoneNames.add(bone.name);
             return true;
         }
@@ -268,7 +271,7 @@
             assign(resolveAliasSlot(bone.name), bone);
         });
 
-        const spine1 = bones.find((bone) => bone.name === slotToBoneName.Spine1);
+        const spine1 = bones[slotToBoneIndex.Spine1];
         if (spine1 && !slotToBoneName.Spine2 && normalizeBoneName(spine1.name) === "chest") {
             const childNames = (spine1.children || []).map((child) => normalizeBoneName(child.name));
             const carriesUpperBody = childNames.some((name) => (
@@ -277,6 +280,8 @@
             if (carriesUpperBody) {
                 delete slotToBoneName.Spine1;
                 slotToBoneName.Spine2 = spine1.name;
+                slotToBoneIndex.Spine2 = slotToBoneIndex.Spine1;
+                delete slotToBoneIndex.Spine1;
             }
         }
 
@@ -297,6 +302,7 @@
             requiredTotal: REQUIRED_SLOTS.length,
             hasFingers: FINGER_SLOTS.some((slot) => Boolean(slotToBoneName[slot])),
             slotToBoneName,
+            slotToBoneIndex,
             availableBoneNames
         };
     }
@@ -562,7 +568,7 @@
         bones.forEach((bone) => {
             const worldPosition = bone.getWorldPosition(new THREE.Vector3());
             const worldQuaternion = extractWorldRotationQuat(bone, new THREE.Quaternion());
-            const slot = boneToSlot[bone.name];
+            const slot = boneToSlot.get(bone);
             const preferredChildSlot = slot ? PREFERRED_CHILD_SLOT[slot] : null;
             const childBone = (preferredChildSlot && slots[preferredChildSlot]) || firstBoneChild(bone);
             const twistAxisLocal = new THREE.Vector3(0, 1, 0);
@@ -688,14 +694,13 @@
         root.updateMatrixWorld(true);
         const bones = collectBones(root);
         const validation = validateRigBones(bones, boneMap || {});
-        const bonesByName = new Map(bones.map((bone) => [bone.name, bone]));
         const slots = Object.create(null);
-        const boneToSlot = Object.create(null);
+        const boneToSlot = new Map();
         Object.entries(validation.slotToBoneName).forEach(([slot, boneName]) => {
-            const bone = bonesByName.get(boneName);
-            if (!bone) return;
+            const bone = bones[validation.slotToBoneIndex[slot]];
+            if (!bone || bone.name !== boneName) return;
             slots[slot] = bone;
-            boneToSlot[bone.name] = slot;
+            boneToSlot.set(bone, slot);
         });
 
         const charLeftWorld = new THREE.Vector3(1, 0, 0);
