@@ -804,6 +804,9 @@
             if (window.LensCamera && typeof window.LensCamera.restorePostprocess === "function") {
                 window.LensCamera.restorePostprocess(lensPostprocessWasEnabled);
             }
+            if (typeof window.Poser3DRequestRender === "function") {
+                window.Poser3DRequestRender("control-capture-complete");
+            }
         }
     }
 

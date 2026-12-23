@@ -58,6 +58,7 @@ def main():
         if page.locator("#btn-quickstart-close").count():
             page.click("#btn-quickstart-close", force=True)
         page.wait_for_function("builtInCharacters().length >= 1 && window.Poser3DRenderLoop", timeout=15000)
+        page.wait_for_timeout(1300)
 
         result["initial_idle"] = wait_for_render_quiet(page)
         assert result["initial_idle"]["scheduled"] is False, result["initial_idle"]
@@ -92,6 +93,30 @@ def main():
 
         result["final_idle"] = wait_for_render_quiet(page)
         assert result["final_idle"]["scheduled"] is False, result["final_idle"]
+
+        page.evaluate("() => window.LensCamera?.reset?.()")
+        result["capture_idle"] = wait_for_render_quiet(page)
+        editor_before = page.evaluate("() => renderer.domElement.toDataURL('image/png')")
+        capture_result = page.evaluate("""() => {
+            const beforeStats = window.Poser3DRenderLoop.stats();
+            const bundle = window.Poser3DCamera.captureControlBundle({ width: 160, height: 160 });
+            return {
+                beforeStats,
+                hasBundle: Boolean(bundle),
+                canvasAfterCapture: renderer.domElement.toDataURL('image/png')
+            };
+        }""")
+        assert capture_result["hasBundle"] is True, capture_result
+        assert capture_result["canvasAfterCapture"] != editor_before, "control capture did not change the canvas fixture state"
+        page.wait_for_timeout(200)
+        editor_after = page.evaluate("() => renderer.domElement.toDataURL('image/png')")
+        result["capture_preview_restore"] = {
+            "restored": editor_after == editor_before,
+            "renderedBefore": capture_result["beforeStats"]["rendered"],
+            "renderedAfter": render_stats(page)["rendered"]
+        }
+        assert editor_after == editor_before, "control capture left a control pass in the editor preview"
+        assert result["capture_preview_restore"]["renderedAfter"] > result["capture_preview_restore"]["renderedBefore"], result["capture_preview_restore"]
 
         assert not errors, f"Console/page errors: {errors}"
         browser.close()
