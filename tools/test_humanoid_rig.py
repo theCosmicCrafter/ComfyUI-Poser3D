@@ -160,6 +160,19 @@ def main():
                 return { root, first, second };
             }
 
+            function makeArmatureRootFixture() {
+                const root = new THREE.Group();
+                const armatureRoot = new THREE.Bone();
+                armatureRoot.name = 'root';
+                root.add(armatureRoot);
+                const pelvis = new THREE.Bone();
+                pelvis.name = 'pelvis';
+                pelvis.position.set(0, 1, 0);
+                armatureRoot.add(pelvis);
+                root.updateMatrixWorld(true);
+                return { root, armatureRoot, pelvis };
+            }
+
             const item = builtInCharacters()[0];
             const builtIn = api.build(item.root, item.boneMap || {});
             const before = captureLocal(item.root);
@@ -245,6 +258,15 @@ def main():
             const duplicateFirstError = duplicateFirstOriginal.angleTo(duplicateFixture.first.quaternion);
             const duplicateSecondError = duplicateSecondOriginal.angleTo(duplicateFixture.second.quaternion);
 
+            const armatureFixture = makeArmatureRootFixture();
+            const armatureRig = api.build(armatureFixture.root, {});
+            const rootOnly = new THREE.Bone();
+            rootOnly.name = 'root';
+            const rootOnlyGroup = new THREE.Group();
+            rootOnlyGroup.add(rootOnly);
+            rootOnlyGroup.updateMatrixWorld(true);
+            const rootOnlyRig = api.build(rootOnlyGroup, {});
+
             return {
                 constants: {
                     canonical: api.CANONICAL_SLOTS.length,
@@ -311,6 +333,13 @@ def main():
                     secondUuid: duplicateFixture.second.uuid,
                     firstError: duplicateFirstError,
                     secondError: duplicateSecondError
+                },
+                armatureRoot: {
+                    hipsUuid: armatureRig.getBone('Hips')?.uuid || null,
+                    rootUuid: armatureFixture.armatureRoot.uuid,
+                    pelvisUuid: armatureFixture.pelvis.uuid,
+                    rootOnlyHipsUuid: rootOnlyRig.getBone('Hips')?.uuid || null,
+                    rootOnlyUuid: rootOnly.uuid
                 }
             };
         }""")
@@ -388,6 +417,11 @@ def main():
     assert duplicate_bones["slotUuid"] != duplicate_bones["secondUuid"], duplicate_bones
     assert duplicate_bones["firstError"] < 1e-8, duplicate_bones
     assert duplicate_bones["secondError"] < 1e-8, duplicate_bones
+
+    armature_root = result["armatureRoot"]
+    assert armature_root["hipsUuid"] == armature_root["pelvisUuid"], armature_root
+    assert armature_root["hipsUuid"] != armature_root["rootUuid"], armature_root
+    assert armature_root["rootOnlyHipsUuid"] == armature_root["rootOnlyUuid"], armature_root
 
     print(json.dumps(result))
 

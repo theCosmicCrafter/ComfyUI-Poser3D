@@ -187,9 +187,21 @@
     Object.setPrototypeOf(NORMALIZED_SLOT_MAP, null);
     Object.setPrototypeOf(ALIAS_MAP, null);
 
-    function resolveAliasSlot(rawName) {
+    function hasPelvisDescendant(object) {
+        return (object?.children || []).some((child) => {
+            const norm = normalizeBoneName(child.name);
+            const isPelvis = child.isBone && (norm === "pelvis" || norm === "hips" || norm === "hip");
+            return isPelvis || hasPelvisDescendant(child);
+        });
+    }
+
+    function resolveAliasSlot(rawName, bone = null) {
         const norm = normalizeBoneName(rawName);
-        if (ALIAS_MAP[norm]) return ALIAS_MAP[norm];
+        const directSlot = ALIAS_MAP[norm];
+        if (directSlot) {
+            if (directSlot === "Hips" && norm === "root" && hasPelvisDescendant(bone)) return undefined;
+            return directSlot;
+        }
 
         const cleaned = String(rawName || "").trim().toLowerCase().replace(/\.\d+$/, "");
         const isLeft = /(^|[._\s-])(l|left)($|[._\s-])/.test(cleaned) || cleaned.includes("left");
@@ -268,7 +280,7 @@
 
         bones.forEach((bone) => {
             if (usedBoneNames.has(bone.name)) return;
-            assign(resolveAliasSlot(bone.name), bone);
+            assign(resolveAliasSlot(bone.name, bone), bone);
         });
 
         const spine1 = bones[slotToBoneIndex.Spine1];
