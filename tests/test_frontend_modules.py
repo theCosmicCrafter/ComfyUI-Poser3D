@@ -82,6 +82,14 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("renderer.getRenderTarget() === null", lens)
         self.assertIn('window.Poser3DRequestRender("lens-postprocess")', lens)
 
+    def test_background_texture_load_invalidates_rendering(self):
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertRegex(
+            app,
+            r"scene\.background = texture;[\s\S]{0,240}Poser3DRequestRender\(\"background-texture\"\)",
+            "TextureLoader's successful background callback must request a redraw after assigning scene.background",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

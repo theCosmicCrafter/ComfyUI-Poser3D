@@ -1816,6 +1816,9 @@ if (btnBgLoad && bgUploadInput) {
                 currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
             }
             scene.background = texture;
+            if (typeof window.Poser3DRequestRender === "function") {
+                window.Poser3DRequestRender("background-texture");
+            }
             if (btnBgRemove)       btnBgRemove.style.display       = "";
             if (btnBgExportToggle) btnBgExportToggle.style.display = "";
             updateBackgroundControls(true);
