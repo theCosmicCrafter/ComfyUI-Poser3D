@@ -187,19 +187,20 @@
     Object.setPrototypeOf(NORMALIZED_SLOT_MAP, null);
     Object.setPrototypeOf(ALIAS_MAP, null);
 
-    function hasPelvisDescendant(object) {
+    function hasPelvisDescendant(object, canUseBone = null) {
         return (object?.children || []).some((child) => {
             const norm = normalizeBoneName(child.name);
             const isPelvis = child.isBone && (norm === "pelvis" || norm === "hips" || norm === "hip");
-            return isPelvis || hasPelvisDescendant(child);
+            if (isPelvis && (!canUseBone || canUseBone(child))) return true;
+            return hasPelvisDescendant(child, canUseBone);
         });
     }
 
-    function resolveAliasSlot(rawName, bone = null) {
+    function resolveAliasSlot(rawName, bone = null, canUseBone = null) {
         const norm = normalizeBoneName(rawName);
         const directSlot = ALIAS_MAP[norm];
         if (directSlot) {
-            if (directSlot === "Hips" && norm === "root" && hasPelvisDescendant(bone)) return undefined;
+            if (directSlot === "Hips" && norm === "root" && hasPelvisDescendant(bone, canUseBone)) return undefined;
             return directSlot;
         }
 
@@ -253,15 +254,15 @@
     function validateRigBones(bones, boneMap = null) {
         const slotToBoneName = Object.create(null);
         const slotToBoneIndex = Object.create(null);
-        const usedBoneNames = new Set();
+        const usedBones = new Set();
         const availableBoneNames = bones.map((bone) => bone.name);
 
         function assign(slot, bone) {
             const boneIndex = bones.indexOf(bone);
-            if (!slot || !bone || boneIndex < 0 || slotToBoneName[slot] || usedBoneNames.has(bone.name)) return false;
+            if (!slot || !bone || boneIndex < 0 || slotToBoneName[slot] || usedBones.has(bone)) return false;
             slotToBoneName[slot] = bone.name;
             slotToBoneIndex[slot] = boneIndex;
-            usedBoneNames.add(bone.name);
+            usedBones.add(bone);
             return true;
         }
 
@@ -273,14 +274,14 @@
         }
 
         bones.forEach((bone) => {
-            if (usedBoneNames.has(bone.name)) return;
+            if (usedBones.has(bone)) return;
             const exactSlot = NORMALIZED_SLOT_MAP[normalizeBoneName(bone.name)];
             assign(exactSlot, bone);
         });
 
         bones.forEach((bone) => {
-            if (usedBoneNames.has(bone.name)) return;
-            assign(resolveAliasSlot(bone.name, bone), bone);
+            if (usedBones.has(bone)) return;
+            assign(resolveAliasSlot(bone.name, bone, (candidate) => !usedBones.has(candidate)), bone);
         });
 
         const spine1 = bones[slotToBoneIndex.Spine1];

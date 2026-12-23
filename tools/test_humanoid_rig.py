@@ -267,6 +267,11 @@ def main():
             rootOnlyGroup.updateMatrixWorld(true);
             const rootOnlyRig = api.build(rootOnlyGroup, {});
 
+            const manualThighFixture = makeArmatureRootFixture();
+            manualThighFixture.pelvis.name = 'hip';
+            manualThighFixture.root.updateMatrixWorld(true);
+            const manualThighRig = api.build(manualThighFixture.root, { left_hip: 'hip' });
+
             return {
                 constants: {
                     canonical: api.CANONICAL_SLOTS.length,
@@ -339,7 +344,11 @@ def main():
                     rootUuid: armatureFixture.armatureRoot.uuid,
                     pelvisUuid: armatureFixture.pelvis.uuid,
                     rootOnlyHipsUuid: rootOnlyRig.getBone('Hips')?.uuid || null,
-                    rootOnlyUuid: rootOnly.uuid
+                    rootOnlyUuid: rootOnly.uuid,
+                    manualRootHipsUuid: manualThighRig.getBone('Hips')?.uuid || null,
+                    manualThighUuid: manualThighRig.getBone('LeftUpLeg')?.uuid || null,
+                    manualRootUuid: manualThighFixture.armatureRoot.uuid,
+                    manualHipUuid: manualThighFixture.pelvis.uuid
                 }
             };
         }""")
@@ -422,6 +431,8 @@ def main():
     assert armature_root["hipsUuid"] == armature_root["pelvisUuid"], armature_root
     assert armature_root["hipsUuid"] != armature_root["rootUuid"], armature_root
     assert armature_root["rootOnlyHipsUuid"] == armature_root["rootOnlyUuid"], armature_root
+    assert armature_root["manualRootHipsUuid"] == armature_root["manualRootUuid"], armature_root
+    assert armature_root["manualThighUuid"] == armature_root["manualHipUuid"], armature_root
 
     print(json.dumps(result))
 
