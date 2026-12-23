@@ -69,7 +69,7 @@
         return name.replace(/[:_.\s-]+/g, "");
     }
 
-    const NORMALIZED_SLOT_MAP = {};
+    const NORMALIZED_SLOT_MAP = Object.create(null);
     CANONICAL_SLOTS.forEach((slot) => {
         NORMALIZED_SLOT_MAP[normalizeBoneName(slot)] = slot;
     });
@@ -183,6 +183,10 @@
         });
     });
 
+    Object.setPrototypeOf(OPENPOSE_TO_CANONICAL, null);
+    Object.setPrototypeOf(NORMALIZED_SLOT_MAP, null);
+    Object.setPrototypeOf(ALIAS_MAP, null);
+
     function resolveAliasSlot(rawName) {
         const norm = normalizeBoneName(rawName);
         if (ALIAS_MAP[norm]) return ALIAS_MAP[norm];
@@ -235,7 +239,7 @@
     }
 
     function validateRigBones(bones, boneMap = null) {
-        const slotToBoneName = {};
+        const slotToBoneName = Object.create(null);
         const usedBoneNames = new Set();
         const availableBoneNames = bones.map((bone) => bone.name);
 
@@ -552,8 +556,8 @@
     }
 
     function captureRestPose(bones, slots, boneToSlot, charLeftWorld, root) {
-        const restPose = {};
-        const restPoseByUuid = {};
+        const restPose = Object.create(null);
+        const restPoseByUuid = Object.create(null);
         const worldUp = new THREE.Vector3(0, 1, 0);
         bones.forEach((bone) => {
             const worldPosition = bone.getWorldPosition(new THREE.Vector3());
@@ -685,8 +689,8 @@
         const bones = collectBones(root);
         const validation = validateRigBones(bones, boneMap || {});
         const bonesByName = new Map(bones.map((bone) => [bone.name, bone]));
-        const slots = {};
-        const boneToSlot = {};
+        const slots = Object.create(null);
+        const boneToSlot = Object.create(null);
         Object.entries(validation.slotToBoneName).forEach(([slot, boneName]) => {
             const bone = bonesByName.get(boneName);
             if (!bone) return;

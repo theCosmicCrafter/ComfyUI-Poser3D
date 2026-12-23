@@ -129,6 +129,16 @@ def main():
                 return { root, bones };
             }
 
+            function makeConstructorFixture() {
+                const root = new THREE.Group();
+                const bone = new THREE.Bone();
+                bone.name = 'constructor';
+                bone.position.set(0, 1, 0);
+                root.add(bone);
+                root.updateMatrixWorld(true);
+                return { root, bone };
+            }
+
             const item = builtInCharacters()[0];
             const builtIn = api.build(item.root, item.boneMap || {});
             const before = captureLocal(item.root);
@@ -195,6 +205,14 @@ def main():
             window.Poser3DBoneMapping.set(item, { left_elbow: 'forearm_l' });
             const integratedRemapDiff = maxTransformDiff(integratedBefore, captureLocal(item.root));
 
+            const constructorFixture = makeConstructorFixture();
+            const constructorRig = api.build(constructorFixture.root, {});
+            const constructorOriginal = constructorFixture.bone.quaternion.clone();
+            constructorFixture.bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.5));
+            constructorFixture.root.updateMatrixWorld(true);
+            const constructorApplied = constructorRig.applyRestPose();
+            const constructorRestoreError = constructorOriginal.angleTo(constructorFixture.bone.quaternion);
+
             return {
                 constants: {
                     canonical: api.CANONICAL_SLOTS.length,
@@ -248,6 +266,11 @@ def main():
                     forearm: item.humanoidRig?.getBone('LeftForeArm')?.name || null,
                     diff: integratedRemapDiff,
                     boneMapCount: Object.keys(item.boneMap || {}).length
+                },
+                constructorBone: {
+                    slotCount: Object.keys(constructorRig.slots).length,
+                    applied: constructorApplied,
+                    restoreError: constructorRestoreError
                 }
             };
         }""")
@@ -312,6 +335,11 @@ def main():
     assert integrated["diff"]["position"] < 1e-8, integrated
     assert integrated["diff"]["quaternion"] < 1e-8, integrated
     assert integrated["diff"]["scale"] < 1e-8, integrated
+
+    constructor_bone = result["constructorBone"]
+    assert constructor_bone["slotCount"] == 0, constructor_bone
+    assert constructor_bone["applied"] == 1, constructor_bone
+    assert constructor_bone["restoreError"] < 1e-8, constructor_bone
 
     print(json.dumps(result))
 
