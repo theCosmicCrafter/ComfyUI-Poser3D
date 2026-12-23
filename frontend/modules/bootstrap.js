@@ -1,6 +1,44 @@
 // ============================================================
-// BOOTSTRAP & ANIMATION LOOP
+// BOOTSTRAP & ON-DEMAND RENDER LOOP
 // ============================================================
+
+// ============================================================
+// RENDER SCHEDULER
+// The editor only renders when scene code, camera controls, animation playback,
+// or user interaction marks a frame dirty. Multiple invalidations inside the
+// same frame coalesce into one requestAnimationFrame callback.
+// ============================================================
+let renderFrameId = null;
+let lastAnimateTime = performance.now();
+const continuousRenderUntil = lastAnimateTime + 1200;
+const renderLoopStats = {
+    requested: 0,
+    rendered: 0,
+    lastReason: "boot",
+    lastRenderAt: 0
+};
+
+function requestPoser3DRender(reason = "manual") {
+    renderLoopStats.requested += 1;
+    renderLoopStats.lastReason = String(reason || "manual");
+    if (renderFrameId === null) {
+        renderFrameId = requestAnimationFrame(animate);
+    }
+}
+
+window.Poser3DRequestRender = requestPoser3DRender;
+window.Poser3DRenderLoop = {
+    request: requestPoser3DRender,
+    stats: function () {
+        return {
+            requested: renderLoopStats.requested,
+            rendered: renderLoopStats.rendered,
+            lastReason: renderLoopStats.lastReason,
+            lastRenderAt: renderLoopStats.lastRenderAt,
+            scheduled: renderFrameId !== null
+        };
+    }
+};
 
 // ============================================================
 // INITIAL LOAD — tries last_loaded.glb, then the bundled mannequin
@@ -30,27 +68,46 @@ fetch("/Poser3D/GLBStatus", { cache: "no-store" })
         });
     });
 
+controls.addEventListener("change", () => requestPoser3DRender("orbit-camera"));
 controls.addEventListener("end", markSceneDirty);
 setTimeout(markSceneDirty, 1200);
+
+// User input wakes the loop even when a control changes only camera or lens
+// state. Canvas pointer motion covers gizmo/orbit drags; document input and
+// change events cover slider-only visual effects that do not mutate the scene.
+renderer.domElement.addEventListener("pointermove", () => requestPoser3DRender("canvas-pointer"), { passive: true });
+renderer.domElement.addEventListener("pointerdown", () => requestPoser3DRender("canvas-pointer"), { passive: true });
+renderer.domElement.addEventListener("wheel", () => requestPoser3DRender("canvas-wheel"), { passive: true });
+renderer.domElement.addEventListener("touchmove", () => requestPoser3DRender("canvas-touch"), { passive: true });
+window.addEventListener("keydown", () => requestPoser3DRender("keyboard"), { passive: true });
+document.addEventListener("pointerdown", () => requestPoser3DRender("ui-pointer"), { passive: true, capture: true });
+document.addEventListener("click", () => requestPoser3DRender("ui-click"), { passive: true, capture: true });
+document.addEventListener("input", () => requestPoser3DRender("ui-input"), { passive: true, capture: true });
+document.addEventListener("change", () => requestPoser3DRender("ui-change"), { passive: true, capture: true });
+window.addEventListener("resize", () => requestPoser3DRender("resize"), { passive: true });
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) requestPoser3DRender("visible");
+});
 
 // ============================================================
 // ANIMATION LOOP
 // ============================================================
-let lastAnimateTime = performance.now();
-
 function animate() {
-    requestAnimationFrame(animate);
+    renderFrameId = null;
     const now = performance.now();
     const dt = Math.min(0.1, Math.max(0, (now - lastAnimateTime) / 1000));
     lastAnimateTime = now;
     if (document.hidden) return;
-    controls.update();
-    window.Poser3DAnimation?.tick?.(dt);
+
+    const cameraChanged = controls.update();
+    const activeAnimationCount = window.Poser3DAnimation?.tick?.(dt) || 0;
     applySceneConstraints();
     updateLayoutAids();
     syncRenderCameraState();
     updateHUD();
     updatePlanLabels();
+    window.SkeletonRig?.updateFrame?.();
+
     renderer.render(scene, camera);
     if (renderCameraLocked) {
         const width = renderer.domElement.width;
@@ -70,6 +127,14 @@ function animate() {
         renderer.setScissorTest(false);
         renderCameraHelper.visible = helperWasVisible;
     }
+
+    renderLoopStats.rendered += 1;
+    renderLoopStats.lastRenderAt = now;
+
+    if (cameraChanged || activeAnimationCount > 0 || now < continuousRenderUntil) {
+        requestPoser3DRender(activeAnimationCount > 0 ? "animation" : "continuous");
+    }
 }
-animate();
+
+requestPoser3DRender("boot");
 console.log("3D Poser initialized");

@@ -159,8 +159,6 @@ function applyAttachmentConstraint(constraint) {
     item.root.updateMatrixWorld(true);
 
     const desiredWorldPosition = new THREE.Vector3().fromArray(constraint.offset_position).applyMatrix4(bone.matrixWorld);
-    const beforeWorldPosition = item.root.getWorldPosition(new THREE.Vector3());
-    constraint.residual = beforeWorldPosition.distanceTo(desiredWorldPosition);
 
     const parent = item.root.parent || scene;
     parent.updateMatrixWorld(true);
@@ -173,6 +171,7 @@ function applyAttachmentConstraint(constraint) {
     const parentWorldQuaternion = parent.getWorldQuaternion(new THREE.Quaternion());
     item.root.quaternion.copy(parentWorldQuaternion.invert().multiply(desiredWorldQuaternion));
     item.root.updateMatrixWorld(true);
+    constraint.residual = item.root.getWorldPosition(new THREE.Vector3()).distanceTo(desiredWorldPosition);
 }
 
 function applyContactConstraint(constraint) {

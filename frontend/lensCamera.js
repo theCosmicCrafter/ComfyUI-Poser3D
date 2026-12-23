@@ -173,10 +173,12 @@
         var PlaneGeo = THREE.PlaneGeometry || THREE.PlaneBufferGeometry;
         postScene.add(new THREE.Mesh(new PlaneGeo(2, 2), postMaterial));
 
-        // Intercept renderer.render — zero-cost when disabled
+        // Intercept renderer.render — zero-cost when disabled. Offscreen
+        // control-pass renders bypass the screen-space lens pass even if a
+        // caller forgets to suspend it explicitly.
         _origRender = renderer.render.bind(renderer);
         renderer.render = function (sc, cam) {
-            if (isPostEnabled) {
+            if (isPostEnabled && renderer.getRenderTarget() === null && sc !== postScene) {
                 renderer.setRenderTarget(renderTarget);
                 _origRender(sc, cam);
                 renderer.setRenderTarget(null);
@@ -192,6 +194,9 @@
         if (!renderTarget) return;
         var sz = getRTSize();
         renderTarget.setSize(sz.w, sz.h);
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("lens-target-resize");
+        }
     }
 
     function syncUniforms() {
@@ -207,6 +212,9 @@
                         vignetteAmount > 0.001 || caAmount > 0.001;
         if (isPostEnabled && !renderTarget) initPostProcess();
         if (renderTarget) syncUniforms();
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("lens-postprocess");
+        }
     }
 
     function suspendPostprocess() {

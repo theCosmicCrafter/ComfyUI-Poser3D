@@ -48,7 +48,7 @@ def main():
 
         pose_applied = page.evaluate("""() => window.SkeletonRig.applyBuiltinPose('Walking')""")
         assert pose_applied is True or (isinstance(pose_applied, dict) and pose_applied.get("ok") is True), pose_applied
-        page.wait_for_timeout(150)
+        page.wait_for_function("window.Poser3DHistory.canUndo()", timeout=3000)
         result["posed"] = page.evaluate("""() => {
             const metadata = window.Poser3DSceneMetadata.build('history-test');
             return {

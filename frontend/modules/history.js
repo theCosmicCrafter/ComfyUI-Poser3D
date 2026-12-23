@@ -144,9 +144,9 @@ function applyHistoryState(state) {
 }
 
 function undoHistory() {
-    if (!historyPast.length || !historyCurrent) return false;
     clearTimeout(historyTimer);
     commitHistory();
+    if (!historyPast.length || !historyCurrent) return false;
     const previous = historyPast.pop();
     if (!previous) return false;
     historyFuture.push(historyCurrent);
