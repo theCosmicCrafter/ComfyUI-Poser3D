@@ -49,6 +49,7 @@ function objectMetadata() {
     return sceneRegistry.map((item) => {
         const bonePose = captureBonePose(item.root);
         const morphTargetState = window.Poser3DMorphTargets?.serializeState?.(item);
+        const proportions = window.Poser3DProportions?.serialize?.(item);
         return {
             object_id: String(item.id),
             name: item.name,
@@ -75,6 +76,7 @@ function objectMetadata() {
             bone_map: item.boneMap && Object.keys(item.boneMap).length ? { ...item.boneMap } : undefined,
             morph_target_weights: morphTargetState?.weights,
             morph_target_mesh_weights: morphTargetState?.mesh_weights,
+            proportions,
             position: vectorMetadata(item.root.position),
             quaternion: quaternionMetadata(item.root.quaternion),
             scale: vectorMetadata(item.root.scale),
@@ -531,6 +533,18 @@ function restoreSceneState(sceneData) {
             }
             refreshItemAssetReport(item);
             if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
+            if (objectState.proportions && typeof objectState.proportions === "object") {
+                item.proportions = window.Poser3DProportions?.normalize?.(objectState.proportions) || objectState.proportions;
+                window.Poser3DProportions?.apply?.(item, objectState.proportions, {
+                    force: true,
+                    replace: true,
+                    markDirty: false,
+                    rootScaleIncludesHeight: true
+                });
+            } else {
+                item.proportions = null;
+                item.proportionPositionBase = null;
+            }
         });
         if (objectLockChanged) window.dispatchEvent(new CustomEvent("poser3d:object-lock-changed"));
     }
@@ -541,6 +555,7 @@ function restoreSceneState(sceneData) {
         if (item) setActiveItem(item);
     }
     window.Poser3DMorphTargets?.refresh?.(activeItem);
+    window.Poser3DProportions?.refresh?.(activeItem);
 
     const rig = sceneData.rig || {};
     const rigNeeded = rig.active && Array.isArray(rig.bones) && rig.bones.length > 0;

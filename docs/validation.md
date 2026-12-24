@@ -56,6 +56,8 @@ Bounded safe-for-work tests established these routing recommendations:
 
 Morph-target/shape-key weights affect the shaded, depth, normal, label, and line-art passes, serialize as normalized object metadata plus exact per-mesh weights, and restore through scene/history state. Control-pass spatial bounds and depth normalization replicate the renderer-selected morph slots for the current weights, including the lower four-slot limit only on meshes actively using authored morph normals.
 
+Proportion controls are browser-regressed for controlled arm/leg/torso length ratios, isolated shoulder widening, head/per-limb thickness changes, adult-child effective scaling, manual pose/hips-position preservation, reset persistence after pose resets, workflow serialization/restoration, undo/redo, object-lock disabling, hidden non-humanoid panels, compact layout, spatial skinning response, legacy scenes without proportion metadata, and clean browser consoles.
+
 ## Krea pose-control regression
 
 The native Krea path was regression-tested end to end using the thin-line PoseBridge raster. A bounded validation generation completed in about 17 seconds after the native loader/encoder/apply path was wired. This validated correctness of the integration, not steady-state throughput.
