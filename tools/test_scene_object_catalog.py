@@ -124,11 +124,22 @@ def main():
         assert holdable["semanticTag"] == "tableware", holdable
         assert abs(holdable["bottomY"]) < 0.02, holdable
 
+        attachment = page.evaluate("""(objectId) => {
+            const created = window.Poser3DConstraints.createAttachment(objectId, 'left_hand');
+            return {
+                created,
+                serialized: window.Poser3DConstraints.list().filter((entry) => entry.type === 'attachment' && entry.object_id === String(objectId))
+            };
+        }""", holdable["id"])
+        assert attachment["created"].get("ok"), attachment
+        assert len(attachment["serialized"]) == 1, attachment
+
         result = {
             "catalog": catalog,
             "spawned": spawned,
             "restored": restored,
             "holdable": holdable,
+            "attachment": attachment,
             "console_errors": errors,
         }
         print(json.dumps(result, indent=2))
