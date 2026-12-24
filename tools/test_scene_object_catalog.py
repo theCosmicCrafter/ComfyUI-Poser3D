@@ -114,6 +114,11 @@ def main():
             "expected": restore_state["object"],
         }
 
+        # Workflow restoration performs one final reconcile a second after the
+        # first successful pass; wait for it before adding an object outside
+        # the restored snapshot.
+        page.wait_for_timeout(1150)
+
         holdable = page.evaluate("""() => window.Poser3DSceneObjects.spawn('06_tableware/cup_classy').then((item) => item ? {
             id: item.id,
             role: item.role,
