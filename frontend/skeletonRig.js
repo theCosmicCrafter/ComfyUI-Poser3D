@@ -1059,7 +1059,7 @@
             historyBatching = window.Poser3DHistory.beginBatch() === true;
         }
         if (item !== activeItem && typeof setActiveItem === "function") setActiveItem(item);
-        selectBone(bone, null);
+        if (bone !== selectedBone) selectBone(bone, null);
         var transformWasEnabled = transformCtrl ? transformCtrl.enabled : false;
         if (transformCtrl) transformCtrl.enabled = false;
         controls.enabled = false;
