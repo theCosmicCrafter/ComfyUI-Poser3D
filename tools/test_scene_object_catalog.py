@@ -46,6 +46,32 @@ def main():
         assert len(catalog["categories"]) == 11, catalog
         assert "Burak Mescioglu" in catalog["credit"] and "CC BY 4.0" in catalog["credit"], catalog
 
+        page.set_viewport_size({"width": 360, "height": 360})
+        page.click("#scene-panel-toggle", force=True)
+        page.wait_for_timeout(100)
+        compact_layout = page.evaluate("""() => {
+            const panel = document.querySelector('.scene-panel').getBoundingClientRect();
+            const button = document.getElementById('btn-add-scene-object').getBoundingClientRect();
+            return {
+                buttonInside: button.top >= panel.top - 0.5 && button.bottom <= panel.bottom + 0.5,
+                overflow: getComputedStyle(document.querySelector('.scene-panel')).overflowY,
+                panel: { top: panel.top, bottom: panel.bottom },
+                button: { top: button.top, bottom: button.bottom }
+            };
+        }""")
+        assert compact_layout["overflow"] == "auto", compact_layout
+        assert compact_layout["buttonInside"], compact_layout
+        page.set_viewport_size({"width": 1200, "height": 850})
+        page.wait_for_timeout(100)
+
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        page.wait_for_timeout(100)
+        quiet_spawn = page.evaluate("""() => window.Poser3DSceneObjects.spawn('06_tableware/bowl', { markDirty: false }).then((item) => Boolean(item))""")
+        assert quiet_spawn
+        page.wait_for_timeout(100)
+        quiet_history = page.evaluate("() => window.Poser3DHistory.debugInfo()")
+        assert quiet_history["entries"] == 0, quiet_history
+
         page.select_option("#scene-object-select", "01_seating/chair_jonas")
         page.click("#btn-add-scene-object")
         page.wait_for_function("""() => window.Poser3DSceneMetadata.build('catalog-test').objects.some(
@@ -127,14 +153,6 @@ def main():
         # first successful pass; wait for it before adding an object outside
         # the restored snapshot.
         page.wait_for_timeout(1150)
-        page.evaluate("() => window.Poser3DHistory.reset()")
-        page.wait_for_timeout(100)
-        quiet_spawn = page.evaluate("""() => window.Poser3DSceneObjects.spawn('06_tableware/bowl', { markDirty: false }).then((item) => Boolean(item))""")
-        assert quiet_spawn
-        page.wait_for_timeout(100)
-        quiet_history = page.evaluate("() => window.Poser3DHistory.debugInfo()")
-        assert quiet_history["entries"] == 0, quiet_history
-
         holdable = page.evaluate("""() => window.Poser3DSceneObjects.spawn('06_tableware/cup_classy').then((item) => item ? {
             id: item.id,
             role: item.role,
