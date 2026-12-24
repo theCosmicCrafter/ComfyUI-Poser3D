@@ -112,6 +112,49 @@ def main() -> int:
         assert result["hinge_clamp"]["atLimit"] is True, result["hinge_clamp"]
         assert result["hinge_clamp"]["jointColor"] == 0xFF3355, result["hinge_clamp"]
 
+        result["abduction_sign"] = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            const adapter = rig.adapter;
+            function probe(slot, endSlot, angleDeg) {
+                window.SkeletonRig.resetAll();
+                item.root.updateMatrixWorld(true);
+                const bone = rig.getBone(slot);
+                const end = rig.getBone(endSlot);
+                const start = end.getWorldPosition(new THREE.Vector3());
+                const base = adapter.getCanonicalWorldQuaternion(slot, bone, new THREE.Quaternion());
+                adapter.setBoneFromCanonicalWorldQuaternion(slot, bone, base.multiply(new THREE.Quaternion().setFromAxisAngle(
+                    new THREE.Vector3(0, 0, 1),
+                    THREE.MathUtils.degToRad(angleDeg)
+                )));
+                item.root.updateMatrixWorld(true);
+                const requested = end.getWorldPosition(new THREE.Vector3()).sub(start);
+                window.SkeletonRig.setAnatomicalLimitsEnabled(true);
+                item.root.updateMatrixWorld(true);
+                const clamped = end.getWorldPosition(new THREE.Vector3()).sub(start);
+                const output = {
+                    requestedX: requested.x,
+                    clampedX: clamped.x,
+                    hits: window.SkeletonRig.getAnatomicalLimitHitBoneNames(),
+                    atLimit: adapter.isSlotAtCanonicalLimit(slot, bone)
+                };
+                window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+                window.SkeletonRig.resetAll();
+                return output;
+            }
+            return {
+                leftOutward: probe('LeftUpLeg', 'LeftFoot', 70),
+                rightOutward: probe('RightUpLeg', 'RightFoot', -70),
+                leftInward: probe('LeftUpLeg', 'LeftFoot', -70)
+            };
+        }""")
+        assert result["abduction_sign"]["leftOutward"]["hits"] == [], result["abduction_sign"]
+        assert result["abduction_sign"]["rightOutward"]["hits"] == [], result["abduction_sign"]
+        assert abs(result["abduction_sign"]["leftOutward"]["clampedX"] - result["abduction_sign"]["leftOutward"]["requestedX"]) < 1e-6, result["abduction_sign"]
+        assert abs(result["abduction_sign"]["rightOutward"]["clampedX"] - result["abduction_sign"]["rightOutward"]["requestedX"]) < 1e-6, result["abduction_sign"]
+        assert "thigh_l" in result["abduction_sign"]["leftInward"]["hits"], result["abduction_sign"]
+        assert abs(result["abduction_sign"]["leftInward"]["clampedX"]) < abs(result["abduction_sign"]["leftInward"]["requestedX"]) * 0.9, result["abduction_sign"]
+
         result["ik_effector_clamp"] = page.evaluate("""() => {
             const item = builtInCharacters()[0];
             const rig = item.humanoidRig;
