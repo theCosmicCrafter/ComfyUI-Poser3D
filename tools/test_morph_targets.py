@@ -27,6 +27,24 @@ def world_width(pack, object_id):
     return spatial["world_bbox"]["max"][0] - spatial["world_bbox"]["min"][0]
 
 
+def screen_width(pack, object_id):
+    spatial = next((item for item in pack["spatial"]["objects"] if str(item["object_id"]) == str(object_id)), None)
+    assert spatial and spatial["screen_bbox"], pack["spatial"]["objects"]
+    return spatial["screen_bbox"]["width"]
+
+
+def label_bbox(pack, object_id):
+    object_index = next((index for index, item in enumerate(pack["objects"]) if str(item["object_id"]) == str(object_id)), None)
+    assert object_index is not None, pack["objects"]
+    image = decode_pass(pack, "label_id")
+    label = object_index + 1
+    mask = (image[:, :, 0] == label) & (image[:, :, 1] == 0) & (image[:, :, 2] == 0)
+    ys, xs = np.where(mask)
+    if not len(xs):
+        return None
+    return [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())]
+
+
 def center_difference(before, after, center_x, center_y, radius=5):
     sl = np.s_[center_y - radius:center_y + radius + 1, center_x - radius:center_x + radius + 1]
     return float(np.abs(before[sl].astype(float) - after[sl].astype(float)).mean())
@@ -278,6 +296,77 @@ def main():
         })""")
         assert locked == {"sliderDisabled": True, "resetDisabled": True}, locked
 
+        slot_regression = page.evaluate("""() => {
+            const created = [];
+            const createSlotItem = (x, useMorphNormals) => {
+                const item = window.Poser3DPrimitives.add('box', { announce: false, markDirty: false });
+                item.root.position.set(x, 0, -1.5);
+                let mesh = null;
+                item.root.traverse((object) => { if (object.isMesh && !mesh) mesh = object; });
+                const position = mesh.geometry.attributes.position;
+                const morphs = [];
+                const normals = [];
+                for (let morphIndex = 0; morphIndex < 5; morphIndex++) {
+                    const values = new Float32Array(position.array.length);
+                    if (morphIndex === 4) {
+                        for (let index = 0; index < values.length; index += 3) values[index] = position.array[index] * 0.8;
+                    }
+                    const attribute = new THREE.BufferAttribute(values, 3);
+                    attribute.name = `slot${morphIndex}`;
+                    morphs.push(attribute);
+                    normals.push(new THREE.BufferAttribute(new Float32Array(position.array.length), 3));
+                }
+                mesh.geometry.morphTargetsRelative = true;
+                mesh.geometry.morphAttributes.position = morphs;
+                if (useMorphNormals) mesh.geometry.morphAttributes.normal = normals;
+                mesh.updateMorphTargets();
+                mesh.material.morphTargets = true;
+                mesh.material.morphNormals = useMorphNormals;
+                mesh.material.needsUpdate = true;
+                created.push({ item, mesh });
+                return { item, mesh };
+            };
+            const plain = createSlotItem(-0.7, false);
+            const morphNormals = createSlotItem(0.9, true);
+
+            const characters = builtInCharacters();
+            const visibility = characters.map((entry) => entry.root.visible);
+            characters.forEach((entry) => { entry.root.visible = false; });
+            const morphItemVisible = window.__morphTestItem.root.visible;
+            window.__morphTestItem.root.visible = false;
+            window.Poser3DFraming.frameAll();
+            renderCamera.position.copy(camera.position);
+            renderCamera.quaternion.copy(camera.quaternion);
+            renderCamera.updateMatrixWorld(true);
+            const capture = () => window.Poser3DControlPasses.capture({ scene, camera: renderCamera, renderer, registry: sceneRegistry.filter((entry) => entry.root.visible !== false), width: 256, height: 256 });
+            const before = capture();
+            created.forEach(({ mesh }) => {
+                for (let morphIndex = 0; morphIndex < 5; morphIndex++) mesh.morphTargetInfluences[morphIndex] = 0.2;
+            });
+            const after = capture();
+            created.forEach(({ item, mesh }) => {
+                for (let morphIndex = 0; morphIndex < 5; morphIndex++) mesh.morphTargetInfluences[morphIndex] = 0;
+                item.root.visible = false;
+            });
+            window.__morphTestItem.root.visible = morphItemVisible;
+            characters.forEach((entry, index) => { entry.root.visible = visibility[index]; });
+            return { plainId: String(plain.item.id), morphNormalsId: String(morphNormals.item.id), before, after };
+        }""")
+        def slot_ratios(object_id):
+            before_label = label_bbox(slot_regression["before"], object_id)
+            after_label = label_bbox(slot_regression["after"], object_id)
+            assert before_label and after_label, {"object_id": object_id, "before": before_label, "after": after_label}
+            gpu_ratio = (after_label[2] - after_label[0] + 1) / (before_label[2] - before_label[0] + 1)
+            cpu_ratio = screen_width(slot_regression["after"], object_id) / screen_width(slot_regression["before"], object_id)
+            return gpu_ratio, cpu_ratio
+
+        plain_gpu_ratio, plain_cpu_ratio = slot_ratios(slot_regression["plainId"])
+        normals_gpu_ratio, normals_cpu_ratio = slot_ratios(slot_regression["morphNormalsId"])
+        assert plain_gpu_ratio > 1.1, {"gpu_ratio": plain_gpu_ratio, "cpu_ratio": plain_cpu_ratio}
+        assert abs(plain_gpu_ratio - plain_cpu_ratio) < 0.08, {"gpu_ratio": plain_gpu_ratio, "cpu_ratio": plain_cpu_ratio}
+        assert normals_gpu_ratio < 1.03, {"gpu_ratio": normals_gpu_ratio, "cpu_ratio": normals_cpu_ratio}
+        assert normals_cpu_ratio < 1.03, {"gpu_ratio": normals_gpu_ratio, "cpu_ratio": normals_cpu_ratio}
+
         result = {
             "setup": setup,
             "unrelated": unrelated,
@@ -286,6 +375,7 @@ def main():
             "state": state,
             "restored": restored,
             "locked": locked,
+            "slot_regression": {"plain_gpu_ratio": plain_gpu_ratio, "plain_cpu_ratio": plain_cpu_ratio, "normals_gpu_ratio": normals_gpu_ratio, "normals_cpu_ratio": normals_cpu_ratio},
             "console_errors": errors
         }
         print(json.dumps(result, indent=2))
