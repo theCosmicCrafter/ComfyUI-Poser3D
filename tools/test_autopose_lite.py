@@ -484,13 +484,13 @@ def main():
         for foot in ["LeftFoot", "RightFoot"]:
             assert distance(drag_before[foot], drag_after[foot]) < 0.018, {"foot": foot, "before": drag_before, "after": drag_after}
         assert page.evaluate("() => window.Poser3DHistory.canUndo()")
-        page.evaluate("() => window.Poser3DHistory.undo()")
+        page.click("#btn-undo")
         page.wait_for_timeout(160)
         undo_state = page.evaluate("() => window.__autoposeState(builtInCharacters()[0], ['Hips','LeftFoot','RightFoot','LeftLeg','RightLeg'])")
         undo_error = max(distance(drag_before[slot], undo_state[slot]) for slot in drag_before)
         assert undo_error < 0.006, {"error": undo_error, "before": drag_before, "undo": undo_state}
         assert page.evaluate("() => window.Poser3DHistory.canRedo()")
-        page.evaluate("() => window.Poser3DHistory.redo()")
+        page.click("#btn-redo")
         page.wait_for_timeout(160)
         redo_state = page.evaluate("() => window.__autoposeState(builtInCharacters()[0], ['Hips','LeftFoot','RightFoot','LeftLeg','RightLeg'])")
         redo_error = max(distance(drag_after[slot], redo_state[slot]) for slot in drag_after)

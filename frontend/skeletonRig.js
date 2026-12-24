@@ -35,6 +35,39 @@
     var directPress = null;
     var directPlanePoint = new THREE.Vector3();
     var directTargetWorld = new THREE.Vector3();
+    var poseHistoryGestureBatching = false;
+
+    function beginPoseHistoryGesture() {
+        if (poseHistoryGestureBatching) return;
+        if (window.Poser3DHistory && typeof window.Poser3DHistory.beginBatch === "function") {
+            poseHistoryGestureBatching = window.Poser3DHistory.beginBatch() === true;
+        }
+    }
+
+    function endPoseHistoryGesture() {
+        if (!poseHistoryGestureBatching) return;
+        if (window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
+            window.Poser3DHistory.endBatch();
+        }
+        poseHistoryGestureBatching = false;
+    }
+
+    function scheduleEndPoseHistoryGesture() {
+        if (!poseHistoryGestureBatching) return;
+        setTimeout(endPoseHistoryGesture, 0);
+    }
+
+    function bindPoseHistoryGesture(input) {
+        if (!input) return;
+        input.addEventListener("pointerdown", beginPoseHistoryGesture);
+        input.addEventListener("keydown", beginPoseHistoryGesture);
+        input.addEventListener("keyup", scheduleEndPoseHistoryGesture);
+        input.addEventListener("change", scheduleEndPoseHistoryGesture);
+        input.addEventListener("blur", scheduleEndPoseHistoryGesture);
+    }
+
+    window.addEventListener("pointerup", scheduleEndPoseHistoryGesture, true);
+    window.addEventListener("pointercancel", scheduleEndPoseHistoryGesture, true);
 
     var selectedBone = null;           // Primary bone (for single-bone gizmo/UI)
     var selectedBoneB = null;          // Second selected bone (for pair linking)
@@ -1430,12 +1463,14 @@
             isDraggingGizmo = true;
             gizmoDragChanged = false;
             controls.enabled = false;
+            beginPoseHistoryGesture();
         });
 
         transformCtrl.addEventListener("mouseUp", function () {
             isDraggingGizmo = false;
             controls.enabled = true;
             if (gizmoDragChanged && isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
+            scheduleEndPoseHistoryGesture();
         });
 
         transformCtrl.addEventListener("change", function () {
@@ -1917,6 +1952,7 @@
         sx.addEventListener("input", makeSliderHandler("bcp-slider-x"));
         sy.addEventListener("input", makeSliderHandler("bcp-slider-y"));
         sz.addEventListener("input", makeSliderHandler("bcp-slider-z"));
+        [sx, sy, sz].forEach(bindPoseHistoryGesture);
 
         // Block orbit/drag while using sliders
         [sx, sy, sz].forEach(function (sl) {
@@ -3755,6 +3791,9 @@
         });
         document.getElementById("hand-state-palm")?.addEventListener("input", function (event) {
             applyAdvancedControlPatch({ palmSpread: Number(event.target.value) / 100 });
+        });
+        ["hand-state-curl", "hand-state-spread", "hand-state-palm"].forEach(function (id) {
+            bindPoseHistoryGesture(document.getElementById(id));
         });
         syncAdvancedHandControls();
         window.addEventListener("poser3d:active-item-changed", syncAdvancedHandControls);
