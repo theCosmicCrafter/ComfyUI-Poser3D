@@ -1,0 +1,428 @@
+// ============================================================
+// BODY PROPORTIONS — non-destructive canonical rig scaling
+// ============================================================
+
+const PROPORTION_FIELDS = {
+    height: { min: 0.65, max: 1.45, defaultValue: 1 },
+    headSize: { min: 0.65, max: 1.7, defaultValue: 1 },
+    shoulderWidth: { min: 0.75, max: 1.35, defaultValue: 1 },
+    armLength: { min: 0.75, max: 1.35, defaultValue: 1 },
+    legLength: { min: 0.75, max: 1.35, defaultValue: 1 },
+    torsoLength: { min: 0.75, max: 1.35, defaultValue: 1 },
+    adultChild: { min: 0, max: 1, defaultValue: 0 },
+    limbThickness: { min: 0.6, max: 1.6, defaultValue: 1 },
+    upperArmThickness: { min: 0.6, max: 1.6, defaultValue: 1 },
+    lowerArmThickness: { min: 0.6, max: 1.6, defaultValue: 1 },
+    handScale: { min: 0.65, max: 1.5, defaultValue: 1 },
+    thighThickness: { min: 0.6, max: 1.6, defaultValue: 1 },
+    lowerLegThickness: { min: 0.6, max: 1.6, defaultValue: 1 }
+};
+
+const DEFAULT_PROPORTIONS = Object.freeze(Object.fromEntries(
+    Object.entries(PROPORTION_FIELDS).map(([key, field]) => [key, field.defaultValue])
+));
+
+function clampProportionValue(key, value) {
+    const field = PROPORTION_FIELDS[key];
+    const numeric = Number(value);
+    if (!field || !Number.isFinite(numeric)) return field ? field.defaultValue : 0;
+    return Math.max(field.min, Math.min(field.max, numeric));
+}
+
+function normalizeProportions(input = {}, base = DEFAULT_PROPORTIONS) {
+    const source = input && typeof input === "object" ? input : {};
+    const merged = { ...base, ...source };
+    const legacyThickness = Number(merged.limbThickness);
+    if (Number.isFinite(legacyThickness)) {
+        ["upperArmThickness", "lowerArmThickness", "thighThickness", "lowerLegThickness"].forEach((key) => {
+            if (!Number.isFinite(Number(source[key]))) merged[key] = legacyThickness;
+        });
+    }
+    const normalized = {};
+    Object.keys(PROPORTION_FIELDS).forEach((key) => {
+        normalized[key] = clampProportionValue(key, merged[key]);
+    });
+    return normalized;
+}
+
+function effectiveProportions(proportions = DEFAULT_PROPORTIONS) {
+    const source = normalizeProportions(proportions);
+    const raw = proportions && typeof proportions === "object" ? proportions : {};
+    const child = source.adultChild;
+    const lerp = (adult, childValue) => adult + (childValue - adult) * child;
+    const legacyThickness = Number.isFinite(Number(raw.limbThickness))
+        ? clampProportionValue("limbThickness", raw.limbThickness)
+        : 1;
+    const thicknessOrLegacy = (key) => Number.isFinite(Number(raw[key]))
+        ? clampProportionValue(key, raw[key])
+        : legacyThickness;
+    const childFullness = lerp(1, 1.1);
+    return {
+        height: source.height * lerp(1, 0.72),
+        headSize: source.headSize * lerp(1, 1.46),
+        torsoLength: source.torsoLength * lerp(1, 0.9),
+        shoulderWidth: source.shoulderWidth * lerp(1, 0.84),
+        armLength: source.armLength * lerp(1, 0.88),
+        legLength: source.legLength * lerp(1, 0.78),
+        neckLengthCompensation: lerp(1, 0.86),
+        upperArmThickness: Math.max(0.55, Math.min(1.8, thicknessOrLegacy("upperArmThickness") * childFullness)),
+        lowerArmThickness: Math.max(0.55, Math.min(1.8, thicknessOrLegacy("lowerArmThickness") * childFullness)),
+        handScale: Math.max(0.55, Math.min(1.7, source.handScale)),
+        thighThickness: Math.max(0.55, Math.min(1.8, thicknessOrLegacy("thighThickness") * childFullness)),
+        lowerLegThickness: Math.max(0.55, Math.min(1.8, thicknessOrLegacy("lowerLegThickness") * childFullness))
+    };
+}
+
+function proportionsSupported(item) {
+    const rig = item?.humanoidRig;
+    if (!rig || typeof rig.getBone !== "function") return false;
+    return Boolean(rig.getBone("Hips") && (
+        rig.getBone("Spine") || rig.getBone("LeftArm") || rig.getBone("RightArm") ||
+        rig.getBone("LeftUpLeg") || rig.getBone("RightUpLeg")
+    ));
+}
+
+function proportionsAreDefault(proportions) {
+    const normalized = normalizeProportions(proportions);
+    return Object.keys(PROPORTION_FIELDS).every((key) => Math.abs(normalized[key] - DEFAULT_PROPORTIONS[key]) < 1e-6);
+}
+
+function itemProportions(item) {
+    return normalizeProportions(item?.proportions || DEFAULT_PROPORTIONS);
+}
+
+function itemHasCustomProportions(item) {
+    return Boolean(item?.proportions) && !proportionsAreDefault(item.proportions);
+}
+
+function writeBoneProportions(item, next, manualOffsets = new Map()) {
+    const rig = item.humanoidRig;
+    const effective = effectiveProportions(next);
+    const applied = new Map();
+    const positionBases = new Map();
+    const ONE = new THREE.Vector3(1, 1, 1);
+    const ZERO = new THREE.Vector3(0, 0, 0);
+
+    const restFor = (bone) => bone && rig.restPoseByUuid?.[bone.uuid];
+    const restorePosition = (slot, bone, rest) => {
+        bone.position.copy(rest.localPosition);
+    };
+    const proportionedPosition = (slot, bone, rest, parentScale, lengthFactor) => {
+        const basePosition = new THREE.Vector3(
+            (rest.localPosition.x * lengthFactor) / Math.max(parentScale.x, 0.2),
+            (rest.localPosition.y * lengthFactor) / Math.max(parentScale.y, 0.2),
+            (rest.localPosition.z * lengthFactor) / Math.max(parentScale.z, 0.2)
+        );
+        positionBases.set(slot, basePosition);
+        bone.position.copy(basePosition).add(manualOffsets.get(slot) || ZERO);
+    };
+    const resetPosAndScale = (slot) => {
+        const bone = rig.getBone(slot);
+        const rest = restFor(bone);
+        if (!bone || !rest) return;
+        restorePosition(slot, bone, rest);
+        bone.scale.copy(rest.localScale);
+    };
+
+    const getLongitudinalAxis = (bone, childSlot) => {
+        const childBone = childSlot ? rig.getBone(childSlot) : null;
+        const refChild = childBone || bone.children.find((child) => child.isBone);
+        const rest = refChild ? rig.restPoseByUuid?.[refChild.uuid] : null;
+        const position = rest?.localPosition || refChild?.position;
+        if (!position) return 1;
+        const ax = Math.abs(position.x);
+        const ay = Math.abs(position.y);
+        const az = Math.abs(position.z);
+        if (ax >= ay && ax >= az) return 0;
+        if (az >= ax && az >= ay) return 2;
+        return 1;
+    };
+
+    const scaleForBoneParent = (bone, fallbackSlot) => {
+        let ancestor = bone?.parent;
+        while (ancestor?.isBone) {
+            const ancestorSlot = rig.boneToSlot?.get(ancestor);
+            if (ancestorSlot && applied.has(ancestorSlot)) return applied.get(ancestorSlot);
+            ancestor = ancestor.parent;
+        }
+        return (fallbackSlot ? applied.get(fallbackSlot) : null) || ONE;
+    };
+
+    const applySegmentScale = (slot, childSlot, parentSlot, lengthFactor, radialFactor, positionLengthFactor = null) => {
+        const bone = rig.getBone(slot);
+        const rest = restFor(bone);
+        const parentScale = scaleForBoneParent(bone, parentSlot);
+        if (!bone || !rest) {
+            applied.set(slot, parentScale.clone());
+            return parentScale.clone();
+        }
+        proportionedPosition(slot, bone, rest, parentScale, positionLengthFactor ?? lengthFactor);
+        const axis = getLongitudinalAxis(bone, childSlot);
+        const desired = new THREE.Vector3(
+            axis === 0 ? lengthFactor : radialFactor,
+            axis === 1 ? lengthFactor : radialFactor,
+            axis === 2 ? lengthFactor : radialFactor
+        );
+        bone.scale.set(
+            (rest.localScale.x * desired.x) / Math.max(parentScale.x, 0.2),
+            (rest.localScale.y * desired.y) / Math.max(parentScale.y, 0.2),
+            (rest.localScale.z * desired.z) / Math.max(parentScale.z, 0.2)
+        );
+        applied.set(slot, desired);
+        return desired;
+    };
+
+    const applyUniformEndScale = (slot, parentSlot, uniformFactor, positionLengthFactor = 1) => {
+        const bone = rig.getBone(slot);
+        const rest = restFor(bone);
+        const parentScale = scaleForBoneParent(bone, parentSlot);
+        if (!bone || !rest) return;
+        proportionedPosition(slot, bone, rest, parentScale, positionLengthFactor);
+        bone.scale.set(
+            (rest.localScale.x * uniformFactor) / Math.max(parentScale.x, 0.2),
+            (rest.localScale.y * uniformFactor) / Math.max(parentScale.y, 0.2),
+            (rest.localScale.z * uniformFactor) / Math.max(parentScale.z, 0.2)
+        );
+        applied.set(slot, new THREE.Vector3(uniformFactor, uniformFactor, uniformFactor));
+    };
+
+    const hipsBone = rig.getBone("Hips");
+    const hipsRest = restFor(hipsBone);
+    if (hipsBone && hipsRest) hipsBone.scale.copy(hipsRest.localScale);
+    applied.set("Hips", ONE.clone());
+
+    applySegmentScale("Spine", "Spine1", "Hips", effective.torsoLength, 1);
+    applySegmentScale("Spine1", "Spine2", "Spine", effective.torsoLength, 1);
+    applySegmentScale("Spine2", "Neck", "Spine1", effective.torsoLength, 1);
+    applySegmentScale("Neck", "Head", "Spine2", effective.torsoLength * effective.neckLengthCompensation, 1);
+    applyUniformEndScale("Head", "Neck", effective.headSize, effective.torsoLength * effective.neckLengthCompensation);
+
+    ["Left", "Right"].forEach((side) => {
+        const shoulderSlot = `${side}Shoulder`;
+        const upperArmSlot = `${side}Arm`;
+        const forearmSlot = `${side}ForeArm`;
+        const handSlot = `${side}Hand`;
+        const hasShoulder = Boolean(rig.getBone(shoulderSlot));
+        if (hasShoulder) applySegmentScale(shoulderSlot, upperArmSlot, "Spine2", effective.shoulderWidth, 1);
+        else resetPosAndScale(shoulderSlot);
+        const armParent = hasShoulder ? shoulderSlot : "Spine2";
+        applySegmentScale(upperArmSlot, forearmSlot, armParent, effective.armLength, effective.upperArmThickness, effective.shoulderWidth);
+        applySegmentScale(forearmSlot, handSlot, upperArmSlot, effective.armLength, effective.lowerArmThickness);
+        applyUniformEndScale(handSlot, forearmSlot, effective.handScale, effective.armLength);
+    });
+
+    ["Left", "Right"].forEach((side) => {
+        const thighSlot = `${side}UpLeg`;
+        const lowerLegSlot = `${side}Leg`;
+        const footSlot = `${side}Foot`;
+        applySegmentScale(thighSlot, lowerLegSlot, "Hips", effective.legLength, effective.thighThickness);
+        applySegmentScale(lowerLegSlot, footSlot, thighSlot, effective.legLength, effective.lowerLegThickness);
+        applyUniformEndScale(footSlot, lowerLegSlot, 1, effective.legLength);
+    });
+    return positionBases;
+}
+
+function captureBonePositions(rig) {
+    const positions = new Map();
+    Object.keys(rig.slots || {}).forEach((slot) => {
+        const bone = rig.getBone(slot);
+        if (bone) positions.set(slot, bone.position.clone());
+    });
+    return positions;
+}
+
+function storeProportionPositionBases(item, positionBases) {
+    item.proportionPositionBase = {};
+    positionBases.forEach((position, slot) => {
+        item.proportionPositionBase[slot] = position.toArray();
+    });
+}
+
+function storedProportionPositionBases(item) {
+    const stored = item?.proportionPositionBase;
+    if (!stored || typeof stored !== "object") return null;
+    const positions = new Map();
+    Object.entries(stored).forEach(([slot, value]) => {
+        if (Array.isArray(value) && value.length >= 3 && value.slice(0, 3).every(Number.isFinite)) {
+            positions.set(slot, new THREE.Vector3(value[0], value[1], value[2]));
+        }
+    });
+    return positions.size ? positions : null;
+}
+
+function applyBoneProportions(item, next, options = {}) {
+    if (options.preserveManualPositions === false) {
+        const bases = writeBoneProportions(item, next, new Map());
+        storeProportionPositionBases(item, bases);
+        return;
+    }
+    const rig = item.humanoidRig;
+    const beforePositions = captureBonePositions(rig);
+    let baseline = storedProportionPositionBases(item);
+    if (!baseline) {
+        const baselineProportions = item.proportions ? itemProportions(item) : DEFAULT_PROPORTIONS;
+        baseline = writeBoneProportions(item, baselineProportions, new Map());
+    }
+    const manualOffsets = new Map();
+    beforePositions.forEach((position, slot) => {
+        const base = baseline.get(slot);
+        if (!base) return;
+        const offset = position.clone().sub(base);
+        if (offset.lengthSq() > 1e-12) manualOffsets.set(slot, offset);
+    });
+    const bases = writeBoneProportions(item, next, manualOffsets);
+    storeProportionPositionBases(item, bases);
+}
+
+function divideVectorScalar(vector, scalar) {
+    const safe = Math.max(Math.abs(scalar), 0.0001) * (scalar < 0 ? -1 : 1);
+    return new THREE.Vector3(vector.x / safe, vector.y / safe, vector.z / safe);
+}
+
+function applyRootHeight(item, previous, next, options = {}) {
+    const previousEffective = effectiveProportions(previous);
+    const nextEffective = effectiveProportions(next);
+    if (!item?.root || !Number.isFinite(nextEffective.height) || nextEffective.height <= 0) return;
+    const divisor = options.rootScaleIncludesHeight ? nextEffective.height : previousEffective.height;
+    const baseScale = divideVectorScalar(item.root.scale, divisor);
+    const baseHalfHeight = Number.isFinite(item.baseHalfHeight) ? item.baseHalfHeight : null;
+    const bottomY = baseHalfHeight !== null
+        ? item.root.position.y - baseHalfHeight * item.root.scale.y
+        : null;
+    item.root.scale.set(
+        baseScale.x * nextEffective.height,
+        baseScale.y * nextEffective.height,
+        baseScale.z * nextEffective.height
+    );
+    if (bottomY !== null) {
+        item.root.position.y = bottomY + baseHalfHeight * item.root.scale.y;
+    }
+}
+
+function applyProportions(item, patch = {}, options = {}) {
+    if (!item?.root || !proportionsSupported(item)) return false;
+    if (item.locked === true && options.force !== true) return false;
+    const previous = itemProportions(item);
+    const next = normalizeProportions(
+        options.replace === true ? patch : { ...previous, ...(patch && typeof patch === "object" ? patch : {}) }
+    );
+    applyRootHeight(item, previous, next, options);
+    applyBoneProportions(item, next, options);
+    item.proportions = next;
+    item.root.updateMatrixWorld(true);
+    if (typeof window.SkeletonRig?.updateFrame === "function") window.SkeletonRig.updateFrame();
+    if (typeof updateChildSizeControls === "function") updateChildSizeControls();
+    window.dispatchEvent(new CustomEvent("poser3d:bone-pose-changed"));
+    window.dispatchEvent(new CustomEvent("poser3d:object-transform-changed"));
+    if (options.markDirty && typeof markSceneDirty === "function") markSceneDirty();
+    else if (typeof window.Poser3DRequestRender === "function") window.Poser3DRequestRender("proportions");
+    return true;
+}
+
+function resetProportions(item, options = {}) {
+    return applyProportions(item, DEFAULT_PROPORTIONS, { ...options, replace: true });
+}
+
+function serializeProportions(item) {
+    if (!proportionsSupported(item)) return undefined;
+    return normalizeProportions(item?.proportions || DEFAULT_PROPORTIONS);
+}
+
+const PROPORTION_SLIDERS = [
+    ["adultChild", "Adult ↔ child", 0, 1, 0.02],
+    ["headSize", "Head size", 0.65, 1.7, 0.02],
+    ["height", "Height", 0.65, 1.45, 0.02],
+    ["shoulderWidth", "Shoulders", 0.75, 1.35, 0.02],
+    ["armLength", "Arm length", 0.75, 1.35, 0.02],
+    ["legLength", "Leg length", 0.75, 1.35, 0.02],
+    ["torsoLength", "Torso length", 0.75, 1.35, 0.02],
+    ["upperArmThickness", "Upper arms", 0.6, 1.6, 0.02],
+    ["lowerArmThickness", "Lower arms", 0.6, 1.6, 0.02],
+    ["handScale", "Hand scale", 0.65, 1.5, 0.02],
+    ["thighThickness", "Thighs", 0.6, 1.6, 0.02],
+    ["lowerLegThickness", "Lower legs", 0.6, 1.6, 0.02]
+];
+
+const proportionSection = document.getElementById("proportion-section");
+const proportionRows = document.getElementById("proportion-rows");
+const proportionCount = document.getElementById("proportion-count");
+const proportionResetButton = document.getElementById("btn-reset-proportions");
+let proportionPanelItem = null;
+
+function formatProportionValue(key, value) {
+    if (key === "adultChild") return `${Math.round(value * 100)}%`;
+    return `${value.toFixed(2)}×`;
+}
+
+function refreshProportionPanel(item) {
+    if (!proportionSection || !proportionRows || !proportionCount) return;
+    proportionPanelItem = item || null;
+    proportionRows.replaceChildren();
+    if (!proportionsSupported(item)) {
+        proportionSection.hidden = true;
+        return;
+    }
+    const values = itemProportions(item);
+    proportionSection.hidden = false;
+    proportionCount.textContent = String(PROPORTION_SLIDERS.length);
+    proportionCount.title = `${PROPORTION_SLIDERS.length} controls`;
+    if (proportionResetButton) proportionResetButton.disabled = item.locked === true;
+
+    PROPORTION_SLIDERS.forEach(([key, label, min, max, step]) => {
+        const value = values[key];
+        const row = document.createElement("div");
+        row.className = "proportion-row";
+        const labelElement = document.createElement("label");
+        labelElement.textContent = label;
+        labelElement.title = label;
+        const input = document.createElement("input");
+        input.type = "range";
+        input.min = String(min);
+        input.max = String(max);
+        input.step = String(step);
+        input.value = String(value);
+        input.disabled = item.locked === true;
+        input.dataset.proportionName = key;
+        const output = document.createElement("span");
+        output.className = "proportion-value";
+        output.textContent = formatProportionValue(key, value);
+
+        input.addEventListener("input", () => {
+            const next = clampProportionValue(key, input.value);
+            output.textContent = formatProportionValue(key, next);
+            applyProportions(item, { [key]: next }, { markDirty: false });
+        });
+        input.addEventListener("change", () => {
+            applyProportions(item, { [key]: input.value }, { markDirty: true });
+        });
+
+        row.append(labelElement, input, output);
+        proportionRows.append(row);
+    });
+}
+
+if (proportionResetButton) {
+    proportionResetButton.addEventListener("click", () => {
+        if (!proportionPanelItem?.root || proportionPanelItem.locked === true) return;
+        resetProportions(proportionPanelItem, { markDirty: true });
+        refreshProportionPanel(proportionPanelItem);
+        if (typeof showStatus === "function") showStatus(`${proportionPanelItem.name} proportions reset`);
+    });
+}
+
+window.addEventListener("poser3d:active-item-changed", () => refreshProportionPanel(activeItem));
+window.addEventListener("poser3d:object-lock-changed", () => refreshProportionPanel(activeItem));
+if (typeof activeItem !== "undefined" && activeItem) refreshProportionPanel(activeItem);
+
+window.Poser3DProportions = {
+    DEFAULTS: { ...DEFAULT_PROPORTIONS },
+    normalize: normalizeProportions,
+    effective: effectiveProportions,
+    effectiveHeight: (proportions) => effectiveProportions(proportions).height,
+    supported: proportionsSupported,
+    isCustomized: itemHasCustomProportions,
+    apply: applyProportions,
+    reset: resetProportions,
+    serialize: serializeProportions,
+    refresh: refreshProportionPanel
+};
