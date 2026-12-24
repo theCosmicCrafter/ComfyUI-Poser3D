@@ -89,6 +89,7 @@ def main():
             const metadata = JSON.parse(JSON.stringify(window.Poser3DSceneMetadata.build('catalog-test')));
             const object = metadata.objects.find((entry) => entry.catalog_asset_id === item.catalogAssetId);
             removeRegistryItem(item);
+            window.Poser3DHistory.reset();
             window.postMessage({ type: 'poser3d:restore_scene', scene: metadata }, '*');
             return { objectId: item.id, object };
         }""")
@@ -126,6 +127,13 @@ def main():
         # first successful pass; wait for it before adding an object outside
         # the restored snapshot.
         page.wait_for_timeout(1150)
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        page.wait_for_timeout(100)
+        quiet_spawn = page.evaluate("""() => window.Poser3DSceneObjects.spawn('06_tableware/bowl', { markDirty: false }).then((item) => Boolean(item))""")
+        assert quiet_spawn
+        page.wait_for_timeout(100)
+        quiet_history = page.evaluate("() => window.Poser3DHistory.debugInfo()")
+        assert quiet_history["entries"] == 0, quiet_history
 
         holdable = page.evaluate("""() => window.Poser3DSceneObjects.spawn('06_tableware/cup_classy').then((item) => item ? {
             id: item.id,
