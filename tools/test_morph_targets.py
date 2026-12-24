@@ -289,6 +289,27 @@ def main():
         page.evaluate("window.Poser3DHistory.redo()")
         page.wait_for_function("Math.abs(window.__morphTestMesh.morphTargetInfluences[0] - 0.2) < 2e-2", timeout=5000)
 
+        slider.evaluate("""(input) => {
+            input.value = '1';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }""")
+        compact_layout = page.evaluate("""() => {
+            const input = document.querySelector('input[data-morph-name="wide"]');
+            const output = input?.parentElement.querySelector('.morph-target-value');
+            const section = document.getElementById('morph-target-section');
+            const panel = document.getElementById('scene-panel');
+            return {
+                output: output?.textContent,
+                sectionOverflow: section.scrollWidth - section.clientWidth,
+                panelOverflow: panel.scrollWidth - panel.clientWidth,
+                rowOverflow: input.parentElement.scrollWidth - input.parentElement.clientWidth
+            };
+        }""")
+        assert compact_layout["output"] == "100%", compact_layout
+        assert compact_layout["sectionOverflow"] <= 1, compact_layout
+        assert compact_layout["panelOverflow"] <= 1, compact_layout
+        assert compact_layout["rowOverflow"] <= 1, compact_layout
+
         page.click("#object-lock-toggle")
         locked = page.evaluate("""() => ({
             sliderDisabled: [...document.querySelectorAll('.morph-target-row input[type=range]')].every((input) => input.disabled),
@@ -375,6 +396,7 @@ def main():
             "state": state,
             "restored": restored,
             "locked": locked,
+            "compact_layout": compact_layout,
             "slot_regression": {"plain_gpu_ratio": plain_gpu_ratio, "plain_cpu_ratio": plain_cpu_ratio, "normals_gpu_ratio": normals_gpu_ratio, "normals_cpu_ratio": normals_cpu_ratio},
             "console_errors": errors
         }
