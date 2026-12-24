@@ -349,6 +349,8 @@
 
     function setAnatomicalLimitsEnabled(enabled) {
         isAnatomicalLimitsEnabled = enabled === true;
+        var anatomicalToggle = document.getElementById("anatomical-limits-toggle");
+        if (anatomicalToggle) anatomicalToggle.checked = isAnatomicalLimitsEnabled;
         applyAnatomicalLimits();
         if (typeof showStatus === "function") {
             showStatus(isAnatomicalLimitsEnabled

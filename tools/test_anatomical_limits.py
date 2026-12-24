@@ -67,11 +67,14 @@ def main() -> int:
                 maxDelta = Math.max(maxDelta, ...bone.quaternion.toArray().map((value, index) => Math.abs(value - before[bone.name][index])));
             });
             const hits = window.SkeletonRig.getAnatomicalLimitHitBoneNames();
+            const checkedWhenEnabled = document.getElementById('anatomical-limits-toggle').checked;
             window.SkeletonRig.setAnatomicalLimitsEnabled(false);
-            return { maxDelta, hits };
+            return { maxDelta, hits, checkedWhenEnabled, checkedWhenDisabled: document.getElementById('anatomical-limits-toggle').checked };
         }""")
         assert result["rest_stable"]["maxDelta"] < 1e-8, result["rest_stable"]
         assert result["rest_stable"]["hits"] == [], result["rest_stable"]
+        assert result["rest_stable"]["checkedWhenEnabled"] is True, result["rest_stable"]
+        assert result["rest_stable"]["checkedWhenDisabled"] is False, result["rest_stable"]
 
         result["hinge_clamp"] = page.evaluate("""() => {
             const rig = builtInCharacters()[0].humanoidRig;
