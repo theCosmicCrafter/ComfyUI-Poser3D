@@ -1368,6 +1368,7 @@
                 directPress = null;
                 return;
             }
+            if (directPress) return;
             jointSelectionDown = {
                 pointerId: event.pointerId,
                 x: event.clientX,
