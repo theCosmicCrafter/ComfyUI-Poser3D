@@ -129,6 +129,7 @@ class Poser3DControlPackExpander(io.ComfyNode):
                 io.Mask.Output("alpha_mask", display_name="alpha_mask (foreground inpaint)", tooltip="Combined foreground silhouette mask. Useful for replacing or refining all posed foreground objects."),
                 io.String.Output("pose_keypoints_json", display_name="pose_keypoints_json (interop/advanced)", tooltip="OpenPose-compatible keypoint JSON with exact projected model joints. Prefer openpose_image for normal diffusion control."),
                 io.String.Output("control_pack_json", display_name="control_pack_json (metadata only)", tooltip="Binary-free control-pack manifest with object order, dimensions, labels, depth range, and pass availability. This is metadata, not a diffusion control input."),
+                io.Image.Output("line_art_image", display_name="line_art_image (edge/pose control)", tooltip="Camera-aligned ink edge/crease control image derived from the exact normal and depth passes. Appended output; existing expander output order is unchanged."),
             ],
         )
 
@@ -156,6 +157,7 @@ class Poser3DControlPackExpander(io.ComfyNode):
             control_pack["alpha_mask"],
             keypoints_json,
             manifest_json,
+            control_pack.get("line_art", torch.zeros_like(control_pack["normal"])),
         )
 
 

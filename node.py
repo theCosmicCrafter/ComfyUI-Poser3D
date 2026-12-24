@@ -471,6 +471,7 @@ class Poser3D(io.ComfyNode):
         openpose, _ = pass_tensor("openpose")
         depth, _ = pass_tensor("depth")
         normal, _ = pass_tensor("normal")
+        line_art, _ = pass_tensor("line_art")
         _, label_img = pass_tensor("label_id")
 
         object_entries = bundle.get("objects", []) if available else []
@@ -553,9 +554,20 @@ class Poser3D(io.ComfyNode):
             "depth_range": bundle.get("depth_range", {}) if available else {},
             "revision": bundle.get("revision", "") if available else "",
             "mask_order": "object_masks batch indices correspond to objects[].mask_index",
+            "pass_semantics": {
+                "shaded_mesh": "clay-shaded foreground objects on black; geometry reference, not a pose detector output",
+                "openpose": "exact projected skeleton raster in screen pixels, top-left origin",
+                "depth": "8-bit linear camera-view depth, near white and far black, normalized over depth_range",
+                "normal": "camera/view-space surface normals encoded as RGB",
+                "line_art": "white-background edge/crease ink raster derived from the aligned normal pass and foreground depth silhouette",
+                "label_id": "integer red-channel instance labels used to derive object masks and color IDs",
+                "color_id": "deterministic per-object color raster in manifest object order",
+                "object_masks": "binary mask batch ordered by objects[].mask_index",
+                "alpha_mask": "union of all visible foreground object masks"
+            },
             "recommended_use": {
                 "primary": "openpose_image + depth_image through separate ControlNets",
-                "optional": "normal_image for difficult occlusion or foreshortening",
+                "optional": "normal_image for difficult occlusion or foreshortening; line_art_image for edge/pose-control adapters",
                 "regional": "object_masks or color_id_image for per-object identity and regional prompting",
                 "direct_mesh": "shaded_mesh_image for adapters trained on shaded 3D body meshes"
             }
@@ -565,6 +577,7 @@ class Poser3D(io.ComfyNode):
             "openpose": openpose,
             "depth": depth,
             "normal": normal,
+            "line_art": line_art,
             "color_id": color_id,
             "object_masks": object_masks,
             "alpha_mask": alpha,

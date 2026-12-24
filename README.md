@@ -185,6 +185,7 @@ Connect `control_pack` to **3D Poser | Control Pack Expander** only when a workf
 | `openpose_image` | **Primary general-purpose pose control** | Strong Flux union OpenPose result |
 | `depth_image` | Secondary spatial/volume cue, preferably chained with OpenPose | Valid but weak alone |
 | `normal_image` | Optional secondary/tertiary body-volume cue | Useful, not ideal alone |
+| `line_art_image` | Edge/line-art pose adapters or additional silhouette guidance | Camera-aligned exact geometry edges; optional, not a replacement for OpenPose |
 | `shaded_mesh_image` | Direct 3D-body adapters such as Anima LLLite | Strongest direct 3D-body adapter result |
 | `color_id_image` | Compatible region/segmentation workflows | Good silhouette/segment cue, not universal semantic segmentation |
 | `object_masks` | Regional prompting, per-object masking, or per-character inpainting | Structurally correct |
@@ -197,7 +198,7 @@ All spatial outputs are camera-aligned and helper-free. Lens postprocess effects
 ## Recommended wiring patterns
 
 - **Universal baseline:** `openpose_image` + `depth_image` into separate ControlNets.
-- **Hard poses or occlusion:** optionally add `normal_image`; more controls are not automatically better.
+- **Hard poses or occlusion:** optionally add `normal_image`; use `line_art_image` only with line-art/edge-aware adapters. More controls are not automatically better.
 - **Direct 3D-body adapter:** use `shaded_mesh_image` only with adapters trained for shaded 3D-body input.
 - **Multi-character identity:** use `object_masks` or **3D Poser \| Region Composer** with regional prompting.
 - **Inpainting:** use `alpha_mask` for the union silhouette or **Mask Selector** for one object/person.
