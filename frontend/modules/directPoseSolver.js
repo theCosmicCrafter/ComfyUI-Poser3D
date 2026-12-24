@@ -638,7 +638,9 @@
         const anchor = rig.getBone(session.descriptor.anchorSlot);
         if (!anchor) return;
         const anchorPos = boneWorldPosition(anchor);
-        solveSingleBoneAim(anchor, anchorPos, session.startTargetWorld, targetWorld, Math.PI * 0.92);
+        const effector = rig.getBone(session.descriptor.effectorSlot);
+        const currentEnd = effector ? boneWorldPosition(effector) : session.startTargetWorld.clone();
+        solveSingleBoneAim(anchor, anchorPos, currentEnd, targetWorld, Math.PI * 0.92);
 
         if (!mirror || !session.descriptor.mirrorSlot) return;
         const oppAnchor = rig.getBone(session.descriptor.mirrorSlot);
@@ -666,7 +668,7 @@
         solveSingleBoneAim(
             anchor,
             boneWorldPosition(anchor),
-            session.startTargetWorld,
+            arm ? boneWorldPosition(arm) : session.startTargetWorld.clone(),
             targetWorld,
             THREE.MathUtils.degToRad(40)
         );
@@ -698,7 +700,9 @@
         const base = rig.getBone(session.descriptor.anchorSlot) || rig.getBone(spineSlots[0]);
         if (!base || !spineSlots.length) return;
         const anchorPos = boneWorldPosition(base);
-        const current = session.startTargetWorld.clone().sub(anchorPos);
+        const effector = rig.getBone(session.descriptor.effectorSlot);
+        const currentEnd = effector ? boneWorldPosition(effector) : session.startTargetWorld.clone();
+        const current = currentEnd.clone().sub(anchorPos);
         const desired = targetWorld.clone().sub(anchorPos);
         if (current.lengthSq() < 1e-8 || desired.lengthSq() < 1e-8) return;
         current.normalize();
@@ -729,7 +733,9 @@
         const base = neck || head;
         if (!base) return;
         const anchorPos = boneWorldPosition(base);
-        const current = session.startTargetWorld.clone().sub(anchorPos);
+        const currentEnd = new THREE.Vector3();
+        if (!headControlPosition(rig, session.descriptor, currentEnd)) currentEnd.copy(session.startTargetWorld);
+        const current = currentEnd.clone().sub(anchorPos);
         const desired = targetWorld.clone().sub(anchorPos);
         if (current.lengthSq() < 1e-8 || desired.lengthSq() < 1e-8) return;
         current.normalize();
@@ -815,6 +821,24 @@
         }
     }
 
+    function headControlPosition(humanoidRig, descriptor, outTarget) {
+        const effectorBone = humanoidRig?.getBone(descriptor?.effectorSlot);
+        if (!effectorBone) return false;
+        boneWorldPosition(effectorBone, outTarget);
+        if (descriptor.grabbedSlot !== "Head") return true;
+        const neck = humanoidRig.getBone("Neck");
+        if (neck) {
+            const neckPos = boneWorldPosition(neck);
+            const direction = outTarget.clone().sub(neckPos);
+            const length = direction.length();
+            if (length > 1e-4) outTarget.addScaledVector(direction.divideScalar(length), Math.max(0.11, length * 0.85));
+            else outTarget.y += 0.12;
+        } else {
+            outTarget.y += 0.12;
+        }
+        return true;
+    }
+
     function computeTargetAndAnchor(humanoidRig, descriptor, outTarget, outAnchor) {
         if (!humanoidRig || !descriptor) return false;
         if (descriptor.kind === "finger") {
@@ -837,21 +861,10 @@
             boneWorldPosition(midBone, outTarget);
             return true;
         }
-        if (effectorBone) boneWorldPosition(effectorBone, outTarget);
+        if (descriptor.kind === "head") {
+            if (!headControlPosition(humanoidRig, descriptor, outTarget)) return false;
+        } else if (effectorBone) boneWorldPosition(effectorBone, outTarget);
         else outTarget.copy(outAnchor);
-
-        if (descriptor.kind === "head" && descriptor.grabbedSlot === "Head") {
-            const neck = humanoidRig.getBone("Neck");
-            if (neck && effectorBone) {
-                const neckPos = boneWorldPosition(neck);
-                const direction = outTarget.clone().sub(neckPos);
-                const length = direction.length();
-                if (length > 1e-4) outTarget.addScaledVector(direction.divideScalar(length), Math.max(0.11, length * 0.85));
-                else outTarget.y += 0.12;
-            } else {
-                outTarget.y += 0.12;
-            }
-        }
         return true;
     }
 
@@ -884,34 +897,43 @@
         restorePose(session.poseSnapshot);
         if (targetWorld.distanceToSquared(session.startTargetWorld) < 1e-12) return true;
         const mirror = options.mirrorMode === true;
-        switch (session.descriptor.kind) {
-            case "limb":
-                solveLimb(session, targetWorld, mirror);
-                break;
-            case "pole":
-                solvePole(session, targetWorld, mirror);
-                break;
-            case "upperLimb":
-                solveUpperLimb(session, targetWorld, mirror);
-                break;
-            case "clavicle":
-                solveClavicle(session, targetWorld, mirror);
-                break;
-            case "spine":
-                solveSpine(session, targetWorld);
-                break;
-            case "head":
-                solveHead(session, targetWorld);
-                break;
-            case "hips":
-                solveHips(session, targetWorld);
-                break;
-            case "finger":
-                solveFinger(session, targetWorld, mirror);
-                break;
-            default:
-                return false;
+        const solvePrimary = () => {
+            switch (session.descriptor.kind) {
+                case "limb":
+                    solveLimb(session, targetWorld, mirror);
+                    break;
+                case "pole":
+                    solvePole(session, targetWorld, mirror);
+                    break;
+                case "upperLimb":
+                    solveUpperLimb(session, targetWorld, mirror);
+                    break;
+                case "clavicle":
+                    solveClavicle(session, targetWorld, mirror);
+                    break;
+                case "spine":
+                    solveSpine(session, targetWorld);
+                    break;
+                case "head":
+                    solveHead(session, targetWorld);
+                    break;
+                case "hips":
+                    solveHips(session, targetWorld);
+                    break;
+                case "finger":
+                    solveFinger(session, targetWorld, mirror);
+                    break;
+                default:
+                    return false;
+            }
+            return true;
+        };
+        const autoposeResult = window.Poser3DAutoposeLite?.solveWithAutopose?.(session, targetWorld, options, solvePrimary);
+        if (autoposeResult?.handled === true) {
+            session.root?.updateMatrixWorld?.(true);
+            return autoposeResult.solved === true;
         }
+        if (!solvePrimary()) return false;
         session.root?.updateMatrixWorld?.(true);
         return true;
     }
