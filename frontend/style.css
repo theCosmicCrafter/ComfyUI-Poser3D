@@ -173,7 +173,10 @@ canvas {
     -webkit-backdrop-filter: blur(20px);
     border: 1px solid var(--border-color);
     border-radius: 12px;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
     z-index: 20;
     box-shadow: 0 8px 32px rgba(0,0,0,0.6);
     display: flex;
@@ -553,7 +556,7 @@ canvas {
     max-height: 240px;
     overflow-y: auto;
     flex: 1 1 auto;
-    min-height: 0;
+    min-height: 96px;
 }
 
 .scene-list::-webkit-scrollbar { width: 4px; }
