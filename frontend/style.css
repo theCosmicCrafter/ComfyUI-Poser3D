@@ -2946,6 +2946,10 @@ input[type="text"]::placeholder {
         right: 8px;
         width: 190px;
         z-index: 36;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
     }
     .scene-panel.scene-panel-open {
         display: flex;
@@ -2954,6 +2958,13 @@ input[type="text"]::placeholder {
         display: block;
     }
 }
+
+@media (max-height: 560px) {
+    .scene-panel-hint { display: none; }
+    .scene-layout-tools { padding: 5px 8px; gap: 4px; }
+    .scene-object-credit { padding-bottom: 1px; }
+}
+
 /* Pose-library grouping and filtering */
 .plp-pose-list { max-height: 320px; }
 .plp-filter-row { margin-top: -2px; }
