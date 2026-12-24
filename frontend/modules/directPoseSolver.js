@@ -883,6 +883,7 @@
         if (!session?.descriptor || !session.humanoidRig) return false;
         restorePose(session.poseSnapshot);
         if (targetWorld.distanceToSquared(session.startTargetWorld) < 1e-12) return true;
+        const autoposeDragState = window.Poser3DAutoposeLite?.captureDragState?.(session) || null;
         const mirror = options.mirrorMode === true;
         switch (session.descriptor.kind) {
             case "limb":
@@ -898,6 +899,7 @@
                 solveClavicle(session, targetWorld, mirror);
                 break;
             case "spine":
+                window.Poser3DAutoposeLite?.applyBeforeSolve?.(session, targetWorld);
                 solveSpine(session, targetWorld);
                 break;
             case "head":
@@ -912,6 +914,7 @@
             default:
                 return false;
         }
+        window.Poser3DAutoposeLite?.applyAfterSolve?.(session, autoposeDragState, options);
         session.root?.updateMatrixWorld?.(true);
         return true;
     }

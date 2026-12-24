@@ -120,6 +120,7 @@ function refreshItemAssetReport(item) {
         item.boneMap || {},
         item.sourceFileName || null
     );
+    window.dispatchEvent(new CustomEvent("poser3d:humanoid-rig-changed"));
 }
 
 window.Poser3DBoneMapping = {

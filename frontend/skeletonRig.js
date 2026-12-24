@@ -4106,7 +4106,7 @@
 
     function withoutHelpers(draw) {
         var objects = [];
-        [transformCtrl, skeletonGroup, ikTargetGroup].forEach(function(obj) {
+        [transformCtrl, skeletonGroup, ikTargetGroup, window.Poser3DAutoposeLite?.getOverlayGroup?.()].forEach(function(obj) {
             if (obj && objects.indexOf(obj) === -1) objects.push(obj);
         });
         var states = objects.map(function(obj) { return obj.visible; });

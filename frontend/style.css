@@ -1245,6 +1245,94 @@ canvas {
     font-variant-numeric: tabular-nums;
 }
 
+.autopose-section {
+    min-width: 0;
+    margin: 6px 0 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.03);
+}
+
+.autopose-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.autopose-header .scene-metadata-label {
+    margin-top: 0;
+    flex: 1;
+    min-width: 0;
+}
+
+.autopose-balance-status {
+    font-size: 8.5px;
+    font-weight: 750;
+    white-space: nowrap;
+    color: var(--text-secondary);
+}
+
+.autopose-balance-status[data-tone="balanced"] { color: var(--green); }
+.autopose-balance-status[data-tone="off_balance"] { color: #f87171; }
+
+.autopose-toggle-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, auto));
+    gap: 3px 7px;
+    align-items: center;
+}
+
+.autopose-toggle-grid label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    font-size: 9.5px;
+    color: var(--text-primary);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.autopose-toggle-grid input {
+    accent-color: var(--cyan);
+}
+
+.autopose-toggle-grid input:disabled,
+.autopose-follow-row input:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.autopose-follow-row {
+    display: grid;
+    grid-template-columns: auto minmax(42px, 1fr) 28px;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+}
+
+.autopose-follow-row label {
+    font-size: 9px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.autopose-follow-row input {
+    width: 100%;
+    height: 14px;
+    accent-color: var(--cyan);
+}
+
+#autopose-follow-value {
+    overflow: hidden;
+    font-size: 9px;
+    color: var(--cyan);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 .bone-map-card {
     width: min(520px, 100%);
     padding: 20px 22px;
