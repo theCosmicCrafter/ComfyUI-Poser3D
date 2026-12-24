@@ -1,11 +1,17 @@
 // ============================================================
 // POSE JSON TRANSFER — portable single-pose & library schemas
+// v2 keeps exact raw bone transforms for lossless same-rig restore and adds
+// canonical rest-space slot deltas for cross-rig transfer.
 // ============================================================
 (function () {
     "use strict";
 
-    const POSE_SCHEMA = "poser3d-pose/v1";
+    const POSE_SCHEMA_V1 = "poser3d-pose/v1";
+    const POSE_SCHEMA = "poser3d-pose/v2";
     const LIBRARY_SCHEMA = "poser3d-pose-library/v1";
+    const FIGURESTUDIO_POSE_SCHEMA = "figurestudio.pose";
+    const CANONICAL_FORMAT = "poser3d-canonical-rest-delta/v1";
+    const FIGURESTUDIO_CANONICAL_FORMAT = "figurestudio-character-rest-delta/v1";
 
     function cleanVector(vec, fallback) {
         if (!Array.isArray(vec) || vec.length < 3) return fallback.slice();
@@ -22,6 +28,15 @@
         return [x, y, z, order];
     }
 
+    function cleanQuaternion(value) {
+        if (!Array.isArray(value) || value.length < 4) return null;
+        const q = value.slice(0, 4).map((component) => Number(component));
+        if (!q.every(Number.isFinite)) return null;
+        const length = Math.hypot(q[0], q[1], q[2], q[3]);
+        if (length < 1e-8) return [0, 0, 0, 1];
+        return q.map((component) => component / length);
+    }
+
     function normalizeBonesMap(bones) {
         if (!bones || typeof bones !== "object" || Array.isArray(bones)) return null;
         const normalized = {};
@@ -36,14 +51,139 @@
         return Object.keys(normalized).length ? normalized : null;
     }
 
-    function buildSinglePosePayload(name, bones) {
+    function normalizeCanonicalSlots(slots) {
+        if (!slots || typeof slots !== "object" || Array.isArray(slots)) return null;
+        const normalized = {};
+        Object.entries(slots).forEach(([slot, quaternion]) => {
+            const clean = cleanQuaternion(quaternion);
+            if (slot && clean) normalized[String(slot)] = clean;
+        });
+        return Object.keys(normalized).length ? normalized : null;
+    }
+
+    function normalizeCanonicalPose(canonical) {
+        if (!canonical || typeof canonical !== "object" || Array.isArray(canonical)) return null;
+        const slots = normalizeCanonicalSlots(canonical.slots || canonical.bones);
+        if (!slots) return null;
+        return {
+            format: typeof canonical.format === "string" ? canonical.format : CANONICAL_FORMAT,
+            slots,
+            hips_offset: cleanVector(canonical.hips_offset || canonical.hipsPosition, [0, 0, 0])
+        };
+    }
+
+    function mirrorSlot(slot) {
+        if (slot.startsWith("Left")) return `Right${slot.slice(4)}`;
+        if (slot.startsWith("Right")) return `Left${slot.slice(5)}`;
+        return null;
+    }
+
+    function characterBasisQuaternion(humanoidRig) {
+        if (!humanoidRig || typeof THREE === "undefined") return new THREE.Quaternion();
+        const x = (humanoidRig.charLeftWorld || new THREE.Vector3(1, 0, 0)).clone();
+        const y = (humanoidRig.restUpWorld || new THREE.Vector3(0, 1, 0)).clone();
+        const z = (humanoidRig.restForwardWorld || new THREE.Vector3(0, 0, 1)).clone();
+        if (x.lengthSq() < 1e-8 || y.lengthSq() < 1e-8 || z.lengthSq() < 1e-8) return new THREE.Quaternion();
+        x.normalize();
+        y.normalize();
+        z.normalize();
+        y.addScaledVector(z, -y.dot(z)).normalize();
+        x.crossVectors(y, z).normalize();
+        z.crossVectors(x, y).normalize();
+        return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).normalize();
+    }
+
+    function serializeCanonicalPose(humanoidRig) {
+        if (!humanoidRig || typeof THREE === "undefined") return null;
+        const slots = {};
+        const characterBasis = characterBasisQuaternion(humanoidRig);
+        const characterBasisInverse = characterBasis.clone().invert();
+        Object.keys(humanoidRig.frames || {}).forEach((slot) => {
+            const bone = humanoidRig.getBone(slot);
+            const rest = bone && humanoidRig.restPoseByUuid?.[bone.uuid];
+            if (!bone || !rest) return;
+            const localDelta = rest.localQuaternion.clone().invert().multiply(bone.quaternion).normalize();
+            const worldDelta = rest.worldQuaternion.clone()
+                .multiply(localDelta)
+                .multiply(rest.worldQuaternion.clone().invert())
+                .normalize();
+            const canonicalDelta = characterBasisInverse.clone()
+                .multiply(worldDelta)
+                .multiply(characterBasis)
+                .normalize();
+            slots[slot] = [canonicalDelta.x, canonicalDelta.y, canonicalDelta.z, canonicalDelta.w];
+        });
+        if (!Object.keys(slots).length) return null;
+        const hips = humanoidRig.getBone("Hips");
+        const hipsRest = hips && humanoidRig.restPoseByUuid?.[hips.uuid];
+        return {
+            format: CANONICAL_FORMAT,
+            slots,
+            hips_offset: hips && hipsRest ? [
+                hips.position.x - hipsRest.localPosition.x,
+                hips.position.y - hipsRest.localPosition.y,
+                hips.position.z - hipsRest.localPosition.z
+            ] : [0, 0, 0]
+        };
+    }
+
+    function applyCanonicalPose(humanoidRig, canonical, options = {}) {
+        if (!humanoidRig || typeof THREE === "undefined") return { ok: false, applied: 0, reason: "no-humanoid-rig" };
+        const normalized = normalizeCanonicalPose(canonical);
+        if (!normalized) return { ok: false, applied: 0, reason: "missing-canonical-slots" };
+        const mirrored = options.mirrored === true;
+        const strength = THREE.MathUtils.clamp(Number.isFinite(Number(options.strength)) ? Number(options.strength) : 1, 0, 1);
+        const useCharacterBasis = normalized.format !== FIGURESTUDIO_CANONICAL_FORMAT;
+        const characterBasis = useCharacterBasis ? characterBasisQuaternion(humanoidRig) : new THREE.Quaternion();
+        const characterBasisInverse = characterBasis.clone().invert();
+        let applied = 0;
+
+        Object.entries(normalized.slots).forEach(([sourceSlot, quaternionArray]) => {
+            const targetSlot = mirrored ? (mirrorSlot(sourceSlot) || sourceSlot) : sourceSlot;
+            const bone = humanoidRig.getBone(targetSlot);
+            const rest = bone && humanoidRig.restPoseByUuid?.[bone.uuid];
+            if (!bone || !rest) return;
+            const canonicalDelta = new THREE.Quaternion().fromArray(quaternionArray).normalize();
+            if (mirrored) {
+                canonicalDelta.set(canonicalDelta.x, -canonicalDelta.y, -canonicalDelta.z, canonicalDelta.w).normalize();
+            }
+            const worldDelta = useCharacterBasis
+                ? characterBasis.clone().multiply(canonicalDelta).multiply(characterBasisInverse).normalize()
+                : canonicalDelta;
+            const localDelta = rest.worldQuaternion.clone().invert()
+                .multiply(worldDelta)
+                .multiply(rest.worldQuaternion)
+                .normalize();
+            const targetQuaternion = rest.localQuaternion.clone().multiply(localDelta).normalize();
+            if (strength >= 0.999) bone.quaternion.copy(targetQuaternion);
+            else bone.quaternion.slerp(targetQuaternion, strength).normalize();
+            applied += 1;
+        });
+
+        const hips = humanoidRig.getBone("Hips");
+        const hipsRest = hips && humanoidRig.restPoseByUuid?.[hips.uuid];
+        if (hips && hipsRest && Array.isArray(normalized.hips_offset)) {
+            const tx = hipsRest.localPosition.x + (mirrored ? -normalized.hips_offset[0] : normalized.hips_offset[0]);
+            const ty = hipsRest.localPosition.y + normalized.hips_offset[1];
+            const tz = hipsRest.localPosition.z + normalized.hips_offset[2];
+            if (strength >= 0.999) hips.position.set(tx, ty, tz);
+            else hips.position.lerp(new THREE.Vector3(tx, ty, tz), strength);
+        }
+
+        humanoidRig.root?.updateMatrixWorld?.(true);
+        return { ok: applied > 0, applied, reason: applied ? null : "no-matching-slots" };
+    }
+
+    function buildSinglePosePayload(name, bones, humanoidRig) {
         const cleanBones = normalizeBonesMap(bones);
         if (!cleanBones) return null;
+        const canonical = serializeCanonicalPose(humanoidRig);
         return {
             schema: POSE_SCHEMA,
             name: String(name || "Exported pose").trim() || "Exported pose",
             exported_at: new Date().toISOString(),
-            bones: cleanBones
+            bones: cleanBones,
+            canonical
         };
     }
 
@@ -83,17 +223,37 @@
         if (!data || typeof data !== "object" || Array.isArray(data)) {
             return { ok: false, reason: "invalid-payload", error: "Pose JSON must be an object." };
         }
-        if (data.schema === POSE_SCHEMA) {
+        if (data.schema === POSE_SCHEMA_V1 || data.schema === POSE_SCHEMA) {
             const bones = normalizeBonesMap(data.bones);
             if (!bones) {
                 return { ok: false, reason: "missing-bones", error: "Pose JSON contains no valid bone transforms." };
             }
+            const canonical = data.schema === POSE_SCHEMA ? normalizeCanonicalPose(data.canonical) : null;
             return {
                 ok: true,
                 kind: "pose",
-                schema: POSE_SCHEMA,
+                schema: data.schema,
                 name: String(data.name || "Imported pose").trim() || "Imported pose",
-                bones
+                bones,
+                canonical
+            };
+        }
+        if (data.schema === FIGURESTUDIO_POSE_SCHEMA) {
+            const slots = normalizeCanonicalSlots(data.bones);
+            if (!slots) {
+                return { ok: false, reason: "missing-bones", error: "FigureStudio pose contains no valid canonical bone rotations." };
+            }
+            return {
+                ok: true,
+                kind: "pose",
+                schema: FIGURESTUDIO_POSE_SCHEMA,
+                name: String(data.name || "FigureStudio pose").trim() || "FigureStudio pose",
+                bones: null,
+                canonical: {
+                    format: FIGURESTUDIO_CANONICAL_FORMAT,
+                    slots,
+                    hips_offset: cleanVector(data.hipsPosition, [0, 0, 0])
+                }
             };
         }
         if (data.schema === LIBRARY_SCHEMA) {
@@ -142,7 +302,13 @@
 
     window.Poser3DPoseTransfer = {
         POSE_SCHEMA,
+        POSE_SCHEMA_V1,
         LIBRARY_SCHEMA,
+        FIGURESTUDIO_POSE_SCHEMA,
+        CANONICAL_FORMAT,
+        FIGURESTUDIO_CANONICAL_FORMAT,
+        serializeCanonicalPose,
+        applyCanonicalPose,
         buildSinglePosePayload,
         buildLibraryPayload,
         parseAndValidate,
