@@ -342,7 +342,7 @@ def main():
                 if (!mesh.geometry.getAttribute('uv')) {
                     const uvs = new Float32Array(mesh.geometry.getAttribute('position').count * 2);
                     for (let index = 0; index < uvs.length; index += 2) {
-                        uvs[index] = 0.5;
+                        uvs[index] = 0.4;
                         uvs[index + 1] = 0.5;
                     }
                     mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
@@ -362,11 +362,28 @@ def main():
             raycaster.setFromCamera(ndc, camera);
             const targets = [{ id: item.id, item, root: item.root, humanoidRig: item.humanoidRig }];
             const transparentHits = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, targets).length;
+
+            const edgeCanvas = document.createElement('canvas');
+            edgeCanvas.width = 2;
+            edgeCanvas.height = 1;
+            const edgeContext = edgeCanvas.getContext('2d');
+            edgeContext.fillStyle = 'rgba(255,255,255,1)';
+            edgeContext.fillRect(1, 0, 1, 1);
+            const edgeTexture = new THREE.CanvasTexture(edgeCanvas);
+            meshes.forEach((mesh) => {
+                mesh.material.map = edgeTexture;
+                mesh.material.alphaTest = 0.25;
+                mesh.material.needsUpdate = true;
+            });
+            const filteredEdgeHits = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, targets).length;
+
             meshes.forEach((mesh, index) => { mesh.material = originals[index]; });
             const restoredHits = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, targets).length;
-            return { transparentHits, restoredHits };
+            return { transparentHits, filteredEdgeHits, restoredHits };
         }""", {"x": forearm["x"], "y": forearm["y"]})
-        assert cutout_state["transparentHits"] == 0 and cutout_state["restoredHits"] > 0, cutout_state
+        assert cutout_state["transparentHits"] == 0, cutout_state
+        assert cutout_state["filteredEdgeHits"] > 0, cutout_state
+        assert cutout_state["restoredHits"] > 0, cutout_state
 
         page.evaluate("() => setObjectLocked(builtInCharacters()[0], true)")
         page.evaluate("""() => {

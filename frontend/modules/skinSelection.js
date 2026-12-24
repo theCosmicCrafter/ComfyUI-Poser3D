@@ -123,6 +123,20 @@
         return state;
     }
 
+    function wrappedTexelIndex(value, size, wrapping) {
+        if (wrapping === THREE.RepeatWrapping) return ((value % size) + size) % size;
+        if (wrapping === THREE.MirroredRepeatWrapping) {
+            const period = size * 2;
+            const wrapped = ((value % period) + period) % period;
+            return wrapped >= size ? period - wrapped - 1 : wrapped;
+        }
+        return Math.min(size - 1, Math.max(0, value));
+    }
+
+    function sampleTexel(state, x, y, channel) {
+        return state.context.getImageData(x, y, 1, 1).data[channel] / 255;
+    }
+
     function sampleTextureChannel(texture, uv, channel) {
         const state = textureSampleState(texture);
         if (!state?.context) return 1;
@@ -131,9 +145,31 @@
         const u = wrappedTextureCoordinate(_uv.x, texture.wrapS);
         const v = wrappedTextureCoordinate(_uv.y, texture.wrapT);
         const sampledV = texture.flipY === false ? v : 1 - v;
-        const x = Math.min(state.width - 1, Math.max(0, Math.floor(u * state.width)));
-        const y = Math.min(state.height - 1, Math.max(0, Math.floor(sampledV * state.height)));
-        return state.context.getImageData(x, y, 1, 1).data[channel] / 255;
+        const x = u * state.width - 0.5;
+        const y = sampledV * state.height - 0.5;
+        const usesNearest = texture.magFilter === THREE.NearestFilter && texture.minFilter === THREE.NearestFilter;
+
+        if (usesNearest) {
+            const nearestX = wrappedTexelIndex(Math.floor(x + 0.5), state.width, texture.wrapS);
+            const nearestY = wrappedTexelIndex(Math.floor(y + 0.5), state.height, texture.wrapT);
+            return sampleTexel(state, nearestX, nearestY, channel);
+        }
+
+        const x0 = Math.floor(x);
+        const y0 = Math.floor(y);
+        const x1 = x0 + 1;
+        const y1 = y0 + 1;
+        const xFraction = x - x0;
+        const yFraction = y - y0;
+        const x0Wrapped = wrappedTexelIndex(x0, state.width, texture.wrapS);
+        const x1Wrapped = wrappedTexelIndex(x1, state.width, texture.wrapS);
+        const y0Wrapped = wrappedTexelIndex(y0, state.height, texture.wrapT);
+        const y1Wrapped = wrappedTexelIndex(y1, state.height, texture.wrapT);
+        const top = sampleTexel(state, x0Wrapped, y0Wrapped, channel) * (1 - xFraction) +
+            sampleTexel(state, x1Wrapped, y0Wrapped, channel) * xFraction;
+        const bottom = sampleTexel(state, x0Wrapped, y1Wrapped, channel) * (1 - xFraction) +
+            sampleTexel(state, x1Wrapped, y1Wrapped, channel) * xFraction;
+        return top * (1 - yFraction) + bottom * yFraction;
     }
 
     function materialAlphaAtHit(material, hit) {
