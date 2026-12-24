@@ -57,6 +57,8 @@ function objectMetadata() {
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             character_index: item.isPoserCharacter ? item.characterIndex : null,
             primitive_type: item.primitiveType || null,
+            catalog_asset_id: item.catalogAssetId || undefined,
+            catalog_kind: item.catalogKind || undefined,
             semantic_tag: objectSemanticTag(item),
             role: cleanObjectText(item.role, 80) || null,
             description: cleanObjectText(item.description, 240) || null,
@@ -199,6 +201,7 @@ function objectMatchesState(item, objectState) {
     if (characterIndex !== null || item.isPoserCharacter) {
         return item.isPoserCharacter === true && item.characterIndex === characterIndex;
     }
+    if (objectState.catalog_asset_id) return item.catalogAssetId === objectState.catalog_asset_id;
     if (objectState.asset_id) return item.assetId === objectState.asset_id;
     return item.name === objectState.name ||
         item.root.name === objectState.root_name ||
@@ -276,6 +279,41 @@ function ensureWorkflowAssets(sceneData) {
             }, (error) => {
                 pendingAssetLoads.delete(assetId);
                 console.warn("3D Poser workflow model restore failed:", error);
+            });
+        }
+        waiting = true;
+    });
+    return !waiting;
+}
+
+const pendingCatalogObjectLoads = new Set();
+
+function ensureCatalogObjectsForScene(sceneData) {
+    if (!window.Poser3DSceneObjects?.spawn) return true;
+    const objectStates = Array.isArray(sceneData.objects) ? sceneData.objects : [];
+    let waiting = false;
+    objectStates.forEach((objectState) => {
+        const catalogAssetId = String(objectState?.catalog_asset_id || "");
+        if (!catalogAssetId) return;
+        if (sceneRegistry.some((item) => objectMatchesState(item, objectState))) return;
+        const loadKey = String(objectState.object_id || `${catalogAssetId}:${objectState.name || "object"}`);
+        if (!pendingCatalogObjectLoads.has(loadKey)) {
+            pendingCatalogObjectLoads.add(loadKey);
+            window.Poser3DSceneObjects.spawn(catalogAssetId, {
+                objectId: objectState.object_id,
+                position: objectState.position,
+                quaternion: objectState.quaternion,
+                scale: objectState.scale,
+                markDirty: false
+            }).then((item) => {
+                pendingCatalogObjectLoads.delete(loadKey);
+                if (!item) {
+                    warnAssetRestoreOnce(
+                        `catalog-${loadKey}`,
+                        `${objectState.name || catalogAssetId} cannot be restored because the bundled catalog asset failed to load`,
+                        { object_name: objectState.name || catalogAssetId, catalog_asset_id: catalogAssetId }
+                    );
+                }
             });
         }
         waiting = true;
@@ -450,8 +488,10 @@ function restoreSceneState(sceneData) {
     restoreBackgroundState(sceneData);
 
     if (!ensureWorkflowAssets(sceneData)) return false;
+    const catalogObjectsReady = ensureCatalogObjectsForScene(sceneData);
     ensurePrimitivesForScene(sceneData);
     reconcileSceneObjects(sceneData);
+    if (!catalogObjectsReady) return false;
     if (!ensureCharactersForScene(sceneData)) return false;
 
     if (Array.isArray(sceneData.objects)) {
@@ -466,6 +506,8 @@ function restoreSceneState(sceneData) {
             item.description = cleanObjectText(objectState.description, 240);
             item.locked = objectState.locked === true;
             if (typeof objectState.primitive_type === "string" && PRIMITIVE_TYPES.has(objectState.primitive_type)) item.primitiveType = objectState.primitive_type;
+            if (typeof objectState.catalog_asset_id === "string" && objectState.catalog_asset_id) item.catalogAssetId = objectState.catalog_asset_id;
+            if (typeof objectState.catalog_kind === "string" && objectState.catalog_kind) item.catalogKind = objectState.catalog_kind;
             objectLockChanged = objectLockChanged || wasLocked !== item.locked;
             if (arrayIsVector(objectState.position)) item.root.position.fromArray(objectState.position.slice(0, 3));
             if (arrayIsVector(objectState.quaternion, 4)) item.root.quaternion.fromArray(objectState.quaternion.slice(0, 4));

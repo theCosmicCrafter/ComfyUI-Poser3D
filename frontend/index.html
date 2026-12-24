@@ -68,6 +68,11 @@
                 </select>
                 <button type="button" id="btn-add-primitive" title="Add a simple primitive for scene layout and occlusion control">Add</button>
             </div>
+            <div class="primitive-add-row scene-object-add-row" title="Add bundled furniture, props, and scene-building objects">
+                <select id="scene-object-select" title="Bundled scene object"></select>
+                <button type="button" id="btn-add-scene-object" title="Add the selected scene object">Add object</button>
+            </div>
+            <div class="scene-object-credit">Furniture pack: Burak Mescioglu, CC BY 4.0</div>
             <div class="primitive-add-row" title="Attach a prop/object to a character hand, foot, or head while preserving its current offset">
                 <select id="constraint-object-select" title="Object to attach"></select>
                 <select id="constraint-bone-select" title="Attachment/contact point">
@@ -356,22 +361,24 @@
     <div id="scene-plan-labels" class="scene-plan-labels" hidden></div>
 
     <!-- WebGL Canvas will be injected here by app.js -->
-    <script src="modules/humanoidRig.js?v=0.4.4"></script>
-    <script src="modules/directPoseSolver.js?v=0.4.4"></script>
-    <script src="modules/skinSelection.js?v=0.4.4"></script>
-    <script src="controlPasses.js?v=0.4.4"></script>
-    <script src="app.js?v=0.4.4"></script>
-    <script src="modules/materialsAndAssets.js?v=0.4.4"></script>
-    <script src="modules/constraints.js?v=0.4.4"></script>
-    <script src="modules/diagnostics.js?v=0.4.4"></script>
-    <script src="modules/serialization.js?v=0.4.4"></script>
-    <script src="modules/history.js?v=0.4.4"></script>
-    <script src="modules/animationScrubber.js?v=0.4.4"></script>
-    <script src="modules/boneMappingUI.js?v=0.4.4"></script>
-    <script src="modules/bootstrap.js?v=0.4.4"></script>
-    <script src="modules/posePresets.js?v=0.4.4"></script>
-    <script src="modules/poseTransfer.js?v=0.4.4"></script>
-    <script src="skeletonRig.js?v=0.4.4"></script>
-    <script src="lensCamera.js?v=0.4.4"></script>
+    <script src="modules/humanoidRig.js?v=0.4.3"></script>
+    <script src="modules/directPoseSolver.js?v=0.4.3"></script>
+    <script src="modules/skinSelection.js?v=0.4.3"></script>
+    <script src="controlPasses.js?v=0.4.3"></script>
+    <script src="app.js?v=0.4.3"></script>
+    <script src="modules/materialsAndAssets.js?v=0.4.3"></script>
+    <script src="modules/sceneObjectCatalog.js?v=0.4.3"></script>
+    <script src="modules/constraints.js?v=0.4.3"></script>
+    <script src="modules/diagnostics.js?v=0.4.3"></script>
+    <script src="modules/serialization.js?v=0.4.3"></script>
+    <script src="modules/history.js?v=0.4.3"></script>
+    <script src="modules/animationScrubber.js?v=0.4.3"></script>
+    <script src="modules/boneMappingUI.js?v=0.4.3"></script>
+    <script src="modules/bootstrap.js?v=0.4.3"></script>
+    <script src="modules/posePresets.js?v=0.4.3"></script>
+    <script src="modules/poseTransfer.js?v=0.4.3"></script>
+    <script src="skeletonRig.js?v=0.4.3"></script>
+    <script src="lensCamera.js?v=0.4.3"></script>
+
 </body>
 </html>
