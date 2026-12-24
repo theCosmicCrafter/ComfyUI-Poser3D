@@ -155,6 +155,48 @@ def main():
         assert hand_motion < 0.008, {"hand_motion": hand_motion, "before": pole_before, "after": pole_after}
         clear_bone_selection(page)
 
+        # Fixed-end pole solving keeps the wrist in place even when inherited bone scale is nonuniform.
+        scaled_pole = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            const upper = rig.getBone('LeftArm');
+            const mid = rig.getBone('LeftForeArm');
+            const end = rig.getBone('LeftHand');
+            const solveCase = (scale) => {
+                window.SkeletonRig.resetAll();
+                upper.scale.set(scale[0], scale[1], scale[2]);
+                item.root.updateMatrixWorld(true);
+                const descriptor = window.Poser3DDirectPose.resolveChain(rig, 'LeftForeArm');
+                const startMid = mid.getWorldPosition(new THREE.Vector3());
+                const startEnd = end.getWorldPosition(new THREE.Vector3());
+                const session = {
+                    root: item.root,
+                    humanoidRig: rig,
+                    descriptor,
+                    startTargetWorld: startMid.clone(),
+                    poseSnapshot: window.Poser3DDirectPose.capturePose(item.root)
+                };
+                const target = startMid.clone();
+                target.y += 0.17;
+                window.Poser3DDirectPose.solveFrame(session, target, { mirrorMode: false });
+                return {
+                    handError: end.getWorldPosition(new THREE.Vector3()).distanceTo(startEnd),
+                    elbowMotion: mid.getWorldPosition(new THREE.Vector3()).distanceTo(startMid)
+                };
+            };
+            const results = [
+                solveCase([1.5, 1, 1]),
+                solveCase([1.5, 0.65, 1.15])
+            ];
+            upper.scale.set(1, 1, 1);
+            window.SkeletonRig.resetAll();
+            item.root.updateMatrixWorld(true);
+            return results;
+        }""")
+        for case in scaled_pole:
+            assert case["handError"] < 0.001, scaled_pole
+            assert case["elbowMotion"] > 0.008, scaled_pole
+
         # A contact-pinned foot stays planted while the hips are dragged.
         page.evaluate("() => window.SkeletonRig.resetAll()")
         page.evaluate("() => window.Poser3DConstraints.clear({ silent: true })")
