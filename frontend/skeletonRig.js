@@ -1015,12 +1015,21 @@
         return skeletonRaycaster.intersectObjects(ikTargets, false).length > 0;
     }
 
+    function transformGizmoBlocksDirectPress() {
+        if (!transformCtrl || !transformCtrl.enabled || !transformCtrl.visible || !transformCtrl.object) return false;
+        var picker = transformCtrl._gizmo && transformCtrl._gizmo.picker && transformCtrl._gizmo.picker[transformCtrl.mode];
+        if (!picker) return false;
+        return skeletonRaycaster.intersectObject(picker, true).some(function (hit) {
+            return hit.object.visible;
+        });
+    }
+
     function beginDirectPress(event) {
         if (!window.Poser3DDirectPose || event.shiftKey) return null;
         if ((isDraggingGizmo || (transformCtrl && transformCtrl.dragging)) || ikDragTarget) return null;
 
         var results = skinResultsForEvent(event);
-        if (!results.length || ikTargetBlocksDirectPress()) return null;
+        if (!results.length || ikTargetBlocksDirectPress() || transformGizmoBlocksDirectPress()) return null;
         var chosen = results[0];
         var bone = chosen.bone;
         var item = chosen.target.item;
