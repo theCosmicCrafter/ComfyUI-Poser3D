@@ -29,7 +29,8 @@ SAMPLE_JS = """() => {
             leftPinky3: world('lefthandpinky3'),
             leftThumb3: world('lefthandthumb3'),
             rightIndex3: world('righthandindex3'),
-            rightMiddle3: world('righthandmiddle3')
+            rightMiddle3: world('righthandmiddle3'),
+            rightThumb3: world('righthandthumb3')
         },
         angles: {
             leftIndex1: angleFromRest('lefthandindex1'),
@@ -55,6 +56,11 @@ ZERO_HAND_STATE = {
 def distance(a, b):
     return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
 
+
+
+
+def mirrored_distance(left, right):
+    return ((left[0] + right[0]) ** 2 + (left[1] - right[1]) ** 2 + (left[2] - right[2]) ** 2) ** 0.5
 
 def main():
     parser = argparse.ArgumentParser()
@@ -188,6 +194,23 @@ def main():
         # The controller resolves curl/spread axes through canonical rest frames,
         # so a Mixamo-style rig with scrambled local bone axes produces the same
         # anatomical segment directions rather than mirrored or twisted fingers.
+        page.evaluate("""() => window.SkeletonRig.resetAll()""")
+        thumb_spread = page.evaluate("""() => window.SkeletonRig.applyAdvancedHandState('both', {
+            palmSpread: 0,
+            curl: { thumb: 0, index: 0, middle: 0, ring: 0, pinky: 0 },
+            spread: { thumb: 1, index: 0, middle: 0, ring: 0, pinky: 0 }
+        })""")
+        assert thumb_spread["ok"] is True, thumb_spread
+        thumbs = page.evaluate(SAMPLE_JS)
+        thumb_mirror_error = mirrored_distance(thumbs["positions"]["leftThumb3"], thumbs["positions"]["rightThumb3"])
+        assert thumb_mirror_error < 1e-7, {
+            "mirror_error": thumb_mirror_error,
+            "left": thumbs["positions"]["leftThumb3"],
+            "right": thumbs["positions"]["rightThumb3"]
+        }
+        assert thumbs["positions"]["leftThumb3"][0] > rest["positions"]["leftThumb3"][0] + 0.01, thumbs
+        assert thumbs["positions"]["rightThumb3"][0] < rest["positions"]["rightThumb3"][0] - 0.01, thumbs
+
         page.evaluate("""() => window.SkeletonRig.resetAll()""")
         right_open = page.evaluate("""() => window.SkeletonRig.applyAdvancedHandState('right', { palmSpread: 1 })""")
         assert right_open["ok"] is True, right_open

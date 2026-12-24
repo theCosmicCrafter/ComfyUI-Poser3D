@@ -266,7 +266,7 @@
                         const spreadAxis = new THREE.Vector3().crossVectors(segmentDirection, curlAxis);
                         if (spreadAxis.lengthSq() < 1e-6) spreadAxis.copy(palmNormal);
                         spreadAxis.normalize();
-                        const spreadQuaternion = new THREE.Quaternion().setFromAxisAngle(spreadAxis, effectiveSpread * 0.42);
+                        const spreadQuaternion = new THREE.Quaternion().setFromAxisAngle(spreadAxis, sideSign * effectiveSpread * 0.42);
                         characterDelta = spreadQuaternion.multiply(curlQuaternion).normalize();
                     } else {
                         characterDelta = curlQuaternion;
@@ -382,7 +382,7 @@
                         spreadAxis.normalize();
                         const spreadQuaternion = new THREE.Quaternion().setFromAxisAngle(
                             spreadAxis,
-                            delta * fanDeltaWeights.thumb * 0.45
+                            sideSign * delta * fanDeltaWeights.thumb * 0.45
                         );
                         characterDelta = spreadQuaternion.multiply(curlQuaternion).normalize();
                     } else {
