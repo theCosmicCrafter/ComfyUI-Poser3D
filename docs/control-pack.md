@@ -126,7 +126,7 @@ The `spatial` section uses `poser3d-spatial/v1` and records per-object world-spa
   },
   "people_count": 1,
   "passes": ["depth", "label_id", "line_art", "normal", "openpose", "shaded_mesh"],
-  "pass_semantics": {"line_art": "white-background edge/crease raster derived from aligned normals and depth silhouettes"},
+  "pass_semantics": {"line_art": "white-background edge/crease raster derived from aligned normals, depth silhouettes, object occlusion boundaries, and depth discontinuities"},
   "depth_range": {"near": 4.0, "far": 6.0, "space": "view", "normalized": "camera_near_far", "approximate": true}
 }
 ```

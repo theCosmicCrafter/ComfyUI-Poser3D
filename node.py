@@ -559,7 +559,7 @@ class Poser3D(io.ComfyNode):
                 "openpose": "exact projected skeleton raster in screen pixels, top-left origin",
                 "depth": "8-bit linear camera-view depth, near white and far black, normalized over depth_range",
                 "normal": "camera/view-space surface normals encoded as RGB",
-                "line_art": "white-background edge/crease ink raster derived from the aligned normal pass and foreground depth silhouette",
+                "line_art": "white-background edge/crease ink raster derived from aligned normals, depth silhouettes, object occlusion boundaries, and depth discontinuities",
                 "label_id": "integer red-channel instance labels used to derive object masks and color IDs",
                 "color_id": "deterministic per-object color raster in manifest object order",
                 "object_masks": "binary mask batch ordered by objects[].mask_index",
