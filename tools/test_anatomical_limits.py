@@ -189,6 +189,47 @@ def main() -> int:
         assert result["locked_character"]["lockedHits"] == [], result["locked_character"]
         assert "forearm_l" in result["locked_character"]["unlockedHits"], result["locked_character"]
 
+        result["limited_dynamic_fallback"] = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            const adapter = rig.adapter;
+            const hand = rig.getBone('LeftHand');
+            const forearm = rig.getBone('LeftForeArm');
+            window.SkeletonRig.resetAll();
+            window.SkeletonRig.setAnatomicalLimitsEnabled(true);
+            item.root.updateMatrixWorld(true);
+            const target = hand.getWorldPosition(new THREE.Vector3());
+            const originalSolve = window.Poser3DIKHardening.solveTwoBoneIK;
+            window.Poser3DIKHardening.solveTwoBoneIK = function (...args) {
+                const solved = originalSolve.apply(this, args);
+                const canonical = adapter.getCanonicalWorldQuaternion('LeftForeArm', forearm, new THREE.Quaternion());
+                adapter.setBoneFromCanonicalWorldQuaternion('LeftForeArm', forearm, canonical.multiply(new THREE.Quaternion().setFromAxisAngle(
+                    new THREE.Vector3(1, 0, 0),
+                    THREE.MathUtils.degToRad(-30)
+                )));
+                adapter.clampSlotInCanonicalFrame('LeftForeArm', forearm);
+                return solved;
+            };
+            let solved;
+            try {
+                solved = window.SkeletonRig.solveDynamicIK(hand, target, 2, 8);
+            } finally {
+                window.Poser3DIKHardening.solveTwoBoneIK = originalSolve;
+            }
+            item.root.updateMatrixWorld(true);
+            const output = {
+                method: solved.method,
+                error: solved.error,
+                atLimit: adapter.isSlotAtCanonicalLimit('LeftForeArm', forearm),
+                hits: window.SkeletonRig.getAnatomicalLimitHitBoneNames()
+            };
+            window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+            window.SkeletonRig.resetAll();
+            return output;
+        }""")
+        assert result["limited_dynamic_fallback"]["method"] == "analytic", result["limited_dynamic_fallback"]
+        assert result["limited_dynamic_fallback"]["atLimit"] is True, result["limited_dynamic_fallback"]
+
         result["ik_effector_clamp"] = page.evaluate("""() => {
             const item = builtInCharacters()[0];
             const rig = item.humanoidRig;

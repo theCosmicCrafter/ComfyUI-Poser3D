@@ -865,7 +865,7 @@
                 limitHitBones: anatomicalLimitHitBones
             });
             analyticResult = solveAnalyticDynamicIK(effectorBone, target, chain[0], chain[1], analyticOptions);
-            if (analyticResult.ok) return analyticResult;
+            if (analyticResult.ok || analyticOptions.anatomicalLimits) return analyticResult;
             rotationSnapshot.forEach(function (entry) {
                 entry[0].quaternion.copy(entry[1]);
                 entry[0].updateMatrixWorld(true);
