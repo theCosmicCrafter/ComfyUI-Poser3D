@@ -341,7 +341,7 @@ def main():
             const capture = () => window.Poser3DControlPasses.capture({ scene, camera: renderCamera, renderer, registry: sceneRegistry.filter((entry) => entry.root.visible !== false), width: 256, height: 256 });
             const before = capture();
             created.forEach(({ mesh }) => {
-                for (let morphIndex = 0; morphIndex < 5; morphIndex++) mesh.morphTargetInfluences[morphIndex] = 0.2;
+                for (let morphIndex = 0; morphIndex < 5; morphIndex++) mesh.morphTargetInfluences[morphIndex] = morphIndex === 4 ? 0.3 : 0.2;
             });
             const after = capture();
             created.forEach(({ item, mesh }) => {
