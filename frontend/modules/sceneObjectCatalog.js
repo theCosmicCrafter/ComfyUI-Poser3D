@@ -156,7 +156,8 @@
                     false,
                     `scene_object_${asset.id.replace(/[^a-z0-9]+/gi, "_")}`,
                     null,
-                    asset.file.split("/").pop()
+                    asset.file.split("/").pop(),
+                    { markDirty: false }
                 );
                 if (!item) {
                     resolve(null);

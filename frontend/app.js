@@ -618,7 +618,7 @@ window.Poser3DPrimitives = {
 // ============================================================
 // INSERT GLTF INTO SCENE
 // ============================================================
-function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, storageName = modelName, assetId = null, sourceFileName = null) {
+function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, storageName = modelName, assetId = null, sourceFileName = null, options = {}) {
     const model = gltf.scene;
 
     const box = new THREE.Box3().setFromObject(model);
@@ -664,7 +664,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     applyMaterialModeToItem(item, currentMaterialMode());
 
     if (!isFallback) showStatus(`${modelName} loaded!`);
-    markSceneDirty();
+    if (options.markDirty !== false) markSceneDirty();
     return item;
 }
 
