@@ -155,6 +155,40 @@ def main() -> int:
         assert "thigh_l" in result["abduction_sign"]["leftInward"]["hits"], result["abduction_sign"]
         assert abs(result["abduction_sign"]["leftInward"]["clampedX"]) < abs(result["abduction_sign"]["leftInward"]["requestedX"]) * 0.9, result["abduction_sign"]
 
+        result["locked_character"] = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            const adapter = rig.adapter;
+            const bone = rig.getBone('LeftForeArm');
+            window.SkeletonRig.resetAll();
+            item.root.updateMatrixWorld(true);
+            const base = adapter.getCanonicalWorldQuaternion('LeftForeArm', bone, new THREE.Quaternion());
+            adapter.setBoneFromCanonicalWorldQuaternion('LeftForeArm', bone, base.multiply(new THREE.Quaternion().setFromAxisAngle(
+                new THREE.Vector3(1, 0, 0),
+                THREE.MathUtils.degToRad(-30)
+            )));
+            item.root.updateMatrixWorld(true);
+            const requested = bone.quaternion.toArray();
+            setObjectLocked(item, true, { announce: false });
+            window.SkeletonRig.setAnatomicalLimitsEnabled(true);
+            item.root.updateMatrixWorld(true);
+            const locked = bone.quaternion.toArray();
+            const lockedHits = window.SkeletonRig.getAnatomicalLimitHitBoneNames();
+            const lockedDelta = locked.reduce((sum, value, index) => sum + Math.abs(value - requested[index]), 0);
+            setObjectLocked(item, false, { announce: false });
+            window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+            window.SkeletonRig.setAnatomicalLimitsEnabled(true);
+            item.root.updateMatrixWorld(true);
+            const unlockedHits = window.SkeletonRig.getAnatomicalLimitHitBoneNames();
+            const output = { lockedDelta, lockedHits, unlockedHits };
+            window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+            window.SkeletonRig.resetAll();
+            return output;
+        }""")
+        assert result["locked_character"]["lockedDelta"] < 1e-8, result["locked_character"]
+        assert result["locked_character"]["lockedHits"] == [], result["locked_character"]
+        assert "forearm_l" in result["locked_character"]["unlockedHits"], result["locked_character"]
+
         result["ik_effector_clamp"] = page.evaluate("""() => {
             const item = builtInCharacters()[0];
             const rig = item.humanoidRig;

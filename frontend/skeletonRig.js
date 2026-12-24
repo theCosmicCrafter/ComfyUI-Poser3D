@@ -329,7 +329,8 @@
             return anatomicalLimitHitBones;
         }
         sceneRegistry.forEach(function (item) {
-            var rig = item && item.humanoidRig;
+            if (!item || item.locked === true) return;
+            var rig = item.humanoidRig;
             var adapter = rig && rig.adapter;
             if (!adapter || typeof adapter.clampSlotInCanonicalFrame !== "function") return;
             Object.keys(rig.frames || {}).forEach(function (slot) {
