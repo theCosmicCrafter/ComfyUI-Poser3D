@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 
 from playwright.sync_api import sync_playwright
 
@@ -137,6 +138,77 @@ def main():
             "undone": rotation_undone,
         }
 
+        # Switching sliders closes the old gesture but cannot close the new slider's batch.
+        def set_range_value(input_id, value, include_change=False):
+            page.evaluate("""([inputId, value, includeChange]) => {
+                const input = document.getElementById(inputId);
+                input.value = String(value);
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                if (includeChange) input.dispatchEvent(new Event('change', { bubbles: true }));
+            }""", [input_id, value, include_change])
+
+        def fire_input_event(input_id, event_type):
+            page.evaluate("""([inputId, eventType]) => {
+                document.getElementById(inputId).dispatchEvent(new Event(eventType, { bubbles: true }));
+            }""", [input_id, event_type])
+
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        fire_input_event("bcp-slider-x", "pointerdown")
+        set_range_value("bcp-slider-x", 20)
+        page.wait_for_timeout(50)
+        fire_input_event("bcp-slider-y", "pointerdown")
+        fire_input_event("bcp-slider-x", "blur")
+        set_range_value("bcp-slider-y", 20)
+        page.wait_for_timeout(55)
+        set_range_value("bcp-slider-y", 40)
+        page.wait_for_timeout(55)
+        page.evaluate("() => window.dispatchEvent(new Event('pointerup'))")
+        page.wait_for_timeout(60)
+        overlap_debug = page.evaluate("() => window.Poser3DHistory.debugInfo()")
+        assert overlap_debug["entries"] == 2, overlap_debug
+        overlap_rotation = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        assert abs(overlap_rotation[0] - math.radians(20)) < 0.02, overlap_rotation
+        assert abs(overlap_rotation[1] - math.radians(40)) < 0.02, overlap_rotation
+        page.click("#btn-undo")
+        page.wait_for_timeout(250)
+        overlap_undone = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        assert abs(overlap_undone[0] - math.radians(20)) < 0.02, overlap_undone
+        assert abs(overlap_undone[1]) < 0.015, {"undone": overlap_undone, "before": overlap_rotation}
+
+        # Held keyboard repeats stay in one batch even when change events fire per repeat.
+        page.evaluate("""() => {
+            window.SkeletonRig.resetAll();
+            window.Poser3DHistory.reset();
+        }""")
+        page.wait_for_timeout(80)
+        fire_input_event("bcp-slider-x", "keydown")
+        for value in [10, 20, 30]:
+            set_range_value("bcp-slider-x", value, include_change=True)
+            page.wait_for_timeout(55)
+        fire_input_event("bcp-slider-x", "keyup")
+        page.wait_for_timeout(60)
+        key_debug = page.evaluate("() => window.Poser3DHistory.debugInfo()")
+        assert key_debug["entries"] == 1, key_debug
+        page.click("#btn-undo")
+        page.wait_for_timeout(250)
+        key_undone = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return Math.abs(bone.rotation.x);
+        }""")
+        assert key_undone < 0.015, key_undone
+
+        page.evaluate("""() => {
+            window.SkeletonRig.resetAll();
+            window.Poser3DHistory.reset();
+        }""")
+        page.wait_for_timeout(80)
+
         page.evaluate("""() => {
             if (window.SkeletonRig?.isActive() && window.SkeletonRig.isVisible()) window.SkeletonRig.toggle();
         }""")
@@ -166,6 +238,34 @@ def main():
         assert all(abs(a - b) < 0.02 for a, b in zip(undone_position, point["position"])), {
             "expected": point["position"], "actual": undone_position, "drag": result["drag"]
         }
+
+        # Additional touch pointers neither restart nor close the active object-drag batch.
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        multitouch = page.evaluate("""(point) => {
+            const canvas = renderer.domElement;
+            const firePointer = (target, type, pointerId, x, y) => {
+                target.dispatchEvent(new PointerEvent(type, {
+                    bubbles: true,
+                    pointerId,
+                    clientX: x,
+                    clientY: y,
+                    button: 0,
+                    buttons: type === 'pointerup' ? 0 : 1,
+                    isPrimary: pointerId === 1
+                }));
+            };
+            const depth = () => window.Poser3DHistory.debugInfo().batchDepth;
+            firePointer(canvas, 'pointerdown', 1, point.x, point.y);
+            const firstDown = depth();
+            firePointer(canvas, 'pointerdown', 2, point.x + 3, point.y + 2);
+            const secondDown = depth();
+            firePointer(window, 'pointerup', 2, point.x + 3, point.y + 2);
+            const secondUp = depth();
+            firePointer(window, 'pointerup', 1, point.x, point.y);
+            const firstUp = depth();
+            return { firstDown, secondDown, secondUp, firstUp };
+        }""", point)
+        assert multitouch == {"firstDown": 1, "secondDown": 1, "secondUp": 1, "firstUp": 0}, multitouch
 
         # Primitive addition/removal are scene operations and should participate in history.
         primitive_count = page.evaluate("sceneRegistry.filter((item) => item.primitiveType).length")

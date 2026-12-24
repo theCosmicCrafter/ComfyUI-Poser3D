@@ -219,6 +219,7 @@ window.Poser3DHistory = {
     debugInfo: () => ({
         entries: historyPast.length,
         redoEntries: historyFuture.length,
+        batchDepth: historyBatchDepth,
         containsPortableAssetData: historyContainsAssetData(historyCurrent) || historyPast.some(historyContainsAssetData) || historyFuture.some(historyContainsAssetData)
     })
 };
