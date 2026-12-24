@@ -7,6 +7,11 @@ function clampMorphWeight(value) {
     return Number.isFinite(numeric) ? Math.max(0, Math.min(1, numeric)) : 0;
 }
 
+function finiteMorphWeight(value) {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : 0;
+}
+
 function morphTargetMeshes(item) {
     const meshes = [];
     item?.root?.traverse?.((object) => {
@@ -26,7 +31,7 @@ function meshMorphWeights(mesh) {
     Object.entries(mesh.morphTargetDictionary || {}).forEach(([rawName, morphIndex]) => {
         const index = Number(morphIndex);
         if (!Number.isInteger(index) || index < 0 || index >= mesh.morphTargetInfluences.length) return;
-        weights[morphTargetKey(mesh, rawName, index)] = clampMorphWeight(mesh.morphTargetInfluences[index]);
+        weights[morphTargetKey(mesh, rawName, index)] = finiteMorphWeight(mesh.morphTargetInfluences[index]);
     });
     return weights;
 }
@@ -130,7 +135,7 @@ function applyExactMorphTargets(item, meshWeights, options = {}) {
             const index = Number(morphIndex);
             const name = morphTargetKey(mesh, rawName, index);
             if (!(name in weights)) return;
-            mesh.morphTargetInfluences[index] = clampMorphWeight(weights[name]);
+            mesh.morphTargetInfluences[index] = finiteMorphWeight(weights[name]);
             applied = true;
         });
     });
