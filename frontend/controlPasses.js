@@ -364,47 +364,68 @@
         return Boolean(mesh?.geometry?.morphAttributes?.position?.length && mesh.morphTargetInfluences?.length);
     }
 
+    function meshUsesActiveMorphNormals(mesh) {
+        return Boolean(mesh?.geometry?.morphAttributes?.normal?.length && mesh.morphTargetInfluences?.some((value) => Boolean(Number(value))));
+    }
+
     function registryHasActiveMorphNormals(registry) {
         return (registry || []).some((item) => {
             let found = false;
             item?.root?.traverse?.((mesh) => {
-                if (found || !mesh.isMesh || !mesh.geometry?.morphAttributes?.normal?.length) return;
-                found = Boolean(mesh.morphTargetInfluences?.some((value) => Math.abs(value) > 1e-8));
+                if (found || !mesh.isMesh) return;
+                found = meshUsesActiveMorphNormals(mesh);
             });
             return found;
         });
     }
 
-    function morphedVertexPosition(mesh, index, target) {
+    function renderedMorphState(mesh) {
+        const influences = mesh.morphTargetInfluences || [];
+        const ranked = influences.map((value, index) => [index, Number(value) || 0]);
+        ranked.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+        const slots = [];
+        for (let slot = 0; slot < 8; slot++) {
+            const candidate = ranked[slot];
+            slots.push(candidate && candidate[1] ? candidate : [Number.MAX_SAFE_INTEGER, 0]);
+        }
+        slots.sort((a, b) => a[0] - b[0]);
+        const limit = meshUsesActiveMorphNormals(mesh) ? 4 : 8;
+        const selected = new Map();
+        let influenceSum = 0;
+        for (let slot = 0; slot < 8; slot++) {
+            const [morphIndex, influence] = slots[slot];
+            if (morphIndex === Number.MAX_SAFE_INTEGER || !influence) continue;
+            influenceSum += influence;
+            if (slot < limit) selected.set(morphIndex, influence);
+        }
+        return {
+            influences: selected,
+            baseInfluence: mesh.geometry.morphTargetsRelative ? 1 : 1 - influenceSum
+        };
+    }
+
+    function morphedVertexPosition(mesh, index, target, morphState = null) {
         const position = mesh.geometry.attributes.position;
         const baseX = position.getX(index);
         const baseY = position.getY(index);
         const baseZ = position.getZ(index);
-        let x = baseX;
-        let y = baseY;
-        let z = baseZ;
+        const state = morphState || renderedMorphState(mesh);
+        let x = baseX * state.baseInfluence;
+        let y = baseY * state.baseInfluence;
+        let z = baseZ * state.baseInfluence;
         const morphs = mesh.geometry.morphAttributes.position || [];
-        const influences = mesh.morphTargetInfluences || [];
-        const count = Math.min(morphs.length, influences.length);
-        for (let morphIndex = 0; morphIndex < count; morphIndex++) {
-            const influence = influences[morphIndex];
-            if (!influence) continue;
+        state.influences.forEach((influence, morphIndex) => {
             const morph = morphs[morphIndex];
-            if (mesh.geometry.morphTargetsRelative) {
-                x += morph.getX(index) * influence;
-                y += morph.getY(index) * influence;
-                z += morph.getZ(index) * influence;
-            } else {
-                x += (morph.getX(index) - baseX) * influence;
-                y += (morph.getY(index) - baseY) * influence;
-                z += (morph.getZ(index) - baseZ) * influence;
-            }
-        }
+            if (!morph) return;
+            x += morph.getX(index) * influence;
+            y += morph.getY(index) * influence;
+            z += morph.getZ(index) * influence;
+        });
         return target.set(x, y, z);
     }
 
-    function meshVertexPosition(mesh, index, target) {
-        morphedVertexPosition(mesh, index, target);
+    function meshVertexPosition(mesh, index, target, morphState = null) {
+        morphedVertexPosition(mesh, index, target, morphState);
         if (!mesh.isSkinnedMesh || !mesh.skeleton || !mesh.geometry.attributes.skinIndex || !mesh.geometry.attributes.skinWeight) return target;
         cpuSkinIndex.fromBufferAttribute(mesh.geometry.attributes.skinIndex, index);
         cpuSkinWeight.fromBufferAttribute(mesh.geometry.attributes.skinWeight, index);
@@ -437,8 +458,9 @@
                 if (!mesh.isMesh || mesh.visible === false || !mesh.geometry?.attributes?.position) return;
                 const position = mesh.geometry.attributes.position;
                 const stride = Math.max(1, Math.floor(position.count / 1500));
+                const morphState = renderedMorphState(mesh);
                 for (let index = 0; index < position.count; index += stride) {
-                    meshVertexPosition(mesh, index, vertex);
+                    meshVertexPosition(mesh, index, vertex, morphState);
                     vertex.applyMatrix4(mesh.matrixWorld).applyMatrix4(viewMatrix);
                     const depth = -vertex.z;
                     if (!Number.isFinite(depth)) continue;
@@ -485,9 +507,10 @@
             const position = mesh.geometry.attributes.position;
             if (mesh.isSkinnedMesh || meshHasMorphTargets(mesh)) {
                 const stride = Math.max(1, Math.ceil(position.count / (mesh.isSkinnedMesh ? 20000 : 3000)));
+                const morphState = renderedMorphState(mesh);
                 approximate = approximate || stride > 1;
                 for (let index = 0; index < position.count; index += stride) {
-                    meshVertexPosition(mesh, index, vertex);
+                    meshVertexPosition(mesh, index, vertex, morphState);
                     vertex.applyMatrix4(mesh.matrixWorld);
                     box.expandByPoint(vertex);
                     const depth = -vertex.clone().applyMatrix4(viewMatrix).z;
