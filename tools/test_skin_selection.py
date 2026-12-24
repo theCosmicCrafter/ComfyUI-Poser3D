@@ -150,6 +150,43 @@ def main():
         page.wait_for_function("builtInCharacters().length >= 1 && builtInCharacters()[0].humanoidRig", timeout=15000)
         page.evaluate(PROBE_HELPER + "\n0;")
 
+        quantized_state = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const meshes = [];
+            item.root.traverse((child) => { if (child.isSkinnedMesh) meshes.push(child); });
+            meshes.forEach((mesh) => {
+                const attribute = mesh.geometry.getAttribute('skinWeight');
+                const values = new Uint8Array(attribute.count * attribute.itemSize);
+                for (let index = 0; index < attribute.count; index += 1) {
+                    for (let component = 0; component < attribute.itemSize; component += 1) {
+                        const value = component === 0 ? attribute.getX(index)
+                            : component === 1 ? attribute.getY(index)
+                                : component === 2 ? attribute.getZ(index)
+                                    : attribute.getW(index);
+                        values[index * attribute.itemSize + component] = Math.round(value * 255);
+                    }
+                }
+                mesh.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(values, attribute.itemSize, true));
+            });
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, [{
+                id: item.id,
+                item,
+                root: item.root,
+                humanoidRig: item.humanoidRig
+            }]);
+            const attribute = meshes[0].geometry.getAttribute('skinWeight');
+            let maxWeight = 0;
+            for (let index = 0; index < attribute.count; index += 1) {
+                maxWeight = Math.max(maxWeight, attribute.getX(index), attribute.getY(index), attribute.getZ(index), attribute.getW(index));
+            }
+            return { normalized: attribute.normalized, maxWeight, type: attribute.array.constructor.name };
+        }""")
+        assert quantized_state["normalized"] is False and quantized_state["maxWeight"] <= 1.0, quantized_state
+
         slots = [
             "LeftArm",
             "LeftForeArm",
@@ -272,6 +309,81 @@ def main():
         assert first_click["bone"] == probe["boneName"], {"probe": probe, "first": first_click}
         assert second_click["bone"] == probe["boneName"], {"probe": probe, "second": second_click}
         assert first_click["activeId"] != second_click["activeId"], {"first": first_click, "second": second_click, "probe": probe}
+
+        reset_state = page.evaluate("""() => {
+            const chars = builtInCharacters();
+            const item = chars[0];
+            setActiveItem(item);
+            const bone = item.humanoidRig.getBone('LeftForeArm');
+            const original = [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+            bone.rotation.x += 0.35;
+            bone.updateMatrixWorld(true);
+            setActiveItem(chars[1]);
+            setActiveItem(chars[0]);
+            window.SkeletonRig.resetAll();
+            return {
+                original,
+                restored: [bone.rotation.x, bone.rotation.y, bone.rotation.z]
+            };
+        }""")
+        reset_error = max(abs(a - b) for a, b in zip(reset_state["original"], reset_state["restored"]))
+        assert reset_error < 1e-8, reset_state
+
+        cutout_state = page.evaluate("""({x, y}) => {
+            const item = builtInCharacters()[0];
+            const meshes = [];
+            item.root.traverse((child) => { if (child.isSkinnedMesh) meshes.push(child); });
+            const originals = meshes.map((mesh) => mesh.material);
+            const canvas = document.createElement('canvas');
+            canvas.width = 4;
+            canvas.height = 4;
+            const texture = new THREE.CanvasTexture(canvas);
+            meshes.forEach((mesh) => {
+                if (!mesh.geometry.getAttribute('uv')) {
+                    const uvs = new Float32Array(mesh.geometry.getAttribute('position').count * 2);
+                    for (let index = 0; index < uvs.length; index += 2) {
+                        uvs[index] = 0.4;
+                        uvs[index + 1] = 0.5;
+                    }
+                    mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+                }
+                mesh.material = mesh.material.clone();
+                mesh.material.map = texture;
+                mesh.material.alphaTest = 0.5;
+                mesh.material.needsUpdate = true;
+            });
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            const ndc = new THREE.Vector2(
+                ((x - rect.left) / rect.width) * 2 - 1,
+                -((y - rect.top) / rect.height) * 2 + 1
+            );
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(ndc, camera);
+            const targets = [{ id: item.id, item, root: item.root, humanoidRig: item.humanoidRig }];
+            const transparentHits = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, targets).length;
+
+            const edgeCanvas = document.createElement('canvas');
+            edgeCanvas.width = 2;
+            edgeCanvas.height = 1;
+            const edgeContext = edgeCanvas.getContext('2d');
+            edgeContext.fillStyle = 'rgba(255,255,255,1)';
+            edgeContext.fillRect(1, 0, 1, 1);
+            const edgeTexture = new THREE.CanvasTexture(edgeCanvas);
+            meshes.forEach((mesh) => {
+                mesh.material.map = edgeTexture;
+                mesh.material.alphaTest = 0.25;
+                mesh.material.needsUpdate = true;
+            });
+            const filteredEdgeHits = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, targets).length;
+
+            meshes.forEach((mesh, index) => { mesh.material = originals[index]; });
+            const restoredHits = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, targets).length;
+            return { transparentHits, filteredEdgeHits, restoredHits };
+        }""", {"x": forearm["x"], "y": forearm["y"]})
+        assert cutout_state["transparentHits"] == 0, cutout_state
+        assert cutout_state["filteredEdgeHits"] > 0, cutout_state
+        assert cutout_state["restoredHits"] > 0, cutout_state
 
         page.evaluate("() => setObjectLocked(builtInCharacters()[0], true)")
         page.evaluate("""() => {
