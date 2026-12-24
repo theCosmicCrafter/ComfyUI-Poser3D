@@ -490,11 +490,13 @@
 
     function applyBeforeSolve(session, targetWorld) {
         if (!settings.enabled || !session?.humanoidRig || session.item?.locked === true) return false;
+        if (!supported(session.item)) return false;
         return applyTorsoFollow(session, targetWorld);
     }
 
     function applyAfterSolve(session, dragState, options = {}, resolvePrimary = null) {
         if (!settings.enabled || !session?.humanoidRig || session.item?.locked === true) return false;
+        if (!supported(session.item)) return false;
         const involvedSides = new Set(involvedLegSides(session.descriptor, options.mirrorMode === true));
         const plantCapturedFeet = () => {
             if (!settings.plantFeet || !dragState?.feet) return false;
