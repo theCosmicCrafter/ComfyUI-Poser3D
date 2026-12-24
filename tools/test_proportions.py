@@ -192,6 +192,25 @@ def main():
         close_enough(repeated_reset_grounding["second"]["footY"], repeated_reset_grounding["before"]["footY"], 0.0002, "repeated reset foot grounding", repeated_reset_grounding)
         close_enough(repeated_reset_grounding["second"]["rootY"], repeated_reset_grounding["before"]["rootY"], 0.0002, "repeated reset root height stability", repeated_reset_grounding)
 
+        reset_hip_edit = page.evaluate("""() => {
+            const item = window.__propItem;
+            const hips = item.humanoidRig.getBone('Hips');
+            window.SkeletonRig.resetAll();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            window.Poser3DProportions.apply(item, { legLength: 0.9 }, { force: true, markDirty: false });
+            const before = window.__propMeasure();
+            hips.position.y += 0.035;
+            item.root.updateMatrixWorld(true);
+            const edited = window.__propMeasure();
+            window.SkeletonRig.resetAll();
+            const afterReset = window.__propMeasure();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            return { before, edited, afterReset };
+        }""")
+        assert reset_hip_edit["edited"]["footY"] > reset_hip_edit["before"]["footY"] + 0.02, reset_hip_edit
+        close_enough(reset_hip_edit["afterReset"]["footY"], reset_hip_edit["before"]["footY"], 0.0002, "reset hip edit foot restoration", reset_hip_edit)
+        close_enough(reset_hip_edit["afterReset"]["rootY"], reset_hip_edit["before"]["rootY"], 0.0002, "reset hip edit root restoration", reset_hip_edit)
+
         legacy_thickness = page.evaluate("""() => {
             const item = window.__propItem;
             window.Poser3DProportions.reset(item, { force: true, markDirty: false });
