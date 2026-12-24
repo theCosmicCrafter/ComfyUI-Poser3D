@@ -408,7 +408,20 @@
             const desiredEffectorWorld = options.effectorWorldQuat.clone().normalize();
             orientationSettled = 1 - Math.abs(quaternionDot(currentEffectorWorld, desiredEffectorWorld)) < 1e-7;
         }
-        if (noOpError < 1e-5 && orientationSettled) {
+        let poleSettled = true;
+        if (poleDirection && poleDirection.lengthSq() > 1e-8) {
+            const settledAxis = endPos.clone().sub(rootPos);
+            if (settledAxis.lengthSq() > 1e-10) {
+                settledAxis.normalize();
+                const desiredPole = poleDirection.clone().normalize();
+                desiredPole.addScaledVector(settledAxis, -desiredPole.dot(settledAxis));
+                if (desiredPole.lengthSq() > 1e-8) {
+                    desiredPole.normalize();
+                    poleSettled = currentPoleDirection(rootPos, midPos, endPos).dot(desiredPole) > 0.999999;
+                }
+            }
+        }
+        if (noOpError < 1e-5 && orientationSettled && poleSettled) {
             return {
                 ok: true,
                 method: "analytic",
