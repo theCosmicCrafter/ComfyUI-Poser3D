@@ -72,6 +72,7 @@ function objectMetadata() {
             asset_report: item.assetReport || undefined,
             animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
             bone_map: item.boneMap && Object.keys(item.boneMap).length ? { ...item.boneMap } : undefined,
+            morph_target_weights: window.Poser3DMorphTargets?.serialize?.(item),
             position: vectorMetadata(item.root.position),
             quaternion: quaternionMetadata(item.root.quaternion),
             scale: vectorMetadata(item.root.scale),
@@ -516,6 +517,11 @@ function restoreSceneState(sceneData) {
             if (typeof objectState.pose_label === "string" || objectState.pose_label === null) item.poseLabel = objectState.pose_label || null;
             if (typeof objectState.visible === "boolean") item.root.visible = objectState.visible;
             item.boneMap = normalizeBoneMapValue(objectState.bone_map);
+            if ("morph_target_weights" in objectState && objectState.morph_target_weights && typeof objectState.morph_target_weights === "object") {
+                window.Poser3DMorphTargets?.apply?.(item, objectState.morph_target_weights, { markDirty: false });
+            } else {
+                window.Poser3DMorphTargets?.reset?.(item, { markDirty: false });
+            }
             refreshItemAssetReport(item);
             if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
         });
@@ -527,6 +533,7 @@ function restoreSceneState(sceneData) {
         const item = sceneRegistry.find((entry) => objectMatchesState(entry, activeState));
         if (item) setActiveItem(item);
     }
+    window.Poser3DMorphTargets?.refresh?.(activeItem);
 
     const rig = sceneData.rig || {};
     const rigNeeded = rig.active && Array.isArray(rig.bones) && rig.bones.length > 0;
