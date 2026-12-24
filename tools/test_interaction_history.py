@@ -3,6 +3,8 @@ import json
 
 from playwright.sync_api import sync_playwright
 
+from test_skin_selection import PROBE_HELPER
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -18,6 +20,7 @@ def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(base_url + "/poser3d_ui/index.html?interaction-history=1", timeout=90000)
         page.wait_for_load_state("networkidle", timeout=90000)
+        page.evaluate(PROBE_HELPER + "\n0;")
         page.evaluate("""() => {
             const toggle = document.getElementById('autosync-toggle');
             if (toggle?.checked) toggle.click();
@@ -89,9 +92,51 @@ def main():
         assert result["redone_pose"]["object"]["bone_pose"] == result["posed"]["object"]["bone_pose"], result["redone_pose"]
         assert result["redone_pose"]["object"]["pose_label"] == "Walking", result["redone_pose"]
 
-        # Undo the redo back to the neutral baseline, then test object-drag coalescing.
+        # Undo the redo back to the neutral baseline. A slow bone-slider drag then
+        # remains one coherent pose transaction even though input events are sparse.
         page.keyboard.press("Control+z")
         page.wait_for_timeout(200)
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        chest_probe = page.evaluate("() => window.__skinProbe(builtInCharacters()[0], 'Spine2')")
+        assert chest_probe.get("ok"), chest_probe
+        page.mouse.click(chest_probe["x"], chest_probe["y"])
+        page.wait_for_timeout(120)
+        assert page.evaluate("() => window.SkeletonRig.getSelectedBoneName()") == chest_probe["boneName"], chest_probe
+        slider = page.locator("#bcp-slider-x")
+        slider_box = slider.bounding_box()
+        assert slider_box, "bone rotation slider is not visible"
+        start_x = slider_box["x"] + slider_box["width"] / 2
+        start_y = slider_box["y"] + slider_box["height"] / 2
+        rotation_before = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        page.mouse.move(start_x, start_y)
+        page.mouse.down()
+        for step in range(1, 6):
+            page.mouse.move(start_x + slider_box["width"] * 0.18 * step / 5, start_y)
+            page.wait_for_timeout(70)
+        page.mouse.up()
+        page.wait_for_timeout(130)
+        rotation_after = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        assert abs(rotation_after[0] - rotation_before[0]) > 0.15, {"before": rotation_before, "after": rotation_after}
+        page.click("#btn-undo")
+        page.wait_for_timeout(250)
+        rotation_undone = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        slider_undo_error = max(abs(a - b) for a, b in zip(rotation_before, rotation_undone))
+        assert slider_undo_error < 0.015, {
+            "error": slider_undo_error,
+            "before": rotation_before,
+            "after": rotation_after,
+            "undone": rotation_undone,
+        }
+
         page.evaluate("""() => {
             if (window.SkeletonRig?.isActive() && window.SkeletonRig.isVisible()) window.SkeletonRig.toggle();
         }""")
