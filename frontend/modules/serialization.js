@@ -197,6 +197,7 @@ function characterIndexFromState(objectState) {
 function objectMatchesState(item, objectState) {
     if (!item || !objectState) return false;
     if (objectState.object_id && String(item.id) === String(objectState.object_id)) return true;
+    if (objectState.object_id && objectState.catalog_asset_id) return false;
     const characterIndex = characterIndexFromState(objectState);
     if (characterIndex !== null || item.isPoserCharacter) {
         return item.isPoserCharacter === true && item.characterIndex === characterIndex;
