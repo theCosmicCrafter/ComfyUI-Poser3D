@@ -2452,6 +2452,7 @@
      * Reset bone B to the saved original pose.
      */
     function resetBoneB() {
+        const groundingReference = currentGroundedFootHeight();
         if (!selectedBoneB) {
             if (typeof showStatus === "function") showStatus("No bone B selected", "error");
             return;
@@ -2466,7 +2467,7 @@
             selectedBoneB.rotation.set(0, 0, 0);
             selectedBoneB.scale.set(1, 1, 1);
         }
-        reapplyActiveProportions(selectedBoneB);
+        reapplyActiveProportions(selectedBoneB, groundingReference);
         selectedBoneB.updateMatrixWorld(true);
         propagateBoneChange();
         if (typeof showStatus === "function") showStatus("Bone B reset");
@@ -2522,16 +2523,22 @@
     // RESET — Restore original pose
     // ============================================================
 
-    function reapplyActiveProportions(resetBone = null) {
+    function reapplyActiveProportions(resetBone = null, groundingReference = null) {
         if (typeof activeItem === "undefined" || !activeItem) return;
         if (!window.Poser3DProportions?.isCustomized?.(activeItem)) return;
         const options = { force: true, markDirty: false, preserveManualPositions: resetBone !== null };
         const resetSlot = resetBone ? activeItem.humanoidRig?.boneToSlot?.get(resetBone) : null;
         if (resetSlot) options.excludeManualSlots = [resetSlot];
+        options.groundingReference = groundingReference;
         window.Poser3DProportions.apply(activeItem, {}, options);
     }
 
+    function currentGroundedFootHeight() {
+        return window.Poser3DProportions?.groundedFootHeight?.(activeItem) ?? null;
+    }
+
     function resetSelectedBone() {
+        const groundingReference = currentGroundedFootHeight();
         if (!selectedBone) return;
         var orig = originalTransforms[selectedBone.uuid];
         if (orig) {
@@ -2544,13 +2551,14 @@
             selectedBone.scale.set(1, 1, 1);
         }
         if (isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
-        reapplyActiveProportions(selectedBone);
+        reapplyActiveProportions(selectedBone, groundingReference);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("Bone reset");
     }
 
     function resetAllBones() {
+        const groundingReference = currentGroundedFootHeight();
         skeletonBones.forEach(function (bone) {
             var orig = originalTransforms[bone.uuid];
             if (orig) {
@@ -2560,7 +2568,7 @@
             }
         });
         invalidateAdvancedHandBaselines();
-        reapplyActiveProportions();
+        reapplyActiveProportions(null, groundingReference);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("All bones reset");
