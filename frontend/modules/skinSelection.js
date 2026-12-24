@@ -47,6 +47,37 @@
         return { bone: rawBone, slot: slotForBone(humanoidRig, rawBone) };
     }
 
+    function attributeComponent(attribute, index, component) {
+        return component === 0 ? attribute.getX(index)
+            : component === 1 ? attribute.getY(index)
+                : component === 2 ? attribute.getZ(index)
+                    : attribute.getW(index);
+    }
+
+    function normalizedIntegerScale(array) {
+        if (array instanceof Uint8Array) return 1 / 255;
+        if (array instanceof Uint16Array) return 1 / 65535;
+        if (array instanceof Int8Array) return 1 / 127;
+        if (array instanceof Int16Array) return 1 / 32767;
+        return null;
+    }
+
+    function denormalizeSkinWeights(mesh) {
+        const skinWeight = mesh.geometry?.getAttribute?.("skinWeight");
+        if (!skinWeight || !skinWeight.normalized) return;
+        const scale = normalizedIntegerScale(skinWeight.array);
+        if (!scale) return;
+
+        const values = new Float32Array(skinWeight.count * skinWeight.itemSize);
+        for (let index = 0; index < skinWeight.count; index += 1) {
+            for (let component = 0; component < skinWeight.itemSize; component += 1) {
+                values[index * skinWeight.itemSize + component] =
+                    Math.max(0, attributeComponent(skinWeight, index, component)) * scale;
+            }
+        }
+        mesh.geometry.setAttribute("skinWeight", new THREE.BufferAttribute(values, skinWeight.itemSize));
+    }
+
     function visibleInHierarchy(object) {
         let cursor = object;
         while (cursor) {
@@ -234,6 +265,7 @@
         const states = [];
         meshes.forEach((mesh) => {
             if (!mesh.isSkinnedMesh || !mesh.geometry) return;
+            denormalizeSkinWeights(mesh);
             mesh.skeleton?.update?.();
             states.push({
                 geometry: mesh.geometry,

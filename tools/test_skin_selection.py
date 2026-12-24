@@ -150,6 +150,43 @@ def main():
         page.wait_for_function("builtInCharacters().length >= 1 && builtInCharacters()[0].humanoidRig", timeout=15000)
         page.evaluate(PROBE_HELPER + "\n0;")
 
+        quantized_state = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const meshes = [];
+            item.root.traverse((child) => { if (child.isSkinnedMesh) meshes.push(child); });
+            meshes.forEach((mesh) => {
+                const attribute = mesh.geometry.getAttribute('skinWeight');
+                const values = new Uint8Array(attribute.count * attribute.itemSize);
+                for (let index = 0; index < attribute.count; index += 1) {
+                    for (let component = 0; component < attribute.itemSize; component += 1) {
+                        const value = component === 0 ? attribute.getX(index)
+                            : component === 1 ? attribute.getY(index)
+                                : component === 2 ? attribute.getZ(index)
+                                    : attribute.getW(index);
+                        values[index * attribute.itemSize + component] = Math.round(value * 255);
+                    }
+                }
+                mesh.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(values, attribute.itemSize, true));
+            });
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, [{
+                id: item.id,
+                item,
+                root: item.root,
+                humanoidRig: item.humanoidRig
+            }]);
+            const attribute = meshes[0].geometry.getAttribute('skinWeight');
+            let maxWeight = 0;
+            for (let index = 0; index < attribute.count; index += 1) {
+                maxWeight = Math.max(maxWeight, attribute.getX(index), attribute.getY(index), attribute.getZ(index), attribute.getW(index));
+            }
+            return { normalized: attribute.normalized, maxWeight, type: attribute.array.constructor.name };
+        }""")
+        assert quantized_state["normalized"] is False and quantized_state["maxWeight"] <= 1.0, quantized_state
+
         slots = [
             "LeftArm",
             "LeftForeArm",
