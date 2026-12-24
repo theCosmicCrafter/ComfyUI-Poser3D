@@ -29,6 +29,7 @@ DEFAULT_TESTS = [
     "test_history_asset_restore.py",
     "test_history_background_restore.py",
     "test_hand_pose_mirror.py",
+    "test_advanced_hands.py",
     "test_frame_fit_controls.py",
     "test_analytic_two_bone_ik.py",
     "test_ik_hardening.py",
