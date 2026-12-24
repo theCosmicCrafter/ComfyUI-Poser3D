@@ -273,6 +273,25 @@ def main():
         assert second_click["bone"] == probe["boneName"], {"probe": probe, "second": second_click}
         assert first_click["activeId"] != second_click["activeId"], {"first": first_click, "second": second_click, "probe": probe}
 
+        reset_state = page.evaluate("""() => {
+            const chars = builtInCharacters();
+            const item = chars[0];
+            setActiveItem(item);
+            const bone = item.humanoidRig.getBone('LeftForeArm');
+            const original = [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+            bone.rotation.x += 0.35;
+            bone.updateMatrixWorld(true);
+            setActiveItem(chars[1]);
+            setActiveItem(chars[0]);
+            window.SkeletonRig.resetAll();
+            return {
+                original,
+                restored: [bone.rotation.x, bone.rotation.y, bone.rotation.z]
+            };
+        }""")
+        reset_error = max(abs(a - b) for a, b in zip(reset_state["original"], reset_state["restored"]))
+        assert reset_error < 1e-8, reset_state
+
         page.evaluate("() => setObjectLocked(builtInCharacters()[0], true)")
         page.evaluate("""() => {
             const unlocked = builtInCharacters().find((item) => item.locked !== true);
