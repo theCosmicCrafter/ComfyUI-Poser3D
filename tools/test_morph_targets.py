@@ -69,16 +69,20 @@ def main():
             wideMorph.name = 'wide';
             const tallMorph = new THREE.BufferAttribute(tallPositions, 3);
             tallMorph.name = 'tall';
+            const rawMorph = new THREE.BufferAttribute(new Float32Array(position.array.length), 3);
+            rawMorph.name = 'raw';
 
             const wideNormals = new Float32Array(normal.array.length);
             const tallNormals = new Float32Array(normal.array.length);
+            const rawNormals = new Float32Array(normal.array.length);
             for (let index = 0; index < normal.array.length; index += 3) wideNormals[index] = 0.8;
             const wideNormalMorph = new THREE.BufferAttribute(wideNormals, 3);
             const tallNormalMorph = new THREE.BufferAttribute(tallNormals, 3);
+            const rawNormalMorph = new THREE.BufferAttribute(rawNormals, 3);
 
             mesh.geometry.morphTargetsRelative = true;
-            mesh.geometry.morphAttributes.position = [wideMorph, tallMorph];
-            mesh.geometry.morphAttributes.normal = [wideNormalMorph, tallNormalMorph];
+            mesh.geometry.morphAttributes.position = [wideMorph, tallMorph, rawMorph];
+            mesh.geometry.morphAttributes.normal = [wideNormalMorph, tallNormalMorph, rawNormalMorph];
             mesh.updateMorphTargets();
             mesh.material.morphTargets = true;
             mesh.material.morphNormals = true;
@@ -89,7 +93,9 @@ def main():
             pairedMesh.scale.copy(mesh.scale);
             mesh.parent.add(pairedMesh);
             mesh.morphTargetInfluences[0] = 0.2;
+            mesh.morphTargetInfluences[2] = -0.4;
             pairedMesh.morphTargetInfluences[0] = 0.6;
+            pairedMesh.morphTargetInfluences[2] = -0.4;
             window.__morphTestItem = item;
             window.__morphTestMesh = mesh;
             window.__morphTestPairedMesh = pairedMesh;
@@ -105,8 +111,8 @@ def main():
             };
         }""")
         assert setup["panelVisible"], setup
-        assert setup["rows"] == 2, setup
-        assert {entry["name"] for entry in setup["discovered"]} == {"wide", "tall"}, setup
+        assert setup["rows"] == 3, setup
+        assert {entry["name"] for entry in setup["discovered"]} == {"wide", "tall", "raw"}, setup
 
         unrelated = page.evaluate("""() => {
             window.Poser3DMorphTargets.apply(window.__morphTestItem, { tall: 0.5 }, { markDirty: false });
@@ -125,6 +131,7 @@ def main():
         assert abs(exact_meshes[0]["weights"]["wide"] - 0.2) < 1e-6, exact_meshes
         assert abs(exact_meshes[1]["weights"]["wide"] - 0.6) < 1e-6, exact_meshes
         assert abs(exact_object["morph_target_weights"]["tall"] - 0.5) < 1e-6, exact_object
+        assert abs(exact_meshes[0]["weights"]["raw"] + 0.4) < 1e-6, exact_meshes
 
         scrubbed = page.evaluate("""() => {
             window.__morphTestMesh.morphTargetInfluences[0] = 0.85;
@@ -136,15 +143,18 @@ def main():
         }""")
         assert abs(scrubbed["morph_target_weights"]["wide"] - 0.85) < 1e-6, scrubbed
         assert abs(scrubbed["morph_target_mesh_weights"][1]["weights"]["wide"] - 0.7) < 1e-6, scrubbed
+        assert abs(scrubbed["morph_target_mesh_weights"][1]["weights"]["raw"] + 0.4) < 1e-6, scrubbed
 
         page.evaluate("""(scene) => restoreSceneState(scene)""", arg=exact_snapshot)
         restored_exact = page.evaluate("""() => ({
             wide: window.__morphTestMesh.morphTargetInfluences[0],
             pairedWide: window.__morphTestPairedMesh.morphTargetInfluences[0],
             tall: window.__morphTestMesh.morphTargetInfluences[1],
-            pairedTall: window.__morphTestPairedMesh.morphTargetInfluences[1]
+            pairedTall: window.__morphTestPairedMesh.morphTargetInfluences[1],
+            raw: window.__morphTestMesh.morphTargetInfluences[2],
+            pairedRaw: window.__morphTestPairedMesh.morphTargetInfluences[2]
         })""")
-        assert restored_exact == {"wide": 0.2, "pairedWide": 0.6, "tall": 0.5, "pairedTall": 0.5}, restored_exact
+        assert restored_exact == {"wide": 0.2, "pairedWide": 0.6, "tall": 0.5, "pairedTall": 0.5, "raw": -0.4, "pairedRaw": -0.4}, restored_exact
 
         reset_state = page.evaluate("""() => {
             window.Poser3DMorphTargets.reset(window.__morphTestItem, { markDirty: false });
@@ -152,10 +162,12 @@ def main():
                 wide: window.__morphTestMesh.morphTargetInfluences[0],
                 pairedWide: window.__morphTestPairedMesh.morphTargetInfluences[0],
                 tall: window.__morphTestMesh.morphTargetInfluences[1],
-                pairedTall: window.__morphTestPairedMesh.morphTargetInfluences[1]
+                pairedTall: window.__morphTestPairedMesh.morphTargetInfluences[1],
+                raw: window.__morphTestMesh.morphTargetInfluences[2],
+                pairedRaw: window.__morphTestPairedMesh.morphTargetInfluences[2]
             };
         }""")
-        assert reset_state == {"wide": 0.2, "pairedWide": 0.6, "tall": 0, "pairedTall": 0}, reset_state
+        assert reset_state == {"wide": 0.2, "pairedWide": 0.6, "tall": 0, "pairedTall": 0, "raw": -0.4, "pairedRaw": -0.4}, reset_state
 
         visual = page.evaluate("""() => {
             const characters = builtInCharacters();
@@ -223,6 +235,7 @@ def main():
         assert state["output"] == "75%", state
         assert abs(state["serialized"]["wide"] - 0.75) < 1e-6, state
         assert abs(state["serializedMeshes"][0]["weights"]["wide"] - 0.75) < 1e-6, state
+        assert abs(state["serializedMeshes"][0]["weights"]["raw"] + 0.4) < 1e-6, state
 
         restore_scene = page.evaluate("""() => JSON.parse(JSON.stringify(window.Poser3DSceneMetadata.build('morph-restore')))""")
         slider.evaluate("""(input) => {
