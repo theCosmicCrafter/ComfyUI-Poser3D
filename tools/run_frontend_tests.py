@@ -31,6 +31,7 @@ DEFAULT_TESTS = [
     "test_hand_pose_mirror.py",
     "test_frame_fit_controls.py",
     "test_analytic_two_bone_ik.py",
+    "test_ik_hardening.py",
     "test_render_camera_separation.py",
     "test_constraints_attachments.py",
     "test_scene_object_semantics.py",

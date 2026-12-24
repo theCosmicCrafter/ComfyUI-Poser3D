@@ -611,6 +611,10 @@
             if (hits.length > 0) {
                 ikDragTarget = hits[0].object;
                 isDragging = true;
+                var dragChain = ikChains[ikDragTarget.userData.ikChainIdx];
+                if (dragChain && window.Poser3DIKHardening?.createPolePlaneStabilizer) {
+                    dragChain.poleStabilizer = window.Poser3DIKHardening.createPolePlaneStabilizer();
+                }
                 isDraggingGizmo = true; // Disable orbit controls
                 controls.enabled = false;
 
@@ -637,7 +641,9 @@
                 // Solve IK for the corresponding chain
                 var ci = ikDragTarget.userData.ikChainIdx;
                 if (ci !== undefined && ikChains[ci]) {
-                    solveDynamicIK(ikChains[ci].effector, pt, ikChains[ci].links.length, 12);
+                    solveDynamicIK(ikChains[ci].effector, pt, ikChains[ci].links.length, 12, {
+                        poleStabilizer: ikChains[ci].poleStabilizer || null
+                    });
                     propagateBoneChange();
                     updateSlidersFromBone();
                 }
@@ -692,8 +698,50 @@
         }
     }
 
-    function solveAnalyticDynamicIK(effectorBone, target, lowerBone, upperBone) {
+    function solveAnalyticDynamicIK(effectorBone, target, lowerBone, upperBone, solveOptions) {
         if (!effectorBone || !target || !lowerBone || !upperBone) return { ok: false, method: "analytic", error: Infinity };
+        if (window.Poser3DIKHardening?.solveTwoBoneIK) {
+            var hardenedOwner = sceneItemForBone(effectorBone);
+            var hardenedRootPos = upperBone.getWorldPosition(new THREE.Vector3());
+            var hardenedMidPos = lowerBone.getWorldPosition(new THREE.Vector3());
+            var hardenedEndPos = effectorBone.getWorldPosition(new THREE.Vector3());
+            var hardenedUpperLength = hardenedRootPos.distanceTo(hardenedMidPos);
+            var hardenedLowerLength = hardenedMidPos.distanceTo(hardenedEndPos);
+            var hardenedToTarget = target.clone().sub(hardenedRootPos);
+            var hardenedRequestedDistance = hardenedToTarget.length();
+            if (hardenedUpperLength >= 1e-7 && hardenedLowerLength >= 1e-7 && hardenedRequestedDistance >= 1e-8) {
+                var dynamicPole = window.Poser3DIKHardening.currentPoleDirection(hardenedRootPos, hardenedMidPos, hardenedEndPos);
+                var hardenedResult = window.Poser3DIKHardening.solveTwoBoneIK(
+                    upperBone,
+                    lowerBone,
+                    effectorBone,
+                    target,
+                    dynamicPole,
+                    {
+                        humanoidRig: hardenedOwner?.humanoidRig || null,
+                        updateRoot: hardenedOwner?.root || upperBone,
+                        poleStabilizer: solveOptions?.poleStabilizer || null,
+                        effectorWorldQuat: solveOptions?.effectorWorldQuat || null
+                    }
+                );
+                effectorBone.updateMatrixWorld(true);
+                hardenedEndPos = effectorBone.getWorldPosition(new THREE.Vector3());
+                var hardenedSolvedDistance = THREE.MathUtils.clamp(
+                    hardenedRequestedDistance,
+                    Math.abs(hardenedUpperLength - hardenedLowerLength) + 1e-5,
+                    hardenedUpperLength + hardenedLowerLength - 1e-5
+                );
+                return {
+                    ok: hardenedResult.ok && hardenedResult.error < Math.max(0.002, hardenedSolvedDistance * 0.002),
+                    method: "analytic",
+                    error: hardenedResult.error,
+                    target_error: hardenedEndPos.distanceTo(target),
+                    clamped: Math.abs(hardenedSolvedDistance - hardenedRequestedDistance) > 1e-6,
+                    reach: hardenedSolvedDistance,
+                    canonical: hardenedResult.canonical
+                };
+            }
+        }
         var rootPos = upperBone.getWorldPosition(new THREE.Vector3());
         var midPos = lowerBone.getWorldPosition(new THREE.Vector3());
         var endPos = effectorBone.getWorldPosition(new THREE.Vector3());
@@ -729,7 +777,7 @@
         };
     }
 
-    function solveDynamicIK(effectorBone, targetPosition, chainLength, iterations) {
+    function solveDynamicIK(effectorBone, targetPosition, chainLength, iterations, solveOptions) {
         if (!effectorBone || !effectorBone.parent) return { ok: false, method: "none", error: Infinity };
         
         chainLength = chainLength || 2;
@@ -749,7 +797,7 @@
         rotationSnapshot.push([effectorBone, effectorBone.quaternion.clone()]);
         var analyticResult = null;
         if (chain.length >= 2) {
-            analyticResult = solveAnalyticDynamicIK(effectorBone, target, chain[0], chain[1]);
+            analyticResult = solveAnalyticDynamicIK(effectorBone, target, chain[0], chain[1], solveOptions || null);
             if (analyticResult.ok) return analyticResult;
             rotationSnapshot.forEach(function (entry) {
                 entry[0].quaternion.copy(entry[1]);
@@ -2635,6 +2683,21 @@
     }
 
     function solveTwoBoneIK(upperBone, lowerBone, effectorBone, targetPosition, poleDirection) {
+        if (window.Poser3DIKHardening?.solveTwoBoneIK) {
+            var ownerItem = sceneItemForBone(effectorBone);
+            var hardenedResult = window.Poser3DIKHardening.solveTwoBoneIK(
+                upperBone,
+                lowerBone,
+                effectorBone,
+                targetPosition,
+                poleDirection,
+                {
+                    humanoidRig: ownerItem?.humanoidRig || null,
+                    updateRoot: ownerItem?.root || upperBone
+                }
+            );
+            return hardenedResult.ok;
+        }
         if (!upperBone || !lowerBone || !effectorBone) return false;
         upperBone.updateMatrixWorld(true);
         lowerBone.updateMatrixWorld(true);

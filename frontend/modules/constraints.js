@@ -72,6 +72,13 @@ function constraintQuaternion(quaternion) {
     return [quaternion.x, quaternion.y, quaternion.z, quaternion.w];
 }
 
+function scaleSafeWorldQuaternion(object) {
+    if (window.Poser3DHumanoidRig?.extractWorldRotationQuat) {
+        return window.Poser3DHumanoidRig.extractWorldRotationQuat(object, new THREE.Quaternion());
+    }
+    return object.getWorldQuaternion(new THREE.Quaternion());
+}
+
 function constraintFailure(reason) {
     return { ok: false, reason };
 }
@@ -132,6 +139,7 @@ function pinContactConstraint(effectorName, targetPosition = null, options = {})
         effector: key,
         bone_name: bone.name,
         target: constraintVector(target),
+        target_quaternion: constraintQuaternion(scaleSafeWorldQuaternion(bone)),
         tolerance: Number.isFinite(options.tolerance) ? options.tolerance : 0.01,
         enabled: true,
         residual: 0
@@ -185,8 +193,11 @@ function applyContactConstraint(constraint) {
     })();
     if (!bone) return;
     const target = new THREE.Vector3().fromArray(constraint.target);
+    const targetQuaternion = Array.isArray(constraint.target_quaternion) && constraint.target_quaternion.length >= 4
+        ? new THREE.Quaternion().fromArray(constraint.target_quaternion.slice(0, 4)).normalize()
+        : null;
     const chainLength = constraint.effector === "head" ? 2 : 3;
-    window.SkeletonRig?.solveDynamicIK?.(bone, target, chainLength, 4);
+    window.SkeletonRig?.solveDynamicIK?.(bone, target, chainLength, 4, { effectorWorldQuat: targetQuaternion });
     bone.updateMatrixWorld(true);
     constraint.residual = bone.getWorldPosition(new THREE.Vector3()).distanceTo(target);
 }
@@ -392,14 +403,20 @@ function applyLookAtConstraint(constraint) {
 }
 
 function applySceneConstraints() {
-    // Constraint types can depend on one another in either creation order. A
-    // second fixed-point pass lets bone constraints settle before dependent
-    // attachments are positioned and measured.
+    // Bone constraints determine the skeleton pose; attachments ride on the
+    // resolved bones. Contacts run before gaze so a pinned head can keep its
+    // position while camera/object gaze owns the final head orientation.
+    // A second fixed-point pass lets those layers settle without depending on
+    // constraint creation order.
     for (let pass = 0; pass < 2; pass++) {
         sceneConstraints.forEach((constraint) => {
+            if (constraint.type === "contact") applyContactConstraint(constraint);
+        });
+        sceneConstraints.forEach((constraint) => {
+            if (constraint.type === "look_at") applyLookAtConstraint(constraint);
+        });
+        sceneConstraints.forEach((constraint) => {
             if (constraint.type === "attachment") applyAttachmentConstraint(constraint);
-            else if (constraint.type === "contact") applyContactConstraint(constraint);
-            else if (constraint.type === "look_at") applyLookAtConstraint(constraint);
         });
     }
 }

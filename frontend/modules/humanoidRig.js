@@ -498,6 +498,55 @@
         return new THREE.Vector3(0, 1, 0);
     }
 
+    function computeLimbPlaneHingeWorld(slot, slots, forwardWorld, root = null) {
+        let rootSlot = null;
+        let midSlot = null;
+        let endSlot = null;
+        let isKnee = false;
+        if (slot === "LeftArm" || slot === "LeftForeArm") {
+            rootSlot = "LeftArm";
+            midSlot = "LeftForeArm";
+            endSlot = "LeftHand";
+        } else if (slot === "RightArm" || slot === "RightForeArm") {
+            rootSlot = "RightArm";
+            midSlot = "RightForeArm";
+            endSlot = "RightHand";
+        } else if (slot === "LeftUpLeg" || slot === "LeftLeg") {
+            rootSlot = "LeftUpLeg";
+            midSlot = "LeftLeg";
+            endSlot = "LeftFoot";
+            isKnee = true;
+        } else if (slot === "RightUpLeg" || slot === "RightLeg") {
+            rootSlot = "RightUpLeg";
+            midSlot = "RightLeg";
+            endSlot = "RightFoot";
+            isKnee = true;
+        }
+        if (!rootSlot || !slots[rootSlot] || !slots[midSlot] || !slots[endSlot]) return null;
+
+        const rootPos = slots[rootSlot].getWorldPosition(new THREE.Vector3());
+        const midPos = slots[midSlot].getWorldPosition(new THREE.Vector3());
+        const endPos = slots[endSlot].getWorldPosition(new THREE.Vector3());
+        const upperDir = scaleCompensatedWorldDirection(root, rootPos, midPos);
+        const lowerDir = scaleCompensatedWorldDirection(root, midPos, endPos);
+        if (upperDir.lengthSq() < 1e-8 || lowerDir.lengthSq() < 1e-8) return null;
+        upperDir.normalize();
+        lowerDir.normalize();
+
+        const flexTargetDir = isKnee ? forwardWorld.clone().negate() : forwardWorld.clone();
+        const anatomicalReference = new THREE.Vector3().crossVectors(upperDir, flexTargetDir);
+        if (anatomicalReference.lengthSq() < 1e-6) anatomicalReference.set(1, 0, 0);
+        else anatomicalReference.normalize();
+
+        const limbCross = new THREE.Vector3().crossVectors(upperDir, lowerDir);
+        if (limbCross.length() > 0.0087) {
+            limbCross.normalize();
+            if (limbCross.dot(anatomicalReference) < 0) limbCross.negate();
+            return limbCross;
+        }
+        return anatomicalReference;
+    }
+
     function captureLocalTransforms(root) {
         const snapshot = {};
         root.traverse((obj) => {
@@ -637,6 +686,13 @@
                 });
             }
             const restOffset = canonicalRestWorldQuat.clone().invert().multiply(boneRestWorldQuat).normalize();
+            const hingeWorld = computeLimbPlaneHingeWorld(slot, slots, forwardWorld, root);
+            const hingeAxisLocal = hingeWorld
+                ? hingeWorld.clone().applyQuaternion(boneRestWorldQuat.clone().invert()).normalize()
+                : null;
+            const hingeAxisCanonical = hingeWorld
+                ? hingeWorld.clone().applyQuaternion(canonicalRestWorldQuat.clone().invert()).normalize()
+                : null;
             frames[slot] = {
                 slot,
                 canonicalRestWorldQuat,
@@ -644,6 +700,8 @@
                 boneRestWorldQuat,
                 parentRestWorldQuat,
                 childDirWorld,
+                hingeAxisLocal,
+                hingeAxisCanonical,
                 hasNonUniformScale: flags.hasNonUniformScale,
                 hasNegativeScale: flags.hasNegativeScale
             };
