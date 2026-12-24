@@ -388,6 +388,17 @@ function groundedFootHeight(item) {
     return lowest !== null && Math.abs(lowest) <= 0.12 ? lowest : null;
 }
 
+function alignLowestMeshToFloor(item) {
+    if (!item?.root || !window.Poser3DControlPasses?.projectObjectSpatial) return false;
+    if (typeof renderCamera === "undefined") return false;
+    const spatial = window.Poser3DControlPasses.projectObjectSpatial(item, renderCamera, 64, 64);
+    const lowestY = spatial?.world_bbox?.min?.[1];
+    if (!Number.isFinite(lowestY)) return false;
+    item.root.position.y -= lowestY;
+    item.root.updateMatrixWorld(true);
+    return true;
+}
+
 function applyProportions(item, patch = {}, options = {}) {
     if (!item?.root || !proportionsSupported(item)) return false;
     if (item.locked === true && options.force !== true) return false;
@@ -402,6 +413,7 @@ function applyProportions(item, patch = {}, options = {}) {
         const groundedAfter = lowestFootHeight(item);
         if (groundedAfter !== null) item.root.position.y += groundedBefore - groundedAfter;
     }
+    if (options.alignMeshToFloor === true) alignLowestMeshToFloor(item);
     item.proportions = next;
     item.root.updateMatrixWorld(true);
     if (typeof window.SkeletonRig?.updateFrame === "function") window.SkeletonRig.updateFrame();
@@ -513,6 +525,8 @@ window.Poser3DProportions = {
     normalize: normalizeProportions,
     effective: effectiveProportions,
     effectiveHeight: (proportions) => effectiveProportions(proportions).height,
+    isGrounded: (item) => groundedFootHeight(item) !== null,
+    alignLowestMeshToFloor,
     supported: proportionsSupported,
     isCustomized: itemHasCustomProportions,
     apply: applyProportions,

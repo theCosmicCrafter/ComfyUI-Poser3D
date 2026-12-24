@@ -211,6 +211,24 @@ def main():
         close_enough(reset_hip_edit["afterReset"]["footY"], reset_hip_edit["before"]["footY"], 0.0002, "reset hip edit foot restoration", reset_hip_edit)
         close_enough(reset_hip_edit["afterReset"]["rootY"], reset_hip_edit["before"]["rootY"], 0.0002, "reset hip edit root restoration", reset_hip_edit)
 
+        crouch_reset_grounding = page.evaluate("""() => {
+            const item = window.__propItem;
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            window.SkeletonRig.applyBuiltinPose('Crouching');
+            const crouch = window.__propMeasure();
+            window.Poser3DProportions.apply(item, { legLength: 1.2 }, { force: true, markDirty: false });
+            const scaled = window.__propMeasure();
+            window.SkeletonRig.resetAll();
+            const afterReset = window.__propMeasure();
+            const spatial = window.Poser3DControlPasses.projectObjectSpatial(item, renderCamera, 64, 64);
+            const bboxMinY = spatial.world_bbox ? spatial.world_bbox.min[1] : null;
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            return { crouch, scaled, afterReset, bboxMinY };
+        }""")
+        close_enough(crouch_reset_grounding["scaled"]["footY"], crouch_reset_grounding["crouch"]["footY"], 0.005, "crouched leg scaling foot grounding", crouch_reset_grounding)
+        close_enough(crouch_reset_grounding["afterReset"]["footY"], crouch_reset_grounding["crouch"]["footY"], 0.005, "crouch reset foot restoration", crouch_reset_grounding)
+        close_enough(crouch_reset_grounding["bboxMinY"], 0, 0.001, "crouch reset mesh floor contact", crouch_reset_grounding)
+
         legacy_thickness = page.evaluate("""() => {
             const item = window.__propItem;
             window.Poser3DProportions.reset(item, { force: true, markDirty: false });
