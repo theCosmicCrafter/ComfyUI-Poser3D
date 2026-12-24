@@ -194,7 +194,7 @@
 
         const hips = humanoidRig.getBone("Hips");
         const hipsRest = hips && humanoidRig.restPoseByUuid?.[hips.uuid];
-        if (hips && hipsRest && Array.isArray(normalized.hips_offset)) {
+        if (applied > 0 && hips && hipsRest && Array.isArray(normalized.hips_offset)) {
             let targetPosition;
             if (normalized.format === CANONICAL_FORMAT && normalized.hips_offset_space === "canonical-normalized") {
                 const canonicalOffset = new THREE.Vector3(
