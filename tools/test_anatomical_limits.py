@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Browser integration regression for opt-in anatomical joint limits."""
+import argparse
+import json
+import sys
+
+from playwright.sync_api import sync_playwright
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:8194")
+    args = parser.parse_args()
+    result = {"console_errors": []}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
+        page = browser.new_page(viewport={"width": 1100, "height": 800})
+        page.on(
+            "console",
+            lambda msg: result["console_errors"].append(msg.text)
+            if msg.type == "error"
+            and "cloud.comfy.org" not in msg.text
+            and "api.comfy.org" not in msg.text
+            and "Sentry" not in msg.text
+            else None,
+        )
+        page.on("pageerror", lambda e: result["console_errors"].append(str(e)))
+        page.goto(args.base_url + "/poser3d_ui/index.html?anatomical-limits=1", timeout=90000)
+        page.wait_for_load_state("networkidle", timeout=90000)
+        page.evaluate("""() => {
+            const toggle = document.getElementById('autosync-toggle');
+            if (toggle?.checked) toggle.click();
+        }""")
+        if page.locator("#btn-quickstart-close").count():
+            page.click("#btn-quickstart-close")
+        page.wait_for_function("window.SkeletonRig && window.SkeletonRig.getPoseMetadata().bones.length > 40", timeout=30000)
+
+        result["surface"] = page.evaluate("""() => ({
+            toggle: document.getElementById('anatomical-limits-toggle') !== null,
+            api: typeof window.SkeletonRig.setAnatomicalLimitsEnabled,
+            initiallyEnabled: window.SkeletonRig.isAnatomicalLimitsEnabled()
+        })""")
+        assert result["surface"]["toggle"] is True, result["surface"]
+        assert result["surface"]["api"] == "function", result["surface"]
+        assert result["surface"]["initiallyEnabled"] is False, result["surface"]
+
+        result["ui_listener"] = page.evaluate("""() => {
+            const input = document.getElementById('anatomical-limits-toggle');
+            input.click();
+            const enabled = window.SkeletonRig.isAnatomicalLimitsEnabled();
+            input.click();
+            return { enabled, disabled: !window.SkeletonRig.isAnatomicalLimitsEnabled() };
+        }""")
+        assert result["ui_listener"]["enabled"] is True, result["ui_listener"]
+        assert result["ui_listener"]["disabled"] is True, result["ui_listener"]
+
+        result["rest_stable"] = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            window.SkeletonRig.resetAll();
+            const before = {};
+            item.root.traverse((bone) => { if (bone.isBone) before[bone.name] = bone.quaternion.toArray(); });
+            window.SkeletonRig.setAnatomicalLimitsEnabled(true);
+            item.root.updateMatrixWorld(true);
+            let maxDelta = 0;
+            item.root.traverse((bone) => {
+                if (!bone.isBone) return;
+                maxDelta = Math.max(maxDelta, ...bone.quaternion.toArray().map((value, index) => Math.abs(value - before[bone.name][index])));
+            });
+            const hits = window.SkeletonRig.getAnatomicalLimitHitBoneNames();
+            window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+            return { maxDelta, hits };
+        }""")
+        assert result["rest_stable"]["maxDelta"] < 1e-8, result["rest_stable"]
+        assert result["rest_stable"]["hits"] == [], result["rest_stable"]
+
+        result["hinge_clamp"] = page.evaluate("""() => {
+            const rig = builtInCharacters()[0].humanoidRig;
+            const adapter = rig.adapter;
+            const bone = rig.getBone('LeftForeArm');
+            window.SkeletonRig.resetAll();
+            const base = adapter.getCanonicalWorldQuaternion('LeftForeArm', bone, new THREE.Quaternion());
+            const hyperextended = base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(
+                new THREE.Vector3(1, 0, 0),
+                THREE.MathUtils.degToRad(-30)
+            ));
+            adapter.setBoneFromCanonicalWorldQuaternion('LeftForeArm', bone, hyperextended);
+            bone.updateMatrixWorld(true);
+            window.SkeletonRig.setAnatomicalLimitsEnabled(true);
+            window.SkeletonRig.updateFrame();
+            const clampedCanonical = adapter.getCanonicalWorldQuaternion('LeftForeArm', bone, new THREE.Quaternion());
+            const delta = base.clone().invert().multiply(clampedCanonical).normalize();
+            const angleFromRest = 2 * Math.acos(Math.min(1, Math.abs(delta.w))) * 180 / Math.PI;
+            let jointColor = null;
+            scene.traverse((object) => {
+                if (object.name === '__joint_forearm_l') jointColor = object.material.color.getHex();
+            });
+            const output = {
+                angleFromRest,
+                hitNames: window.SkeletonRig.getAnatomicalLimitHitBoneNames(),
+                atLimit: adapter.isSlotAtCanonicalLimit('LeftForeArm', bone),
+                jointColor,
+                enabled: window.SkeletonRig.isAnatomicalLimitsEnabled()
+            };
+            window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+            return output;
+        }""")
+        assert 5.0 < result["hinge_clamp"]["angleFromRest"] < 7.0, result["hinge_clamp"]
+        assert "forearm_l" in result["hinge_clamp"]["hitNames"], result["hinge_clamp"]
+        assert result["hinge_clamp"]["atLimit"] is True, result["hinge_clamp"]
+        assert result["hinge_clamp"]["jointColor"] == 0xFF3355, result["hinge_clamp"]
+
+        result["toggle_off_allows_pose"] = page.evaluate("""() => {
+            const rig = builtInCharacters()[0].humanoidRig;
+            const adapter = rig.adapter;
+            const bone = rig.getBone('LeftForeArm');
+            window.SkeletonRig.resetAll();
+            window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+            const base = adapter.getCanonicalWorldQuaternion('LeftForeArm', bone, new THREE.Quaternion());
+            adapter.setBoneFromCanonicalWorldQuaternion('LeftForeArm', bone, base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(
+                new THREE.Vector3(1, 0, 0),
+                THREE.MathUtils.degToRad(-30)
+            )));
+            bone.updateMatrixWorld(true);
+            window.SkeletonRig.applyAnatomicalLimits();
+            const current = adapter.getCanonicalWorldQuaternion('LeftForeArm', bone, new THREE.Quaternion());
+            const delta = base.clone().invert().multiply(current).normalize();
+            const angleFromRest = 2 * Math.acos(Math.min(1, Math.abs(delta.w))) * 180 / Math.PI;
+            const hits = window.SkeletonRig.getAnatomicalLimitHitBoneNames();
+            window.SkeletonRig.resetAll();
+            return { angleFromRest, hits };
+        }""")
+        assert result["toggle_off_allows_pose"]["angleFromRest"] > 25.0, result["toggle_off_allows_pose"]
+        assert result["toggle_off_allows_pose"]["hits"] == [], result["toggle_off_allows_pose"]
+
+        browser.close()
+    print(json.dumps(result, indent=2))
+    assert not result["console_errors"], result["console_errors"]
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
