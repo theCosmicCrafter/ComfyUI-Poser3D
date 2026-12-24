@@ -96,6 +96,20 @@
     }
 
 
+
+    function transformVectorByMatrix(matrix, vector) {
+        const origin = new THREE.Vector3().applyMatrix4(matrix);
+        return vector.clone().applyMatrix4(matrix).sub(origin);
+    }
+
+    function inverseTransformVectorByMatrix(matrix, vector) {
+        return transformVectorByMatrix(matrix.clone().invert(), vector);
+    }
+
+    function rootRestMatrixWorld(humanoidRig) {
+        return humanoidRig.rootRestMatrixWorld ? humanoidRig.rootRestMatrixWorld.clone() : new THREE.Matrix4();
+    }
+
     function restWorldPosition(humanoidRig, slot) {
         const bone = humanoidRig.getBone(slot);
         const rest = bone && humanoidRig.restPoseByUuid?.[bone.uuid];
@@ -144,9 +158,16 @@
         const hipsRest = hips && humanoidRig.restPoseByUuid?.[hips.uuid];
         const referenceLength = canonicalReferenceLength(humanoidRig);
         let hipsOffset = [0, 0, 0];
-        if (hips && hipsRest) {
+        if (hips && hipsRest && humanoidRig.root) {
+            humanoidRig.root.updateMatrixWorld(true);
             hips.updateWorldMatrix(true, false);
-            const worldOffset = hips.getWorldPosition(new THREE.Vector3()).sub(hipsRest.worldPosition);
+            const restRootMatrix = rootRestMatrixWorld(humanoidRig);
+            const currentHipRootLocal = hips.getWorldPosition(new THREE.Vector3())
+                .applyMatrix4(humanoidRig.root.matrixWorld.clone().invert());
+            const restHipRootLocal = hipsRest.worldPosition.clone()
+                .applyMatrix4(restRootMatrix.clone().invert());
+            const rootLocalOffset = currentHipRootLocal.sub(restHipRootLocal);
+            const worldOffset = transformVectorByMatrix(restRootMatrix, rootLocalOffset);
             worldOffset.applyQuaternion(characterBasisInverse).divideScalar(referenceLength);
             hipsOffset = [worldOffset.x, worldOffset.y, worldOffset.z];
         }
@@ -203,11 +224,16 @@
                     normalized.hips_offset[2]
                 ).multiplyScalar(canonicalReferenceLength(humanoidRig));
                 const worldOffset = canonicalOffset.applyQuaternion(characterBasis);
-                hips.parent?.updateWorldMatrix?.(true, false);
-                const parentInverse = hips.parent ? hips.parent.matrixWorld.clone().invert() : new THREE.Matrix4();
-                const localOrigin = new THREE.Vector3().applyMatrix4(parentInverse);
-                const localOffsetEnd = worldOffset.clone().applyMatrix4(parentInverse);
-                const localOffset = localOffsetEnd.sub(localOrigin);
+                const restRootMatrix = rootRestMatrixWorld(humanoidRig);
+                const rootLocalOffset = inverseTransformVectorByMatrix(restRootMatrix, worldOffset);
+                let localOffset = rootLocalOffset;
+                if (hips.parent && humanoidRig.root) {
+                    humanoidRig.root.updateMatrixWorld(true);
+                    hips.parent.updateWorldMatrix(true, false);
+                    const parentRelativeToRoot = humanoidRig.root.matrixWorld.clone().invert()
+                        .multiply(hips.parent.matrixWorld);
+                    localOffset = inverseTransformVectorByMatrix(parentRelativeToRoot, rootLocalOffset);
+                }
                 targetPosition = hipsRest.localPosition.clone().add(localOffset);
             } else {
                 targetPosition = new THREE.Vector3(

@@ -56,6 +56,34 @@ def main():
         assert exported["payload"]["canonical"]["format"] == "poser3d-canonical-rest-delta/v2", exported["payload"]
         assert len(exported["payload"]["canonical"]["slots"]) >= 20, exported["payload"]["canonical"]
 
+        # Whole-character scene placement/orientation is editor state, not pose
+        # data. Moving/rotating/scaling the character root must not leak into the
+        # exported canonical hip translation.
+        placement = page.evaluate("""() => {
+            const root = builtInCharacters()[0].root;
+            const before = window.SkeletonRig.exportCurrentPoseJSON('PlacementBefore').canonical.hips_offset;
+            const transform = {
+                position: root.position.clone(),
+                quaternion: root.quaternion.clone(),
+                scale: root.scale.clone()
+            };
+            root.position.x += 1.75;
+            root.position.z -= 0.8;
+            root.rotation.y += 0.43;
+            root.scale.multiplyScalar(1.35);
+            root.updateMatrixWorld(true);
+            const after = window.SkeletonRig.exportCurrentPoseJSON('PlacementAfter').canonical.hips_offset;
+            root.position.copy(transform.position);
+            root.quaternion.copy(transform.quaternion);
+            root.scale.copy(transform.scale);
+            root.updateMatrixWorld(true);
+            return { before, after };
+        }""")
+        placement_error = max(
+            abs(a - b) for a, b in zip(placement["before"], placement["after"])
+        )
+        assert placement_error < 1e-8, {**placement, "error": placement_error}
+
         # Legacy v1 payloads remain losslessly readable.
         legacy_roundtrip = page.evaluate("""(payload) => {
             const legacy = {
