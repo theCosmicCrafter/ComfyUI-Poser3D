@@ -383,7 +383,7 @@
     }
 
     function involvedLegSides(descriptor, mirrorMode = false) {
-        if (descriptor?.kind !== "limb") return [];
+        if (descriptor?.kind !== "limb" && descriptor?.kind !== "upperLimb") return [];
         const limb = descriptor.limb;
         const side = limb === "leftLeg" ? "left" : limb === "rightLeg" ? "right" : null;
         if (!side) return [];
