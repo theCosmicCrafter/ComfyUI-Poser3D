@@ -660,6 +660,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     item.boneMap = item.boneMap || {};
     item.sourceFileName = sourceFileName;
     item.humanoidRig = window.Poser3DHumanoidRig?.build?.(rootGroup, item.boneMap) || null;
+    if (item === activeItem) window.Poser3DProportions?.refresh?.(item);
     item.assetReport = inspectLoadedAsset(gltf, rootGroup, assetId, storageName, item.boneMap, sourceFileName);
     applyMaterialModeToItem(item, currentMaterialMode());
 
@@ -701,12 +702,17 @@ function childSizeTarget() {
     return activeItem?.isPoserCharacter && activeItem.bodyVariant === 'child' ? activeItem : null;
 }
 
+function proportionHeightFactor(item) {
+    const factor = window.Poser3DProportions?.effectiveHeight?.(item?.proportions);
+    return Number.isFinite(factor) && factor > 0 ? factor : 1;
+}
+
 function updateChildSizeControls() {
     if (!childSizeGroup || !childSizeSlider || !childSizeValue) return;
     const target = childSizeTarget();
     childSizeGroup.hidden = !target;
     if (!target) return;
-    const percent = Math.round((target.root.scale.y || 1) * 100);
+    const percent = Math.round(((target.root.scale.y || 1) / proportionHeightFactor(target)) * 100);
     childSizeSlider.value = String(percent);
     childSizeValue.textContent = `${percent}%`;
 }
@@ -719,10 +725,12 @@ function setCharacterUniformScale(item, scale, options = {}) {
     }
     const variant = BODY_VARIANTS[item.bodyVariant] || {};
     const clamped = Math.max(variant.minScale || 0.25, Math.min(variant.maxScale || 2.0, scale));
+    const heightFactor = proportionHeightFactor(item);
+    const nextScale = clamped * heightFactor;
     const baseHalfHeight = item.baseHalfHeight || 0.875;
     const bottomY = item.root.position.y - baseHalfHeight * (item.root.scale.y || 1);
-    item.root.scale.setScalar(clamped);
-    item.root.position.y = bottomY + baseHalfHeight * clamped;
+    item.root.scale.setScalar(nextScale);
+    item.root.position.y = bottomY + baseHalfHeight * nextScale;
     item.root.updateMatrixWorld(true);
     updateChildSizeControls();
     markSceneDirty();
@@ -796,6 +804,11 @@ function applyBonePose(root, bones) {
         if (arrayIsVector(data.scale)) bone.scale.fromArray(data.scale.slice(0, 3));
         applied += 1;
     });
+    const ownerItem = sceneRegistry.find((entry) => entry.root === root);
+    if (ownerItem) {
+        ownerItem.proportionPositionBase = null;
+        ownerItem.proportionScaleBase = null;
+    }
     if (applied) {
         root.updateMatrixWorld(true);
         markSceneDirty();
@@ -838,6 +851,9 @@ function loadBodyVariant(key, pose, options = {}) {
         item.isPoserCharacter = true;
         item.bodyVariant = key;
         item.characterIndex = characterIndex;
+        if (options.proportions && typeof options.proportions === "object") {
+            item.proportions = window.Poser3DProportions?.normalize?.(options.proportions) || { ...options.proportions };
+        }
         currentBodyKey = key;
         if (bodySelector) bodySelector.value = key;
         if (!bodyItem || characterIndex < (bodyItem.characterIndex || 1)) bodyItem = item;
@@ -925,11 +941,12 @@ function replaceCharacterBody(item, key, options = {}) {
         return;
     }
     const pose = captureBonePose(item.root);
+    const proportions = item.proportions ? { ...item.proportions } : null;
     const position = vectorMetadata(item.root.position);
     const scale = vectorMetadata(item.root.scale);
     const crossingChildBoundary = (item.bodyVariant === 'child') !== (key === 'child');
     if (crossingChildBoundary) {
-        const nextScale = BODY_VARIANTS[key].defaultScale || 1;
+        const nextScale = (BODY_VARIANTS[key].defaultScale || 1) * proportionHeightFactor(item);
         const baseHalfHeight = item.baseHalfHeight || 0.875;
         const bottomY = position[1] - baseHalfHeight * (item.root.scale.y || 1);
         position[1] = bottomY + baseHalfHeight * nextScale;
@@ -941,6 +958,7 @@ function replaceCharacterBody(item, key, options = {}) {
         ...options,
         characterIndex: item.characterIndex,
         replaceItem: item,
+        proportions,
         transform: {
             position,
             quaternion: quaternionMetadata(item.root.quaternion),

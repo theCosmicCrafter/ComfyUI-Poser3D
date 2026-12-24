@@ -478,6 +478,33 @@
         return item.isPoserCharacter ? "character" : "object";
     }
 
+    function measureObjectWorldBounds(item) {
+        const root = item?.root;
+        if (!root) return null;
+        root.updateWorldMatrix(true, true);
+        const box = new THREE.Box3();
+        const vertex = new THREE.Vector3();
+
+        root.traverse((mesh) => {
+            if (!mesh.isMesh || mesh.visible === false || !mesh.geometry?.attributes?.position) return;
+            const position = mesh.geometry.attributes.position;
+            if (mesh.isSkinnedMesh || meshHasMorphTargets(mesh)) {
+                const morphState = renderedMorphState(mesh);
+                for (let index = 0; index < position.count; index++) {
+                    meshVertexPosition(mesh, index, vertex, morphState);
+                    vertex.applyMatrix4(mesh.matrixWorld);
+                    box.expandByPoint(vertex);
+                }
+                return;
+            }
+            if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+            if (mesh.geometry.boundingBox && !mesh.geometry.boundingBox.isEmpty()) {
+                box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
+            }
+        });
+        return box.isEmpty() ? null : box;
+    }
+
     function computeObjectWorldGeometry(item, camera) {
         const root = item?.root;
         if (!root) return null;
@@ -1080,5 +1107,5 @@
         }
     }
 
-    window.Poser3DControlPasses = { capture: captureControlPack, inspectRig, normalizeBoneMap, projectObjectSpatial };
+    window.Poser3DControlPasses = { capture: captureControlPack, inspectRig, measureObjectWorldBounds, normalizeBoneMap, projectObjectSpatial };
 })();

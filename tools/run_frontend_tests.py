@@ -24,6 +24,7 @@ DEFAULT_TESTS = [
     "test_lens_postprocess.py",
     "test_line_art_pass.py",
     "test_morph_targets.py",
+    "test_proportions.py",
     "test_humanoid_rig.py",
     "test_skin_selection.py",
     "test_direct_pose.py",
