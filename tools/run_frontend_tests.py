@@ -24,6 +24,7 @@ DEFAULT_TESTS = [
     "test_lens_postprocess.py",
     "test_humanoid_rig.py",
     "test_skin_selection.py",
+    "test_direct_pose.py",
     "test_interaction_history.py",
     "test_history_asset_restore.py",
     "test_history_background_restore.py",
