@@ -403,14 +403,20 @@ function applyLookAtConstraint(constraint) {
 }
 
 function applySceneConstraints() {
-    // Constraint types can depend on one another in either creation order. A
-    // second fixed-point pass lets bone constraints settle before dependent
-    // attachments are positioned and measured.
+    // Bone constraints determine the skeleton pose; attachments ride on the
+    // resolved bones. Contacts run before gaze so a pinned head can keep its
+    // position while camera/object gaze owns the final head orientation.
+    // A second fixed-point pass lets those layers settle without depending on
+    // constraint creation order.
     for (let pass = 0; pass < 2; pass++) {
         sceneConstraints.forEach((constraint) => {
+            if (constraint.type === "contact") applyContactConstraint(constraint);
+        });
+        sceneConstraints.forEach((constraint) => {
+            if (constraint.type === "look_at") applyLookAtConstraint(constraint);
+        });
+        sceneConstraints.forEach((constraint) => {
             if (constraint.type === "attachment") applyAttachmentConstraint(constraint);
-            else if (constraint.type === "contact") applyContactConstraint(constraint);
-            else if (constraint.type === "look_at") applyLookAtConstraint(constraint);
         });
     }
 }
