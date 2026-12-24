@@ -397,8 +397,12 @@ function applyProportions(item, patch = {}, options = {}) {
     );
     applyRootHeight(item, previous, next, options);
     const hasGroundingReference = Object.prototype.hasOwnProperty.call(options, "groundingReference");
-    const groundedBefore = options.groundFeet === false ? null
-        : (hasGroundingReference ? options.groundingReference : groundedFootHeight(item));
+    let groundedBefore = null;
+    if (options.groundFeet !== false) {
+        groundedBefore = hasGroundingReference
+            ? (Number.isFinite(options.groundingReference) ? options.groundingReference : null)
+            : groundedFootHeight(item);
+    }
     applyBoneProportions(item, next, options);
     if (groundedBefore !== null) {
         const groundedAfter = lowestFootHeight(item);
