@@ -1120,7 +1120,7 @@ canvas {
 
 .morph-target-row {
     display: grid;
-    grid-template-columns: minmax(64px, 1fr) minmax(72px, 1.4fr) 32px;
+    grid-template-columns: minmax(64px, 1fr) minmax(72px, 1.4fr) 38px;
     align-items: center;
     gap: 6px;
 }
