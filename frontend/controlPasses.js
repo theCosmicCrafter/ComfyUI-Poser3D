@@ -364,6 +364,17 @@
         return Boolean(mesh?.geometry?.morphAttributes?.position?.length && mesh.morphTargetInfluences?.length);
     }
 
+    function registryHasActiveMorphNormals(registry) {
+        return (registry || []).some((item) => {
+            let found = false;
+            item?.root?.traverse?.((mesh) => {
+                if (found || !mesh.isMesh || !mesh.geometry?.morphAttributes?.normal?.length) return;
+                found = Boolean(mesh.morphTargetInfluences?.some((value) => Math.abs(value) > 1e-8));
+            });
+            return found;
+        });
+    }
+
     function morphedVertexPosition(mesh, index, target) {
         const position = mesh.geometry.attributes.position;
         const baseX = position.getX(index);
@@ -598,7 +609,7 @@
         return base;
     }
 
-    function makeAnimaShadedMaterial() {
+    function makeAnimaShadedMaterial(useMorphNormals = false) {
         const material = new THREE.MeshPhongMaterial({
             color: 0xd9b77f,
             specular: 0x666666,
@@ -606,10 +617,11 @@
         });
         material.skinning = true;
         material.morphTargets = true;
+        material.morphNormals = useMorphNormals;
         return material;
     }
 
-    function makeLabelMaterial(label) {
+    function makeLabelMaterial(label, useMorphNormals = false) {
         const material = new THREE.ShaderMaterial({
             uniforms: { labelColor: { value: new THREE.Color(label / 255, 0, 0) } },
             vertexShader: `
@@ -629,10 +641,11 @@
         });
         material.skinning = true;
         material.morphTargets = true;
+        material.morphNormals = useMorphNormals;
         return material;
     }
 
-    function makeLinearDepthMaterial(near, far) {
+    function makeLinearDepthMaterial(near, far, useMorphNormals = false) {
         const material = new THREE.ShaderMaterial({
             uniforms: {
                 depthNear: { value: near },
@@ -663,6 +676,7 @@
         });
         material.skinning = true;
         material.morphTargets = true;
+        material.morphNormals = useMorphNormals;
         return material;
     }
 
@@ -850,7 +864,7 @@
         return hidden;
     }
 
-    function captureLabelPass(renderer, scene, camera, registry, width, height) {
+    function captureLabelPass(renderer, scene, camera, registry, width, height, useMorphNormals = false) {
         if (registry.length > 254) throw new Error("3D Poser control passes support at most 254 objects.");
         const replacements = [];
         const materials = [];
@@ -875,7 +889,7 @@
             color: colorForIndex(index)
         }));
         registry.forEach((item, index) => {
-            const material = makeLabelMaterial(index + 1);
+            const material = makeLabelMaterial(index + 1, useMorphNormals);
             materials.push(material);
             item.root.traverse((child) => {
                 if (!child.isMesh) return;
@@ -920,6 +934,8 @@
                 renderer.outputEncoding = THREE.LinearEncoding;
                 renderer.sortObjects = false;
 
+                const visibleRegistry = registry.filter((item) => item.root && item.root.visible !== false);
+                const useMorphNormals = registryHasActiveMorphNormals(visibleRegistry);
                 const shadedLights = new THREE.Group();
                 shadedLights.name = "__Poser3DShadedControlLights__";
                 const shadedAmbient = new THREE.AmbientLight(0xffffff, 0.72);
@@ -929,16 +945,15 @@
                 shadedFill.position.set(2.0, 1.5, 4.0);
                 shadedLights.add(shadedAmbient, shadedKey, shadedFill);
                 scene.add(shadedLights);
-                scene.overrideMaterial = makeAnimaShadedMaterial();
+                scene.overrideMaterial = makeAnimaShadedMaterial(useMorphNormals);
                 renderer.render(scene, camera);
                 const shaded = renderer.domElement.toDataURL("image/png");
                 scene.overrideMaterial.dispose();
                 scene.overrideMaterial = null;
                 scene.remove(shadedLights);
 
-                const visibleRegistry = registry.filter((item) => item.root && item.root.visible !== false);
                 const range = computeDepthRange(visibleRegistry, camera);
-                scene.overrideMaterial = makeLinearDepthMaterial(range.near, range.far);
+                scene.overrideMaterial = makeLinearDepthMaterial(range.near, range.far, useMorphNormals);
                 renderer.render(scene, camera);
                 const depthCanvas = copyRendererCanvas(renderer, width, height);
                 const depth = depthCanvas.toDataURL("image/png");
@@ -948,13 +963,14 @@
                 scene.overrideMaterial = new THREE.MeshNormalMaterial();
                 scene.overrideMaterial.skinning = true;
                 scene.overrideMaterial.morphTargets = true;
+                scene.overrideMaterial.morphNormals = useMorphNormals;
                 renderer.render(scene, camera);
                 const normalCanvas = copyRendererCanvas(renderer, width, height);
                 const normal = normalCanvas.toDataURL("image/png");
                 scene.overrideMaterial.dispose();
                 scene.overrideMaterial = null;
 
-                const labelPass = captureLabelPass(renderer, scene, camera, visibleRegistry, width, height);
+                const labelPass = captureLabelPass(renderer, scene, camera, visibleRegistry, width, height, useMorphNormals);
                 const lineArt = generateLineArtPass(normalCanvas, depthCanvas, labelPass.canvas, width, height);
                 const spatialObjects = visibleRegistry.map((item) => projectObjectSpatial(item, camera, width, height));
                 labelPass.objects.forEach((entry, index) => {

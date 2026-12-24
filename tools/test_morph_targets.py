@@ -27,6 +27,11 @@ def world_width(pack, object_id):
     return spatial["world_bbox"]["max"][0] - spatial["world_bbox"]["min"][0]
 
 
+def center_difference(before, after, center_x, center_y, radius=5):
+    sl = np.s_[center_y - radius:center_y + radius + 1, center_x - radius:center_x + radius + 1]
+    return float(np.abs(before[sl].astype(float) - after[sl].astype(float)).mean())
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:8194")
@@ -52,20 +57,39 @@ def main():
             let mesh = null;
             item.root.traverse((object) => { if (object.isMesh && !mesh) mesh = object; });
             const position = mesh.geometry.attributes.position;
-            const morphPositions = new Float32Array(position.array.length);
-            for (let index = 0; index < morphPositions.length; index += 3) morphPositions[index] = position.array[index] * 0.6;
-            const morphAttribute = new THREE.BufferAttribute(morphPositions, 3);
-            morphAttribute.name = 'wide';
+            const normal = mesh.geometry.attributes.normal;
+
+            const widePositions = new Float32Array(position.array.length);
+            const tallPositions = new Float32Array(position.array.length);
+            for (let index = 0; index < position.array.length; index += 3) {
+                widePositions[index] = position.array[index] * 0.6;
+                tallPositions[index + 1] = position.array[index + 1] * 0.4;
+            }
+            const wideMorph = new THREE.BufferAttribute(widePositions, 3);
+            wideMorph.name = 'wide';
+            const tallMorph = new THREE.BufferAttribute(tallPositions, 3);
+            tallMorph.name = 'tall';
+
+            const wideNormals = new Float32Array(normal.array.length);
+            const tallNormals = new Float32Array(normal.array.length);
+            for (let index = 0; index < normal.array.length; index += 3) wideNormals[index] = 0.8;
+            const wideNormalMorph = new THREE.BufferAttribute(wideNormals, 3);
+            const tallNormalMorph = new THREE.BufferAttribute(tallNormals, 3);
+
             mesh.geometry.morphTargetsRelative = true;
-            mesh.geometry.morphAttributes.position = [morphAttribute];
+            mesh.geometry.morphAttributes.position = [wideMorph, tallMorph];
+            mesh.geometry.morphAttributes.normal = [wideNormalMorph, tallNormalMorph];
             mesh.updateMorphTargets();
             mesh.material.morphTargets = true;
+            mesh.material.morphNormals = true;
             mesh.material.needsUpdate = true;
             const pairedMesh = new THREE.Mesh(mesh.geometry, mesh.material);
             pairedMesh.position.copy(mesh.position);
             pairedMesh.quaternion.copy(mesh.quaternion);
             pairedMesh.scale.copy(mesh.scale);
             mesh.parent.add(pairedMesh);
+            mesh.morphTargetInfluences[0] = 0.2;
+            pairedMesh.morphTargetInfluences[0] = 0.6;
             window.__morphTestItem = item;
             window.__morphTestMesh = mesh;
             window.__morphTestPairedMesh = pairedMesh;
@@ -81,8 +105,57 @@ def main():
             };
         }""")
         assert setup["panelVisible"], setup
-        assert setup["rows"] == 1, setup
-        assert setup["discovered"] and setup["discovered"][0]["name"] == "wide", setup
+        assert setup["rows"] == 2, setup
+        assert {entry["name"] for entry in setup["discovered"]} == {"wide", "tall"}, setup
+
+        unrelated = page.evaluate("""() => {
+            window.Poser3DMorphTargets.apply(window.__morphTestItem, { tall: 0.5 }, { markDirty: false });
+            return {
+                wide: window.__morphTestMesh.morphTargetInfluences[0],
+                pairedWide: window.__morphTestPairedMesh.morphTargetInfluences[0],
+                tall: window.__morphTestMesh.morphTargetInfluences[1],
+                pairedTall: window.__morphTestPairedMesh.morphTargetInfluences[1]
+            };
+        }""")
+        assert unrelated == {"wide": 0.2, "pairedWide": 0.6, "tall": 0.5, "pairedTall": 0.5}, unrelated
+
+        exact_snapshot = page.evaluate("""() => JSON.parse(JSON.stringify(window.Poser3DSceneMetadata.build('morph-exact')))""")
+        exact_object = next(obj for obj in exact_snapshot["objects"] if obj["object_id"] == setup["itemId"])
+        exact_meshes = exact_object["morph_target_mesh_weights"]
+        assert abs(exact_meshes[0]["weights"]["wide"] - 0.2) < 1e-6, exact_meshes
+        assert abs(exact_meshes[1]["weights"]["wide"] - 0.6) < 1e-6, exact_meshes
+        assert abs(exact_object["morph_target_weights"]["tall"] - 0.5) < 1e-6, exact_object
+
+        scrubbed = page.evaluate("""() => {
+            window.__morphTestMesh.morphTargetInfluences[0] = 0.85;
+            window.__morphTestMesh.morphTargetInfluences[1] = 0.3;
+            window.__morphTestPairedMesh.morphTargetInfluences[0] = 0.7;
+            window.__morphTestPairedMesh.morphTargetInfluences[1] = 0.3;
+            const object = window.Poser3DSceneMetadata.build('morph-scrubbed').objects.find((entry) => entry.object_id === String(window.__morphTestItem.id));
+            return object;
+        }""")
+        assert abs(scrubbed["morph_target_weights"]["wide"] - 0.85) < 1e-6, scrubbed
+        assert abs(scrubbed["morph_target_mesh_weights"][1]["weights"]["wide"] - 0.7) < 1e-6, scrubbed
+
+        page.evaluate("""(scene) => restoreSceneState(scene)""", arg=exact_snapshot)
+        restored_exact = page.evaluate("""() => ({
+            wide: window.__morphTestMesh.morphTargetInfluences[0],
+            pairedWide: window.__morphTestPairedMesh.morphTargetInfluences[0],
+            tall: window.__morphTestMesh.morphTargetInfluences[1],
+            pairedTall: window.__morphTestPairedMesh.morphTargetInfluences[1]
+        })""")
+        assert restored_exact == {"wide": 0.2, "pairedWide": 0.6, "tall": 0.5, "pairedTall": 0.5}, restored_exact
+
+        reset_state = page.evaluate("""() => {
+            window.Poser3DMorphTargets.reset(window.__morphTestItem, { markDirty: false });
+            return {
+                wide: window.__morphTestMesh.morphTargetInfluences[0],
+                pairedWide: window.__morphTestPairedMesh.morphTargetInfluences[0],
+                tall: window.__morphTestMesh.morphTargetInfluences[1],
+                pairedTall: window.__morphTestPairedMesh.morphTargetInfluences[1]
+            };
+        }""")
+        assert reset_state == {"wide": 0.2, "pairedWide": 0.6, "tall": 0, "pairedTall": 0}, reset_state
 
         visual = page.evaluate("""() => {
             const characters = builtInCharacters();
@@ -90,42 +163,66 @@ def main():
             characters.forEach((item) => { item.root.visible = false; });
             window.Poser3DFraming.frameAll();
             const capture = () => window.Poser3DControlPasses.capture({ scene, camera: renderCamera, renderer, registry: sceneRegistry.filter((item) => item.root.visible !== false), width: 256, height: 256 });
+            window.Poser3DMorphTargets.apply(window.__morphTestItem, { wide: 0, tall: 0 }, { markDirty: false });
             const before = capture();
             window.Poser3DMorphTargets.apply(window.__morphTestItem, { wide: 0.75 }, { markDirty: false });
             const after = capture();
-            window.Poser3DMorphTargets.apply(window.__morphTestItem, { wide: 0 }, { markDirty: false });
+            window.Poser3DMorphTargets.apply(window.__morphTestItem, { wide: 0, tall: 0 }, { markDirty: false });
             characters.forEach((item, index) => { item.root.visible = visibility[index]; });
+            window.Poser3DMorphTargets.refresh(window.__morphTestItem);
             window.Poser3DHistory.reset();
             return { before, after };
         }""")
-        before_bbox = foreground_bbox(decode_pass(visual["before"], "depth"))
-        after_bbox = foreground_bbox(decode_pass(visual["after"], "depth"))
-        assert before_bbox and after_bbox, {"before": before_bbox, "after": after_bbox}
-        before_width = before_bbox[2] - before_bbox[0] + 1
-        after_width = after_bbox[2] - after_bbox[0] + 1
-        assert after_width / before_width > 1.2, {"before": before_bbox, "after": after_bbox, "ratio": after_width / before_width}
+        before_depth_bbox = foreground_bbox(decode_pass(visual["before"], "depth"))
+        after_depth_bbox = foreground_bbox(decode_pass(visual["after"], "depth"))
+        assert before_depth_bbox and after_depth_bbox, {"before": before_depth_bbox, "after": after_depth_bbox}
+        before_width = before_depth_bbox[2] - before_depth_bbox[0] + 1
+        after_width = after_depth_bbox[2] - after_depth_bbox[0] + 1
+        assert after_width / before_width > 1.2, {"before": before_depth_bbox, "after": after_depth_bbox, "ratio": after_width / before_width}
         spatial_ratio = world_width(visual["after"], setup["itemId"]) / world_width(visual["before"], setup["itemId"])
         assert spatial_ratio > 1.2, {"spatial_ratio": spatial_ratio}
+        normal_center_x = (before_depth_bbox[0] + before_depth_bbox[2]) // 2
+        normal_center_y = (before_depth_bbox[1] + before_depth_bbox[3]) // 2
+        normal_difference = center_difference(decode_pass(visual["before"], "normal"), decode_pass(visual["after"], "normal"), normal_center_x, normal_center_y)
+        assert normal_difference > 10, {"normal_difference": normal_difference}
 
-        slider = page.locator(".morph-target-row input[type=range]")
+        clay = page.evaluate("""() => {
+            const priorMode = window.Poser3DMaterials.mode();
+            window.Poser3DMaterials.setMode('clay', { silent: true });
+            const state = {
+                morphTargets: window.__morphTestMesh.material.morphTargets === true,
+                morphNormals: window.__morphTestMesh.material.morphNormals === true
+            };
+            window.Poser3DMaterials.setMode(priorMode, { silent: true });
+            return state;
+        }""")
+        assert clay == {"morphTargets": True, "morphNormals": True}, clay
+
+        slider = page.locator('input[data-morph-name="wide"]')
         assert slider.count() == 1
         slider.evaluate("""(input) => {
             input.value = '0.75';
             input.dispatchEvent(new Event('input', { bubbles: true }));
             input.dispatchEvent(new Event('change', { bubbles: true }));
         }""")
-        state = page.evaluate("""() => ({
-            influence: window.__morphTestMesh.morphTargetInfluences[0],
-            pairedInfluence: window.__morphTestPairedMesh.morphTargetInfluences[0],
-            stored: window.__morphTestItem.morphTargetWeights.wide,
-            output: document.querySelector('.morph-target-value')?.textContent,
-            serialized: window.Poser3DSceneMetadata.build('morph-test').objects.find((object) => object.object_id === String(window.__morphTestItem.id))?.morph_target_weights
-        })""")
+        state = page.evaluate("""() => {
+            const input = document.querySelector('input[data-morph-name="wide"]');
+            const object = window.Poser3DSceneMetadata.build('morph-test').objects.find((entry) => entry.object_id === String(window.__morphTestItem.id));
+            return {
+                influence: window.__morphTestMesh.morphTargetInfluences[0],
+                pairedInfluence: window.__morphTestPairedMesh.morphTargetInfluences[0],
+                stored: window.__morphTestItem.morphTargetWeights.wide,
+                output: input?.parentElement.querySelector('.morph-target-value')?.textContent,
+                serialized: object?.morph_target_weights,
+                serializedMeshes: object?.morph_target_mesh_weights
+            };
+        }""")
         assert abs(state["influence"] - 0.75) < 1e-6, state
         assert abs(state["pairedInfluence"] - 0.75) < 1e-6, state
         assert abs(state["stored"] - 0.75) < 1e-6, state
         assert state["output"] == "75%", state
         assert abs(state["serialized"]["wide"] - 0.75) < 1e-6, state
+        assert abs(state["serializedMeshes"][0]["weights"]["wide"] - 0.75) < 1e-6, state
 
         restore_scene = page.evaluate("""() => JSON.parse(JSON.stringify(window.Poser3DSceneMetadata.build('morph-restore')))""")
         slider.evaluate("""(input) => {
@@ -136,17 +233,20 @@ def main():
         page.wait_for_function("Math.abs(window.__morphTestMesh.morphTargetInfluences[0] - 0.2) < 1e-6", timeout=5000)
         page.evaluate("""(scene) => restoreSceneState(scene)""", arg=restore_scene)
         page.wait_for_function("Math.abs(window.__morphTestMesh.morphTargetInfluences[0] - 0.75) < 1e-6", timeout=5000)
-        restored = page.evaluate("""() => ({
-            influence: window.__morphTestMesh.morphTargetInfluences[0],
-            slider: document.querySelector('.morph-target-row input[type=range]')?.value,
-            output: document.querySelector('.morph-target-value')?.textContent
-        })""")
+        restored = page.evaluate("""() => {
+            const input = document.querySelector('input[data-morph-name="wide"]');
+            return {
+                influence: window.__morphTestMesh.morphTargetInfluences[0],
+                slider: input?.value,
+                output: input?.parentElement.querySelector('.morph-target-value')?.textContent
+            };
+        }""")
         assert abs(restored["influence"] - 0.75) < 1e-6, restored
         assert abs(float(restored["slider"]) - 0.75) < 1e-6, restored
         assert restored["output"] == "75%", restored
 
         page.evaluate("window.Poser3DHistory.reset()")
-        slider = page.locator(".morph-target-row input[type=range]")
+        slider = page.locator('input[data-morph-name="wide"]')
         slider.evaluate("""(input) => {
             input.value = '0.2';
             input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -160,13 +260,16 @@ def main():
 
         page.click("#object-lock-toggle")
         locked = page.evaluate("""() => ({
-            sliderDisabled: document.querySelector('.morph-target-row input[type=range]')?.disabled,
+            sliderDisabled: [...document.querySelectorAll('.morph-target-row input[type=range]')].every((input) => input.disabled),
             resetDisabled: document.getElementById('btn-reset-morph-targets')?.disabled
         })""")
         assert locked == {"sliderDisabled": True, "resetDisabled": True}, locked
 
         result = {
             "setup": setup,
+            "unrelated": unrelated,
+            "reset_state": reset_state,
+            "normal_difference": normal_difference,
             "state": state,
             "restored": restored,
             "locked": locked,
