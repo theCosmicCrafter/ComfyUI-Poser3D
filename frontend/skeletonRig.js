@@ -3304,9 +3304,7 @@
                     (states[handSide].palmSpread || 0) - (baselineStore[handSide].startPalmSpread || 0)
                 );
             } else {
-                result = controller.applyHandPoseWithPalmSpread(rig, handSide, states[handSide], {
-                    baseLocalQuaternions: baselineStore[handSide].quats
-                });
+                result = controller.applyHandPoseWithPalmSpread(rig, handSide, states[handSide]);
             }
             if (result && result.ok) applied += result.applied;
         });
@@ -3685,6 +3683,7 @@
             applyAdvancedControlPatch({ palmSpread: Number(event.target.value) / 100 });
         });
         syncAdvancedHandControls();
+        window.addEventListener("poser3d:active-item-changed", syncAdvancedHandControls);
 
         document.getElementById("btn-mirror-pose").addEventListener("click", mirrorPose);
         var exportJsonBtn = document.getElementById("btn-export-pose-json");

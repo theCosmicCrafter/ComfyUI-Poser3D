@@ -43,6 +43,13 @@ SAMPLE_JS = """() => {
 }"""
 
 
+
+
+ZERO_HAND_STATE = {
+    "curl": {"thumb": 0, "index": 0, "middle": 0, "ring": 0, "pinky": 0},
+    "spread": {"thumb": 0, "index": 0, "middle": 0, "ring": 0, "pinky": 0},
+}
+
 def distance(a, b):
     return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
 
@@ -97,12 +104,8 @@ def main():
         neutral = page.evaluate(SAMPLE_JS)
         assert abs(neutral["angles"]["leftIndex1"]) < 0.5, neutral
 
-        zero_hand_state = """{
-            curl: { thumb: 0, index: 0, middle: 0, ring: 0, pinky: 0 },
-            spread: { thumb: 0, index: 0, middle: 0, ring: 0, pinky: 0 }
-        }"""
         pure_direct_result = page.evaluate("""(zeroState) => {
-            const state = eval('(' + zeroState + ')');
+            const state = JSON.parse(JSON.stringify(zeroState));
             state.palmSpread = 0;
             state.curl = { thumb: 0.48, index: 0.62, middle: 0.62, ring: 0.62, pinky: 0.62 };
             return window.Poser3DHandRigController.applyHandPoseWithPalmSpread(
@@ -110,19 +113,19 @@ def main():
                 'left',
                 state
             );
-        }""", zero_hand_state)
+        }""", ZERO_HAND_STATE)
         assert pure_direct_result["ok"] is True, pure_direct_result
         pure_curl = page.evaluate(SAMPLE_JS)
 
         cup_direct_result = page.evaluate("""(zeroState) => {
-            const state = eval('(' + zeroState + ')');
+            const state = JSON.parse(JSON.stringify(zeroState));
             state.palmSpread = -1;
             return window.Poser3DHandRigController.applyHandPoseWithPalmSpread(
                 builtInCharacters()[0].humanoidRig,
                 'left',
                 state
             );
-        }""", zero_hand_state)
+        }""", ZERO_HAND_STATE)
         assert cup_direct_result["ok"] is True, cup_direct_result
         cupped_absolute = page.evaluate(SAMPLE_JS)
         # The absolute hand-state controller reaches the same effective curl as
@@ -138,10 +141,10 @@ def main():
         assert cupped_absolute["angles"]["leftRing1"] > cupped_absolute["angles"]["leftMiddle1"] + 0.5, cupped_absolute
 
         restore_rest = page.evaluate("""(zeroState) => {
-            const state = eval('(' + zeroState + ')');
+            const state = JSON.parse(JSON.stringify(zeroState));
             state.palmSpread = 0;
             return window.SkeletonRig.applyAdvancedHandState('left', state);
-        }""", zero_hand_state)
+        }""", ZERO_HAND_STATE)
         assert restore_rest["ok"] is True, restore_rest
 
         # Palm-only control is incremental: it preserves an authored preset as
