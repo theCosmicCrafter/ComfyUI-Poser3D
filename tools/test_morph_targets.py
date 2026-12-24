@@ -388,6 +388,50 @@ def main():
         assert normals_gpu_ratio < 1.03, {"gpu_ratio": normals_gpu_ratio, "cpu_ratio": normals_cpu_ratio}
         assert normals_cpu_ratio < 1.03, {"gpu_ratio": normals_gpu_ratio, "cpu_ratio": normals_cpu_ratio}
 
+        line_regression = page.evaluate("""() => {
+            const item = window.Poser3DPrimitives.add('box', { announce: false, markDirty: false });
+            item.root.position.set(0, 0, 0);
+            const geometry = new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(-1.0, 1.3, 0),
+                new THREE.Vector3(1.0, 1.3, 0)
+            ]);
+            const line = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xffffff }));
+            window.__lineRegressionMaterials = [];
+            line.onBeforeRender = (renderer, scene, camera, geometry, material) => {
+                window.__lineRegressionMaterials.push(`${material.type}:${Boolean(material.uniforms?.depthNear)}`);
+            };
+            item.root.add(line);
+
+            const hidden = [];
+            sceneRegistry.forEach((entry) => {
+                if (entry === item || entry.root.visible === false) return;
+                hidden.push(entry);
+                entry.root.visible = false;
+            });
+            window.Poser3DFraming.frameAll();
+            const direction = camera.position.clone().sub(controls.target);
+            const distance = direction.length();
+            camera.position.copy(controls.target).addScaledVector(direction.normalize(), distance * 1.35);
+            camera.lookAt(controls.target);
+            camera.updateMatrixWorld(true);
+            renderCamera.position.copy(camera.position);
+            renderCamera.quaternion.copy(camera.quaternion);
+            renderCamera.updateMatrixWorld(true);
+            const pack = window.Poser3DControlPasses.capture({ scene, camera: renderCamera, renderer, registry: sceneRegistry.filter((entry) => entry.root.visible !== false), width: 256, height: 256 });
+            line.updateWorldMatrix(true, false);
+            const midpoint = line.localToWorld(new THREE.Vector3(0.2, 1.3, 0)).project(renderCamera);
+            const pixel = [Math.round((midpoint.x + 1) * 128), Math.round((1 - midpoint.y) * 128)];
+            item.root.visible = false;
+            hidden.forEach((entry) => { entry.root.visible = true; });
+            return { pack, pixel, lineMaterials: [...new Set(window.__lineRegressionMaterials)], ndc: [midpoint.x, midpoint.y, midpoint.z], camera: camera.position.toArray(), target: controls.target.toArray(), lineWorld: line.localToWorld(new THREE.Vector3(0.2, 1.3, 0)).toArray() };
+        }""")
+        depth_image = decode_pass(line_regression["pack"], "depth")
+        x, y = line_regression["pixel"]
+        window = depth_image[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
+        line_max = int(window[:, :, 0].max()) if window.size else 0
+        assert 20 < line_max < 230, {"pixel": line_regression["pixel"], "line_max": line_max, "debug": {k: line_regression[k] for k in ("ndc", "camera", "target", "lineWorld")}}
+        assert "ShaderMaterial:true" in line_regression["lineMaterials"], line_regression["lineMaterials"]
+
         result = {
             "setup": setup,
             "unrelated": unrelated,
@@ -397,6 +441,7 @@ def main():
             "restored": restored,
             "locked": locked,
             "compact_layout": compact_layout,
+            "line_regression": {"pixel": line_regression["pixel"], "line_max": line_max, "debug": {k: line_regression[k] for k in ("ndc", "camera", "target", "lineWorld")}},
             "slot_regression": {"plain_gpu_ratio": plain_gpu_ratio, "plain_cpu_ratio": plain_cpu_ratio, "normals_gpu_ratio": normals_gpu_ratio, "normals_cpu_ratio": normals_cpu_ratio},
             "console_errors": errors
         }

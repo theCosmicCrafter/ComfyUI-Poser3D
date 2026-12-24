@@ -889,7 +889,7 @@
         };
         (registry || []).forEach((item) => {
             item?.root?.traverse?.((object) => {
-                if (!object.isMesh) return;
+                if (!object.isMesh && !object.isLine) return;
                 replacements.push([object, object.material]);
                 object.material = materialForMesh(object);
             });
