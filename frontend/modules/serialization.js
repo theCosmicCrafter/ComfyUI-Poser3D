@@ -227,7 +227,7 @@ function disposeObject3D(root) {
         materialList(object.userData?.poser3dOriginalMaterial).forEach((material) => materials.add(material));
     });
     materials.forEach((material) => {
-        if (material !== neutralClayMaterial) disposeMaterial(material);
+        if (![...neutralClayMaterials.values()].includes(material)) disposeMaterial(material);
     });
 }
 
