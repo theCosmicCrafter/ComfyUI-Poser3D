@@ -147,6 +147,24 @@ def main():
         assert attachment["created"].get("ok"), attachment
         assert len(attachment["serialized"]) == 1, attachment
 
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        page.wait_for_timeout(100)
+        duplicate = page.evaluate("""() => window.Poser3DSceneObjects.spawn('01_seating/chair_jonas').then((item) => item ? {
+            id: item.id,
+            x: item.root.position.x
+        } : null)""")
+        assert duplicate and duplicate["id"], duplicate
+        page.evaluate("() => window.Poser3DHistory.commit()")
+        assert page.evaluate("() => window.Poser3DHistory.canUndo()")
+        page.evaluate("() => window.Poser3DHistory.undo()")
+        page.wait_for_function("""() => sceneRegistry.filter(
+            (entry) => entry.catalogAssetId === '01_seating/chair_jonas'
+        ).length === 1""", timeout=5000)
+        duplicate_undo = page.evaluate("""() => sceneRegistry
+            .filter((entry) => entry.catalogAssetId === '01_seating/chair_jonas')
+            .map((entry) => entry.id)""")
+        assert duplicate["id"] not in duplicate_undo, duplicate_undo
+
         result = {
             "catalog": catalog,
             "spawned": spawned,
