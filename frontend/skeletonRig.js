@@ -2542,6 +2542,7 @@
                 bone.scale.set(orig.sx, orig.sy, orig.sz);
             }
         });
+        invalidateAdvancedHandBaselines();
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("All bones reset");
@@ -3163,9 +3164,167 @@
             return false;
         }
         if (currentModel) currentModel.updateMatrixWorld(true);
+        invalidateAdvancedHandBaselines();
         propagateBoneChange();
         if (typeof showStatus === "function") showStatus("Hand preset '" + presetName + "' applied");
         return true;
+    }
+
+    var advancedHandStatesByRoot = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    var fallbackAdvancedHandStates = null;
+
+    function freshAdvancedHandStates() {
+        var controller = window.Poser3DHandRigController;
+        return {
+            left: controller ? controller.createDefaultHandState() : { curl: {}, spread: {}, palmSpread: 0 },
+            right: controller ? controller.createDefaultHandState() : { curl: {}, spread: {}, palmSpread: 0 }
+        };
+    }
+
+    function advancedHandStates() {
+        var key = (typeof activeItem !== "undefined" && activeItem && (activeItem.root || activeItem.object)) || currentModel;
+        if (!key || !advancedHandStatesByRoot) {
+            if (!fallbackAdvancedHandStates) fallbackAdvancedHandStates = freshAdvancedHandStates();
+            return fallbackAdvancedHandStates;
+        }
+        var states = advancedHandStatesByRoot.get(key);
+        if (!states) {
+            states = freshAdvancedHandStates();
+            advancedHandStatesByRoot.set(key, states);
+        }
+        return states;
+    }
+
+    var advancedHandBaselinesByRoot = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    var fallbackAdvancedHandBaselines = null;
+
+    function advancedHandRootKey() {
+        return (typeof activeItem !== "undefined" && activeItem && (activeItem.root || activeItem.object)) || currentModel || null;
+    }
+
+    function advancedHandBaselineStore(create) {
+        var key = advancedHandRootKey();
+        if (!key || !advancedHandBaselinesByRoot) {
+            if (!fallbackAdvancedHandBaselines && create) fallbackAdvancedHandBaselines = { left: null, right: null };
+            return fallbackAdvancedHandBaselines;
+        }
+        var store = advancedHandBaselinesByRoot.get(key);
+        if (!store && create) {
+            store = { left: null, right: null };
+            advancedHandBaselinesByRoot.set(key, store);
+        }
+        return store || null;
+    }
+
+    function invalidateAdvancedHandBaselines() {
+        var key = advancedHandRootKey();
+        if (key && advancedHandBaselinesByRoot) advancedHandBaselinesByRoot.delete(key);
+        fallbackAdvancedHandBaselines = null;
+    }
+
+    function captureAdvancedHandBaseline(rig, side) {
+        var controller = window.Poser3DHandRigController;
+        var prefix = side === "left" ? "LeftHand" : "RightHand";
+        var fingerPattern = new RegExp("^" + prefix + "(Thumb|Index|Middle|Ring|Pinky)[123]$");
+        var baselines = new Map();
+        Object.keys(rig.slots || {}).forEach(function (slot) {
+            if (!fingerPattern.test(slot)) return;
+            var bone = rig.getBone(slot);
+            if (bone) baselines.set(bone.uuid, bone.quaternion.clone());
+        });
+        if (controller && controller.resolvePalmRayBones) {
+            var palmRays = controller.resolvePalmRayBones(rig, side).bones;
+            Object.keys(palmRays).forEach(function (ray) {
+                var bone = palmRays[ray];
+                if (bone) baselines.set(bone.uuid, bone.quaternion.clone());
+            });
+        }
+        return { quats: baselines, startPalmSpread: 0 };
+    }
+
+    function advancedFingerStateActive(state) {
+        var controller = window.Poser3DHandRigController;
+        var fingers = controller ? controller.FINGER_NAMES : HAND_FINGERS;
+        return fingers.some(function (finger) {
+            return Math.abs((state.curl && state.curl[finger]) || 0) > 1e-8
+                || Math.abs((state.spread && state.spread[finger]) || 0) > 1e-8;
+        });
+    }
+
+    function mergeAdvancedHandState(state, update) {
+        if (!state || !update) return state;
+        var controller = window.Poser3DHandRigController;
+        var fingers = controller ? controller.FINGER_NAMES : HAND_FINGERS;
+        if (update.curl && typeof update.curl === "object") {
+            fingers.forEach(function (finger) {
+                if (Number.isFinite(Number(update.curl[finger]))) {
+                    state.curl[finger] = THREE.MathUtils.clamp(Number(update.curl[finger]), 0, 1);
+                }
+            });
+        }
+        if (update.spread && typeof update.spread === "object") {
+            fingers.forEach(function (finger) {
+                if (Number.isFinite(Number(update.spread[finger]))) {
+                    state.spread[finger] = THREE.MathUtils.clamp(Number(update.spread[finger]), -1, 1);
+                }
+            });
+        }
+        if (Number.isFinite(Number(update.palmSpread))) {
+            state.palmSpread = THREE.MathUtils.clamp(Number(update.palmSpread), -1, 1);
+        }
+        return state;
+    }
+
+    function applyAdvancedHandState(side, update) {
+        if (lockedObjectBlocked()) return { ok: false, applied: 0, reason: "object-locked" };
+        var controller = window.Poser3DHandRigController;
+        var rig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
+        if (!controller || !rig || !rig.hasFingers) {
+            if (typeof showStatus === "function") showStatus("No compatible canonical finger rig found", "error");
+            return { ok: false, applied: 0, reason: "no-finger-rig" };
+        }
+        var states = advancedHandStates();
+        var baselineStore = advancedHandBaselineStore(true);
+        var sides = side === "left" || side === "right" ? [side] : ["left", "right"];
+        var applied = 0;
+        sides.forEach(function (handSide) {
+            var inactivePalmState = Math.abs(states[handSide].palmSpread || 0) < 1e-8
+                && !advancedFingerStateActive(states[handSide]);
+            if (!baselineStore[handSide] || inactivePalmState) {
+                baselineStore[handSide] = captureAdvancedHandBaseline(rig, handSide);
+                baselineStore[handSide].startPalmSpread = states[handSide].palmSpread || 0;
+            }
+            mergeAdvancedHandState(states[handSide], update || {});
+            var result;
+            if (!advancedFingerStateActive(states[handSide]) && controller.applyIncrementalPalmSpreadDelta) {
+                result = controller.applyIncrementalPalmSpreadDelta(
+                    rig,
+                    handSide,
+                    baselineStore[handSide].quats,
+                    (states[handSide].palmSpread || 0) - (baselineStore[handSide].startPalmSpread || 0)
+                );
+            } else {
+                result = controller.applyHandPoseWithPalmSpread(rig, handSide, states[handSide], {
+                    baseLocalQuaternions: baselineStore[handSide].quats
+                });
+            }
+            if (result && result.ok) applied += result.applied;
+        });
+        if (!applied) {
+            if (typeof showStatus === "function") showStatus("No compatible finger bones found", "error");
+            return { ok: false, applied: 0, reason: "no-matching-finger-bones" };
+        }
+        if (currentModel) currentModel.updateMatrixWorld(true);
+        propagateBoneChange();
+        if (typeof showStatus === "function") showStatus("Advanced hand state applied");
+        return { ok: true, applied: applied };
+    }
+
+    function getAdvancedHandState(side) {
+        var states = advancedHandStates();
+        var controller = window.Poser3DHandRigController;
+        var state = states[side === "right" ? "right" : "left"];
+        return controller ? controller.cloneHandState(state) : JSON.parse(JSON.stringify(state));
     }
 
     function mirrorBoneName(name) {
@@ -3213,6 +3372,7 @@
 
         skeletonBones.forEach(function (bone) { bone.updateMatrixWorld(true); });
         if (currentModel) currentModel.updateMatrixWorld(true);
+        invalidateAdvancedHandBaselines();
         propagateBoneChange();
         syncIKTargets();
         updateSlidersFromBone();
@@ -3410,6 +3570,22 @@
                     '</select>' +
                     '<button id="btn-apply-hand-preset" title="Apply the selected hand shape">Apply</button>' +
                 '</div>' +
+                '<div class="plp-title" style="margin-top:6px;">Procedural hand state</div>' +
+                '<div class="plp-input-row" title="Choose a finger, then adjust its curl">' +
+                    '<select id="hand-state-finger" title="Finger to adjust">' +
+                        '<option value="all">All fingers</option><option value="thumb">Thumb</option><option value="index">Index</option><option value="middle">Middle</option><option value="ring">Ring</option><option value="pinky">Pinky</option>' +
+                    '</select>' +
+                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);">Curl</span>' +
+                    '<input type="range" id="hand-state-curl" min="0" max="100" value="0" title="Finger curl" />' +
+                '</div>' +
+                '<div class="plp-input-row" title="Per-finger lateral spread">' +
+                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Spread</span>' +
+                    '<input type="range" id="hand-state-spread" min="-100" max="100" value="0" title="Selected finger spread" />' +
+                '</div>' +
+                '<div class="plp-input-row" title="Negative cups the palm; positive fans it open">' +
+                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Palm</span>' +
+                    '<input type="range" id="hand-state-palm" min="-100" max="100" value="0" title="Palm cup/spread" />' +
+                '</div>' +
                 '<div class="plp-input-row">' +
                     '<button id="btn-mirror-pose" title="Mirror the current pose left/right" style="flex:1;">Mirror pose</button>' +
                 '</div>' +
@@ -3457,6 +3633,59 @@
                 document.getElementById("hand-preset-side")?.value || "both"
             );
         });
+        function advancedFingerValue(finger, key) {
+            var sideValue = document.getElementById("hand-preset-side")?.value || "both";
+            var displaySide = sideValue === "right" ? "right" : "left";
+            var state = getAdvancedHandState(displaySide);
+            if (finger !== "all") return (state[key] && state[key][finger]) || 0;
+            var total = 0;
+            HAND_FINGERS.forEach(function (entry) { total += (state[key] && state[key][entry]) || 0; });
+            return total / HAND_FINGERS.length;
+        }
+
+        function syncAdvancedHandControls() {
+            var finger = document.getElementById("hand-state-finger")?.value || "all";
+            var curl = document.getElementById("hand-state-curl");
+            var spread = document.getElementById("hand-state-spread");
+            var palm = document.getElementById("hand-state-palm");
+            var sideValue = document.getElementById("hand-preset-side")?.value || "both";
+            var displaySide = sideValue === "right" ? "right" : "left";
+            var state = getAdvancedHandState(displaySide);
+            if (curl) curl.value = Math.round(advancedFingerValue(finger, "curl") * 100);
+            if (spread) spread.value = Math.round(advancedFingerValue(finger, "spread") * 100);
+            if (palm) palm.value = Math.round((state.palmSpread || 0) * 100);
+        }
+
+        function applyAdvancedControlPatch(patch) {
+            var result = applyAdvancedHandState(document.getElementById("hand-preset-side")?.value || "both", patch);
+            syncAdvancedHandControls();
+            return result;
+        }
+
+        ["hand-state-finger", "hand-preset-side"].forEach(function (id) {
+            document.getElementById(id)?.addEventListener("change", syncAdvancedHandControls);
+        });
+        document.getElementById("hand-state-curl")?.addEventListener("input", function (event) {
+            var finger = document.getElementById("hand-state-finger")?.value || "all";
+            var patch = { curl: {} };
+            var value = Number(event.target.value) / 100;
+            if (finger === "all") HAND_FINGERS.forEach(function (entry) { patch.curl[entry] = value; });
+            else patch.curl[finger] = value;
+            applyAdvancedControlPatch(patch);
+        });
+        document.getElementById("hand-state-spread")?.addEventListener("input", function (event) {
+            var finger = document.getElementById("hand-state-finger")?.value || "all";
+            var patch = { spread: {} };
+            var value = Number(event.target.value) / 100;
+            if (finger === "all") HAND_FINGERS.forEach(function (entry) { patch.spread[entry] = value; });
+            else patch.spread[finger] = value;
+            applyAdvancedControlPatch(patch);
+        });
+        document.getElementById("hand-state-palm")?.addEventListener("input", function (event) {
+            applyAdvancedControlPatch({ palmSpread: Number(event.target.value) / 100 });
+        });
+        syncAdvancedHandControls();
+
         document.getElementById("btn-mirror-pose").addEventListener("click", mirrorPose);
         var exportJsonBtn = document.getElementById("btn-export-pose-json");
         var importJsonBtn = document.getElementById("btn-import-pose-json");
@@ -3828,6 +4057,8 @@
         getBuiltinPoseNames: function () { return Object.keys(BUILTIN_POSES); },
         applyBuiltinPose: applyBuiltinPose,
         applyHandPreset: applyHandPreset,
+        applyAdvancedHandState: applyAdvancedHandState,
+        getAdvancedHandState: getAdvancedHandState,
         solveIKTarget: solveIKTarget,
         solveDynamicIK: solveDynamicIK,
         setIKEnabled: setIKEnabled,
