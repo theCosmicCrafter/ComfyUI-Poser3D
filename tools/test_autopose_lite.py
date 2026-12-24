@@ -30,7 +30,7 @@ window.__autoposeRotationState = function (item, slots) {
     return output;
 };
 
-window.__autoposeSolveRepeated = function (slot, delta) {
+window.__autoposeSolveRepeated = function (slot, delta, mirrorMode) {
     const item = builtInCharacters()[0];
     const rig = item.humanoidRig;
     const descriptor = window.Poser3DDirectPose.resolveChain(rig, slot);
@@ -49,13 +49,39 @@ window.__autoposeSolveRepeated = function (slot, delta) {
     const slots = ['Hips','LeftFoot','RightFoot','LeftLeg','RightLeg'];
     const frames = [];
     for (let frame = 0; frame < 4; frame += 1) {
-        window.Poser3DDirectPose.solveFrame(session, target, { mirrorMode: false });
+        window.Poser3DDirectPose.solveFrame(session, target, { mirrorMode: mirrorMode === true });
         frames.push({
             positions: window.__autoposeState(item, slots),
             rotations: window.__autoposeRotationState(item, slots)
         });
     }
     return { frames };
+};
+
+window.__autoposePoleDirection = function (item, rootSlot, midSlot, endSlot) {
+    const rig = item.humanoidRig;
+    const rootPos = rig.getBone(rootSlot).getWorldPosition(new THREE.Vector3());
+    const midPos = rig.getBone(midSlot).getWorldPosition(new THREE.Vector3());
+    const endPos = rig.getBone(endSlot).getWorldPosition(new THREE.Vector3());
+    const axis = endPos.clone().sub(rootPos).normalize();
+    const pole = midPos.clone().sub(rootPos);
+    pole.addScaledVector(axis, -pole.dot(axis));
+    if (pole.lengthSq() < 1e-10) return [0, 0, 0];
+    pole.normalize();
+    return [pole.x, pole.y, pole.z];
+};
+
+window.__autoposeDesiredPoleDirection = function (item, rootSlot, endSlot, targetArray) {
+    const rig = item.humanoidRig;
+    const rootPos = rig.getBone(rootSlot).getWorldPosition(new THREE.Vector3());
+    const endPos = rig.getBone(endSlot).getWorldPosition(new THREE.Vector3());
+    const target = new THREE.Vector3().fromArray(targetArray);
+    const axis = endPos.clone().sub(rootPos).normalize();
+    const pole = target.clone().sub(rootPos);
+    pole.addScaledVector(axis, -pole.dot(axis));
+    if (pole.lengthSq() < 1e-10) return [0, 0, 0];
+    pole.normalize();
+    return [pole.x, pole.y, pole.z];
 };
 
 window.__autoposeSolve = function (slot, delta, mirrorMode) {
@@ -251,6 +277,90 @@ def main():
         assert distance(hand_before["Hips"], hand_after["Hips"]) > 0.008, {"before": hand_before, "after": hand_after}
         hand_target_error = distance(hand_after["LeftHand"], hand_result["target"])
         assert hand_target_error < 0.012, {"error": hand_target_error, "after": hand_after, "target": hand_result["target"]}
+
+        # Knee-pole targets remain anchored to the planted foot during balance correction.
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = false;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        page.evaluate("() => window.__autoposeSolve('RightFoot', [0, 0.18, 0.02])")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = true;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        knee_before = page.evaluate("() => window.__autoposeState(builtInCharacters()[0], ['Hips','LeftLeg','LeftFoot'])")
+        knee_result = page.evaluate("() => window.__autoposeSolve('LeftLeg', [0.08, 0.04, 0.02])")
+        assert knee_result["solved"], knee_result
+        knee_after = page.evaluate("() => window.__autoposeState(builtInCharacters()[0], ['Hips','LeftLeg','LeftFoot'])")
+        assert distance(knee_before["Hips"], knee_after["Hips"]) > 0.006, {"before": knee_before, "after": knee_after}
+        knee_poles = page.evaluate("""() => ({
+            actual: window.__autoposePoleDirection(builtInCharacters()[0], 'LeftUpLeg', 'LeftLeg', 'LeftFoot'),
+            desired: window.__autoposeDesiredPoleDirection(builtInCharacters()[0], 'LeftUpLeg', 'LeftFoot', %s)
+        })""" % knee_result["target"])
+        knee_pole_dot = sum(a * b for a, b in zip(knee_poles["actual"], knee_poles["desired"]))
+        assert knee_pole_dot > 0.996, {"dot": knee_pole_dot, "poles": knee_poles, "after": knee_after}
+        assert distance(knee_before["LeftFoot"], knee_after["LeftFoot"]) < 0.014, {"before": knee_before, "after": knee_after}
+
+        # Mirrored limb solves do not twist beyond their no-autopose baseline during balance correction.
+        def arm_poles():
+            return page.evaluate("""() => ({
+                left: window.__autoposePoleDirection(builtInCharacters()[0], 'LeftArm', 'LeftForeArm', 'LeftHand'),
+                right: window.__autoposePoleDirection(builtInCharacters()[0], 'RightArm', 'RightForeArm', 'RightHand')
+            })""")
+
+        def pole_mirror_dot(poles):
+            mirrored_left = [-poles["left"][0], poles["left"][1], poles["left"][2]]
+            return sum(a * b for a, b in zip(mirrored_left, poles["right"]))
+
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = false;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        page.evaluate("() => window.__autoposeSolve('RightFoot', [0, 0.18, 0.02])")
+        baseline_mirror_result = page.evaluate("() => window.__autoposeSolve('LeftHand', [0.09, -0.02, 0.01], true)")
+        assert baseline_mirror_result["solved"], baseline_mirror_result
+        baseline_pole_dot = pole_mirror_dot(arm_poles())
+
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("() => window.__autoposeSolve('RightFoot', [0, 0.18, 0.02])")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = true;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        mirror_result = page.evaluate("() => window.__autoposeSolve('LeftHand', [0.09, -0.02, 0.01], true)")
+        assert mirror_result["solved"], mirror_result
+        autopose_pole_dot = pole_mirror_dot(arm_poles())
+        assert autopose_pole_dot > baseline_pole_dot - 0.02, {
+            "baseline": baseline_pole_dot,
+            "autopose": autopose_pole_dot,
+        }
+
+        mirrored_repeat = page.evaluate("() => window.__autoposeSolveRepeated('LeftHand', [0.09, -0.02, 0.01], true)")
+        mirrored_repeat_errors = frame_errors(mirrored_repeat)
+        assert max(error["position"] for error in mirrored_repeat_errors) < 1e-8, mirrored_repeat_errors
+        assert max(error["rotation_deg"] for error in mirrored_repeat_errors) < 1e-6, mirrored_repeat_errors
+
+        # A capped shoulder joint is rotated only once when balance correction engages.
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("() => window.__autoposeSolve('RightFoot', [0, 0.18, 0.02])")
+        shoulder_before = page.evaluate("""() => ({
+            rotations: window.__autoposeRotationState(builtInCharacters()[0], ['LeftShoulder']),
+            positions: window.__autoposeState(builtInCharacters()[0], ['Hips'])
+        })""")
+        shoulder_result = page.evaluate("() => window.__autoposeSolve('LeftShoulder', [0.4, 0.2, 0])")
+        assert shoulder_result["solved"], shoulder_result
+        shoulder_after = page.evaluate("""() => ({
+            rotations: window.__autoposeRotationState(builtInCharacters()[0], ['LeftShoulder']),
+            positions: window.__autoposeState(builtInCharacters()[0], ['Hips'])
+        })""")
+        shoulder_angle = quaternion_angle_degrees(
+            shoulder_before["rotations"]["LeftShoulder"],
+            shoulder_after["rotations"]["LeftShoulder"],
+        )
+        assert distance(shoulder_before["positions"]["Hips"], shoulder_after["positions"]["Hips"]) > 0.006, {"before": shoulder_before, "after": shoulder_after}
+        assert shoulder_angle < 41.0, {"angle": shoulder_angle, "before": shoulder_before, "after": shoulder_after}
 
         # Thigh drags own their leg chain; planting must not rotate the thigh back to its start.
         page.evaluate("() => window.SkeletonRig.resetAll()")

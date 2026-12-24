@@ -475,28 +475,23 @@
         return true;
     }
 
-    function applyBalanceFollow(session) {
-        if (!settings.enabled || settings.bodyFollow <= 0.001) return false;
-        if (!session?.descriptor || session.descriptor.kind === "hips" || session.descriptor.kind === "finger") return false;
+    function balanceCorrectionOffset(session) {
+        if (!settings.enabled || settings.bodyFollow <= 0.001) return null;
+        if (!session?.descriptor || session.descriptor.kind === "hips" || session.descriptor.kind === "finger") return null;
         const measurement = measure(session.item);
-        if (!measurement || measurement.balanced !== false || !measurement.supportHull.length) return false;
+        if (!measurement || measurement.balanced !== false || !measurement.supportHull.length) return null;
         const dx = measurement.closest.x - measurement.com.x;
         const dz = measurement.closest.z - measurement.com.z;
         const distance = Math.hypot(dx, dz);
-        if (distance < 0.006 * measurement.scale) return false;
+        if (distance < 0.006 * measurement.scale) return null;
         const strength = THREE.MathUtils.clamp(settings.bodyFollow, 0, 1) * 0.75;
-        return translateHipsWorld(session, new THREE.Vector3(dx * strength, 0, dz * strength));
+        return new THREE.Vector3(dx * strength, 0, dz * strength);
     }
 
-    function applyBeforeSolve(session, targetWorld) {
-        if (!settings.enabled || !session?.humanoidRig || session.item?.locked === true) return false;
-        if (!supported(session.item)) return false;
-        return applyTorsoFollow(session, targetWorld);
-    }
-
-    function applyAfterSolve(session, dragState, options = {}, resolvePrimary = null) {
-        if (!settings.enabled || !session?.humanoidRig || session.item?.locked === true) return false;
-        if (!supported(session.item)) return false;
+    function solveWithAutopose(session, targetWorld, options = {}, solvePrimary = null) {
+        if (!settings.enabled || !session?.humanoidRig || session.item?.locked === true) return null;
+        if (!supported(session.item) || typeof solvePrimary !== "function") return null;
+        const dragState = captureDragState(session);
         const involvedSides = new Set(involvedLegSides(session.descriptor, options.mirrorMode === true));
         const plantCapturedFeet = () => {
             if (!settings.plantFeet || !dragState?.feet) return false;
@@ -510,16 +505,22 @@
             session.root?.updateMatrixWorld?.(true);
             return planted;
         };
+        const solvePass = (balanceOffset = null) => {
+            applyTorsoFollow(session, targetWorld);
+            if (balanceOffset) translateHipsWorld(session, balanceOffset);
+            plantCapturedFeet();
+            if (!solvePrimary()) return false;
+            plantCapturedFeet();
+            session.root?.updateMatrixWorld?.(true);
+            return true;
+        };
 
-        let changed = plantCapturedFeet();
-        const balanceChanged = applyBalanceFollow(session);
-        changed = balanceChanged || changed;
-        if (balanceChanged) {
-            if (typeof resolvePrimary === "function" && resolvePrimary() === true) changed = true;
-            changed = plantCapturedFeet() || changed;
-        }
-        session.root?.updateMatrixWorld?.(true);
-        return changed;
+        if (!solvePass()) return { handled: true, solved: false };
+        const correction = balanceCorrectionOffset(session);
+        if (!correction) return { handled: true, solved: true };
+        window.Poser3DDirectPose?.restorePose?.(session.poseSnapshot);
+        if (!solvePass(correction)) return { handled: true, solved: false };
+        return { handled: true, solved: true };
     }
 
     function bindControls() {
@@ -566,8 +567,7 @@
         measure,
         refresh,
         captureDragState,
-        applyBeforeSolve,
-        applyAfterSolve,
+        solveWithAutopose,
         getOverlayGroup: () => overlayGroup,
         lastMeasurement: () => lastMeasurement
     };
