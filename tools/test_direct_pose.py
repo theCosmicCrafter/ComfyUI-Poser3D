@@ -162,9 +162,10 @@ def main():
             const upper = rig.getBone('LeftArm');
             const mid = rig.getBone('LeftForeArm');
             const end = rig.getBone('LeftHand');
-            const solveCase = (scale) => {
+            const solveCase = (scale, endScale = [1, 1, 1]) => {
                 window.SkeletonRig.resetAll();
                 upper.scale.set(scale[0], scale[1], scale[2]);
+                end.scale.set(endScale[0], endScale[1], endScale[2]);
                 item.root.updateMatrixWorld(true);
                 const descriptor = window.Poser3DDirectPose.resolveChain(rig, 'LeftForeArm');
                 const startMid = mid.getWorldPosition(new THREE.Vector3());
@@ -200,9 +201,11 @@ def main():
             };
             const results = [
                 solveCase([1.5, 1, 1]),
-                solveCase([1.5, 0.65, 1.15])
+                solveCase([1.5, 0.65, 1.15]),
+                solveCase([1.5, 0.65, 1.15], [1.7, 0.5, 0.8])
             ];
             upper.scale.set(1, 1, 1);
+            end.scale.set(1, 1, 1);
             window.SkeletonRig.resetAll();
             item.root.updateMatrixWorld(true);
             return results;

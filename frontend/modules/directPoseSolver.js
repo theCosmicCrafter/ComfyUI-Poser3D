@@ -176,6 +176,91 @@
         return quaternion;
     }
 
+    function quaternionLog(quaternion) {
+        const q = quaternion.clone().normalize();
+        if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+        const sinHalf = Math.hypot(q.x, q.y, q.z);
+        if (sinHalf < 1e-10) return new THREE.Vector3();
+        const angle = 2 * Math.atan2(sinHalf, q.w);
+        return new THREE.Vector3(q.x / sinHalf, q.y / sinHalf, q.z / sinHalf).multiplyScalar(angle);
+    }
+
+    function worldQuatErrorVector(desiredWorldQuat, currentWorldQuat) {
+        return quaternionLog(desiredWorldQuat.clone().multiply(currentWorldQuat.clone().invert()));
+    }
+
+    function refineBoneWorldQuatScaleSafe(bone, desiredWorldQuat) {
+        const axes = [
+            new THREE.Vector3(1, 0, 0),
+            new THREE.Vector3(0, 1, 0),
+            new THREE.Vector3(0, 0, 1)
+        ];
+        const epsilon = 1e-4;
+
+        function measureWorldQuat() {
+            bone.updateWorldMatrix(true, false);
+            return extractWorldRotationQuat(bone, new THREE.Quaternion());
+        }
+
+        let bestQuaternion = bone.quaternion.clone();
+        let bestError = worldQuatErrorVector(desiredWorldQuat, measureWorldQuat()).length();
+        for (let iteration = 0; iteration < 6; iteration += 1) {
+            const currentWorld = measureWorldQuat();
+            const errorVector = worldQuatErrorVector(desiredWorldQuat, currentWorld);
+            const errorLength = errorVector.length();
+            if (errorLength < bestError) {
+                bestError = errorLength;
+                bestQuaternion = bone.quaternion.clone();
+            }
+            if (errorLength < 1e-5) break;
+
+            const baseQuaternion = bone.quaternion.clone();
+            const columns = [];
+            axes.forEach((axis) => {
+                bone.quaternion.copy(baseQuaternion)
+                    .multiply(new THREE.Quaternion().setFromAxisAngle(axis, epsilon))
+                    .normalize();
+                const perturbedWorld = measureWorldQuat();
+                columns.push(quaternionLog(perturbedWorld.multiply(currentWorld.clone().invert())).divideScalar(epsilon));
+            });
+            bone.quaternion.copy(baseQuaternion);
+
+            const normalMatrix = [[1e-8, 0, 0], [0, 1e-8, 0], [0, 0, 1e-8]];
+            const normalTarget = [0, 0, 0];
+            columns.forEach((column) => {
+                for (let row = 0; row < 3; row += 1) {
+                    normalTarget[row] += column.getComponent(row) * errorVector.getComponent(row);
+                    for (let columnIndex = 0; columnIndex < 3; columnIndex += 1) {
+                        normalMatrix[row][columnIndex] += column.getComponent(row) * column.getComponent(columnIndex);
+                    }
+                }
+            });
+            const deltas = solve3x3(normalMatrix, normalTarget);
+            if (!deltas) break;
+
+            let accepted = false;
+            [1, 0.5, 0.25, 0.1].forEach((stepScale) => {
+                if (accepted) return;
+                bone.quaternion.copy(baseQuaternion);
+                axes.forEach((axis, axisIndex) => {
+                    const angle = deltas[axisIndex] * stepScale;
+                    if (Math.abs(angle) > 1e-12) {
+                        bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+                    }
+                });
+                bone.quaternion.normalize();
+                const nextError = worldQuatErrorVector(desiredWorldQuat, measureWorldQuat()).length();
+                if (nextError < errorLength) accepted = true;
+            });
+            if (!accepted) {
+                bone.quaternion.copy(baseQuaternion);
+                break;
+            }
+        }
+        bone.quaternion.copy(bestQuaternion);
+        bone.updateWorldMatrix(true, false);
+    }
+
     function setBoneWorldQuatScaleSafe(bone, desiredWorldQuat) {
         const previous = bone.quaternion.clone();
         if (bone.parent) {
@@ -186,6 +271,12 @@
             bone.quaternion.copy(desiredWorldQuat).normalize();
         }
         ensureQuaternionHemisphere(bone.quaternion, previous);
+        bone.updateWorldMatrix(true, false);
+        const initialError = worldQuatErrorVector(
+            desiredWorldQuat,
+            extractWorldRotationQuat(bone, new THREE.Quaternion())
+        ).length();
+        if (initialError > 1e-4) refineBoneWorldQuatScaleSafe(bone, desiredWorldQuat);
     }
 
     function perpendicularVector(axis) {
