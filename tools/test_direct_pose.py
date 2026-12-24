@@ -169,6 +169,7 @@ def main():
                 const descriptor = window.Poser3DDirectPose.resolveChain(rig, 'LeftForeArm');
                 const startMid = mid.getWorldPosition(new THREE.Vector3());
                 const startEnd = end.getWorldPosition(new THREE.Vector3());
+                const startEndQuat = window.Poser3DHumanoidRig.extractWorldRotationQuat(end, new THREE.Quaternion());
                 const session = {
                     root: item.root,
                     humanoidRig: rig,
@@ -187,10 +188,14 @@ def main():
                     return direction.normalize();
                 };
                 const finalMid = mid.getWorldPosition(new THREE.Vector3());
+                const finalEndQuat = window.Poser3DHumanoidRig.extractWorldRotationQuat(end, new THREE.Quaternion());
+                const quatDot = startEndQuat.x * finalEndQuat.x + startEndQuat.y * finalEndQuat.y
+                    + startEndQuat.z * finalEndQuat.z + startEndQuat.w * finalEndQuat.w;
                 return {
                     handError: end.getWorldPosition(new THREE.Vector3()).distanceTo(startEnd),
                     elbowMotion: finalMid.distanceTo(startMid),
-                    poleDot: poleDirection(finalMid).dot(poleDirection(target))
+                    poleDot: poleDirection(finalMid).dot(poleDirection(target)),
+                    orientationDeg: 2 * Math.acos(Math.min(1, Math.abs(quatDot))) * 180 / Math.PI
                 };
             };
             const results = [
@@ -206,6 +211,7 @@ def main():
             assert case["handError"] < 0.001, scaled_pole
             assert case["elbowMotion"] > 0.008, scaled_pole
             assert case["poleDot"] > 0.99984, scaled_pole  # within about one degree
+            assert case["orientationDeg"] < 0.5, scaled_pole
 
         # A contact-pinned foot stays planted while the hips are dragged.
         page.evaluate("() => window.SkeletonRig.resetAll()")
