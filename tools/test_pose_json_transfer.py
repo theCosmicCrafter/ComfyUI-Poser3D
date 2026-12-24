@@ -34,7 +34,7 @@ def main():
             const metaBeforeReset = window.SkeletonRig.getPoseMetadata();
             return { payload, metaBeforeReset };
         }""")
-        assert exported["payload"]["schema"] == "poser3d-pose/v1", exported["payload"]
+        assert exported["payload"]["schema"] == "poser3d-pose/v2", exported["payload"]
         assert exported["payload"]["name"] == "WalkTest", exported["payload"]
 
         # Reset to neutral, then import exported JSON back
@@ -52,6 +52,180 @@ def main():
         assert roundtrip["neutral"]["bones"] != roundtrip["restored"]["bones"], "Neutral pose should differ from Walking"
         assert roundtrip["library"]["schema"] == "poser3d-pose-library/v1", roundtrip["library"]
         assert "ImportedWalk" in roundtrip["library"]["poses"], roundtrip["library"]
+        assert roundtrip["imported"]["method"] == "exact", roundtrip["imported"]
+        assert exported["payload"]["canonical"]["format"] == "poser3d-canonical-rest-delta/v1", exported["payload"]
+        assert len(exported["payload"]["canonical"]["slots"]) >= 20, exported["payload"]["canonical"]
+
+        # Legacy v1 payloads remain losslessly readable.
+        legacy_roundtrip = page.evaluate("""(payload) => {
+            const legacy = {
+                schema: 'poser3d-pose/v1',
+                name: payload.name,
+                bones: payload.bones
+            };
+            window.SkeletonRig.resetAll();
+            const imported = window.SkeletonRig.importPoseJSON(legacy);
+            return { imported, restored: window.SkeletonRig.getPoseMetadata() };
+        }""", exported["payload"])
+        assert legacy_roundtrip["imported"]["ok"] is True, legacy_roundtrip["imported"]
+        assert legacy_roundtrip["imported"]["method"] == "exact", legacy_roundtrip["imported"]
+        assert legacy_roundtrip["restored"]["bones"] == exported["metaBeforeReset"]["bones"], legacy_roundtrip
+
+        # FigureStudio canonical payloads import through the canonical slot path.
+        figurestudio_roundtrip = page.evaluate("""(payload) => {
+            window.SkeletonRig.resetAll();
+            const figurePayload = {
+                schema: 'figurestudio.pose',
+                version: 1,
+                name: 'FigureStudio Walk',
+                bones: payload.canonical.slots,
+                hipsPosition: payload.canonical.hips_offset
+            };
+            const imported = window.SkeletonRig.importPoseJSON(figurePayload);
+            const rig = builtInCharacters()[0].humanoidRig;
+            const serialized = window.Poser3DPoseTransfer.serializeCanonicalPose(rig);
+            const angleDeg = (a, b) => {
+                const dot = Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]));
+                return 2 * Math.acos(dot) * 180 / Math.PI;
+            };
+            const deltas = Object.keys(payload.canonical.slots)
+                .filter((slot) => serialized.slots[slot])
+                .map((slot) => angleDeg(payload.canonical.slots[slot], serialized.slots[slot]));
+            return { imported, maxCanonicalDeltaDeg: Math.max(...deltas), compared: deltas.length };
+        }""", exported["payload"])
+        assert figurestudio_roundtrip["imported"]["ok"] is True, figurestudio_roundtrip["imported"]
+        assert figurestudio_roundtrip["imported"]["method"] == "canonical", figurestudio_roundtrip["imported"]
+        assert figurestudio_roundtrip["compared"] >= 20, figurestudio_roundtrip
+        assert figurestudio_roundtrip["maxCanonicalDeltaDeg"] < 0.5, figurestudio_roundtrip
+
+        # Canonical deltas transfer to a Mixamo-style rig whose local bone axes differ.
+        cross_rig = page.evaluate("""(payload) => {
+            function bone(name, x, y, z, parent) {
+                const out = new THREE.Bone();
+                out.name = name;
+                out.position.set(x, y, z);
+                if (parent) parent.add(out);
+                return out;
+            }
+            const root = new THREE.Group();
+            root.name = 'pose-transfer-mixamo-fixture';
+            const sourceRigForRest = builtInCharacters()[0].humanoidRig;
+            const slotBones = {};
+            const hips = bone('mixamorig:Hips', 0, 0.9, 0, null);
+            slotBones.Hips = hips;
+            root.add(hips);
+            const spine = bone('mixamorig:Spine', 0, 0.15, 0, hips);
+            const spine1 = bone('mixamorig:Spine1', 0, 0.15, 0, spine);
+            const spine2 = bone('mixamorig:Spine2', 0, 0.15, 0, spine1);
+            const neck = bone('mixamorig:Neck', 0, 0.12, 0, spine2);
+            const head = bone('mixamorig:Head', 0, 0.1, 0, neck);
+            Object.assign(slotBones, { Spine: spine, Spine1: spine1, Spine2: spine2, Neck: neck, Head: head });
+            [-1, 1].forEach((sideSign) => {
+                const side = sideSign < 0 ? 'Right' : 'Left';
+                const shoulder = bone(`mixamorig:${side}Shoulder`, sideSign * 0.11, 0.08, 0, spine2);
+                const arm = bone(`mixamorig:${side}Arm`, sideSign * 0.12, 0, 0, shoulder);
+                const forearm = bone(`mixamorig:${side}ForeArm`, sideSign * 0.25, 0, 0, arm);
+                const hand = bone(`mixamorig:${side}Hand`, sideSign * 0.25, 0, 0, forearm);
+                const thigh = bone(`mixamorig:${side}UpLeg`, sideSign * 0.1, -0.04, 0, hips);
+                const shin = bone(`mixamorig:${side}Leg`, 0, -0.42, 0, thigh);
+                const foot = bone(`mixamorig:${side}Foot`, 0, -0.42, 0, shin);
+                slotBones[`${side}Shoulder`] = shoulder;
+                slotBones[`${side}Arm`] = arm;
+                slotBones[`${side}ForeArm`] = forearm;
+                slotBones[`${side}Hand`] = hand;
+                slotBones[`${side}UpLeg`] = thigh;
+                slotBones[`${side}Leg`] = shin;
+                slotBones[`${side}Foot`] = foot;
+            });
+            root.updateMatrixWorld(true);
+            Object.entries(slotBones).forEach(([slot, entry]) => {
+                const sourceBone = sourceRigForRest.getBone(slot);
+                const sourceRest = sourceBone && sourceRigForRest.restPoseByUuid[sourceBone.uuid];
+                if (!sourceRest || !entry.parent) return;
+                entry.parent.updateWorldMatrix(true, false);
+                entry.position.copy(entry.parent.worldToLocal(sourceRest.worldPosition.clone()));
+            });
+            root.updateMatrixWorld(true);
+
+            const bones = [];
+            root.traverse((child) => { if (child.isBone) bones.push(child); });
+            const desiredWorld = new Map(bones.map((entry) => [entry, entry.getWorldPosition(new THREE.Vector3())]));
+            bones.forEach((entry, index) => {
+                entry.quaternion.setFromEuler(new THREE.Euler(
+                    0.17 + index * 0.11,
+                    -0.23 + index * 0.07,
+                    0.31 - index * 0.05,
+                    'XYZ'
+                ));
+                root.updateMatrixWorld(true);
+                entry.children.filter((child) => child.isBone).forEach((child) => {
+                    child.position.copy(entry.worldToLocal(desiredWorld.get(child).clone()));
+                });
+                root.updateMatrixWorld(true);
+            });
+            root.rotation.y = Math.PI / 2;
+            root.updateMatrixWorld(true);
+            const rig = window.Poser3DHumanoidRig.build(root);
+            const transferred = window.Poser3DPoseTransfer.applyCanonicalPose(rig, payload.canonical);
+            const serialized = window.Poser3DPoseTransfer.serializeCanonicalPose(rig);
+            const angleDeg = (a, b) => {
+                const dot = Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]));
+                return 2 * Math.acos(dot) * 180 / Math.PI;
+            };
+            const rows = Object.keys(payload.canonical.slots)
+                .filter((slot) => serialized.slots[slot])
+                .map((slot) => ({ slot, deg: angleDeg(payload.canonical.slots[slot], serialized.slots[slot]) }));
+            const basisInverse = (targetRig) => {
+                const x = targetRig.charLeftWorld.clone().normalize();
+                const y = targetRig.restUpWorld.clone().normalize();
+                const z = targetRig.restForwardWorld.clone().normalize();
+                return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).invert();
+            };
+            const segmentDirection = (targetRig, parentSlot, childSlot) => {
+                const parent = targetRig.getBone(parentSlot);
+                const child = targetRig.getBone(childSlot);
+                if (!parent || !child) return null;
+                root.updateMatrixWorld(true);
+                builtInCharacters()[0].root.updateMatrixWorld(true);
+                const direction = child.getWorldPosition(new THREE.Vector3()).sub(parent.getWorldPosition(new THREE.Vector3()));
+                if (direction.lengthSq() < 1e-8) return null;
+                return direction.normalize().applyQuaternion(basisInverse(targetRig));
+            };
+            const sourceRig = sourceRigForRest;
+            const segmentPairs = [
+                ['LeftArm', 'LeftForeArm'],
+                ['LeftForeArm', 'LeftHand'],
+                ['RightArm', 'RightForeArm'],
+                ['RightForeArm', 'RightHand'],
+                ['LeftUpLeg', 'LeftLeg'],
+                ['LeftLeg', 'LeftFoot'],
+                ['RightUpLeg', 'RightLeg'],
+                ['RightLeg', 'RightFoot']
+            ];
+            const segmentRows = segmentPairs.map(([parentSlot, childSlot]) => {
+                const sourceDirection = segmentDirection(sourceRig, parentSlot, childSlot);
+                const targetDirection = segmentDirection(rig, parentSlot, childSlot);
+                return sourceDirection && targetDirection ? sourceDirection.angleTo(targetDirection) * 180 / Math.PI : 180;
+            });
+            return {
+                requiredMatched: rig.validation.requiredMatched,
+                orientationChanged: bones.some((entry) => Math.abs(entry.quaternion.w) < 0.995),
+                transferred,
+                compared: rows.length,
+                maxCanonicalDeltaDeg: Math.max(...rows.map((row) => row.deg)),
+                footDeltaDeg: rows.filter((row) => row.slot === 'LeftFoot' || row.slot === 'RightFoot').map((row) => row.deg),
+                maxSegmentDirectionDeg: Math.max(...segmentRows),
+                segmentRows
+            };
+        }""", exported["payload"])
+        assert cross_rig["requiredMatched"] == 20, cross_rig
+        assert cross_rig["orientationChanged"] is True, cross_rig
+        assert cross_rig["transferred"]["ok"] is True, cross_rig
+        assert cross_rig["compared"] == cross_rig["transferred"]["applied"], cross_rig
+        assert cross_rig["compared"] >= 19, cross_rig
+        assert cross_rig["maxCanonicalDeltaDeg"] < 0.5, cross_rig
+        assert all(delta < 0.5 for delta in cross_rig["footDeltaDeg"]), cross_rig
+        assert cross_rig["maxSegmentDirectionDeg"] < 2.0, cross_rig
 
         # Invalid schema rejection + lock rejection
         checks = page.evaluate("""(payload) => {
