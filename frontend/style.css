@@ -396,6 +396,7 @@ canvas {
 
 .scene-object-tools {
     padding: 8px 10px 9px;
+    border-top: 1px solid var(--border-color);
     border-bottom: 1px solid var(--border-color);
     background: rgba(255,255,255,0.025);
 }
