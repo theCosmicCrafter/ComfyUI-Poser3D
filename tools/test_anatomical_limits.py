@@ -109,6 +109,61 @@ def main() -> int:
         assert result["hinge_clamp"]["atLimit"] is True, result["hinge_clamp"]
         assert result["hinge_clamp"]["jointColor"] == 0xFF3355, result["hinge_clamp"]
 
+        result["ik_effector_clamp"] = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            const adapter = rig.adapter;
+            const upper = rig.getBone('LeftArm');
+            const mid = rig.getBone('LeftForeArm');
+            const end = rig.getBone('LeftHand');
+            window.SkeletonRig.resetAll();
+            item.root.updateMatrixWorld(true);
+            const baseCanonical = adapter.getCanonicalWorldQuaternion('LeftHand', end, new THREE.Quaternion());
+            const requestedCanonical = baseCanonical.clone().multiply(new THREE.Quaternion().setFromAxisAngle(
+                new THREE.Vector3(1, 0, 0),
+                THREE.MathUtils.degToRad(120)
+            ));
+            adapter.setBoneFromCanonicalWorldQuaternion('LeftHand', end, requestedCanonical);
+            item.root.updateMatrixWorld(true);
+            const requestedWorld = window.Poser3DHumanoidRig.extractWorldRotationQuat(end, new THREE.Quaternion());
+            window.SkeletonRig.resetAll();
+            item.root.updateMatrixWorld(true);
+            const target = end.getWorldPosition(new THREE.Vector3());
+            const hitIds = new Set();
+            const solved = window.Poser3DIKHardening.solveTwoBoneIK(upper, mid, end, target, null, {
+                humanoidRig: rig,
+                updateRoot: item.root,
+                effectorWorldQuat: requestedWorld,
+                anatomicalLimits: true,
+                limitHitBones: hitIds
+            });
+            item.root.updateMatrixWorld(true);
+            const actualWorld = window.Poser3DHumanoidRig.extractWorldRotationQuat(end, new THREE.Quaternion());
+            const dot = requestedWorld.x * actualWorld.x + requestedWorld.y * actualWorld.y
+                + requestedWorld.z * actualWorld.z + requestedWorld.w * actualWorld.w;
+            const hitNames = [...hitIds].map((uuid) => {
+                let name = uuid;
+                item.root.traverse((object) => { if (object.uuid === uuid) name = object.name; });
+                return name;
+            });
+            const output = {
+                ok: solved.ok,
+                canonical: solved.canonical,
+                positionError: end.getWorldPosition(new THREE.Vector3()).distanceTo(target),
+                requestedVsActualDeg: 2 * Math.acos(Math.min(1, Math.abs(dot))) * 180 / Math.PI,
+                hitNames,
+                atLimit: adapter.isSlotAtCanonicalLimit('LeftHand', end)
+            };
+            window.SkeletonRig.resetAll();
+            return output;
+        }""")
+        assert result["ik_effector_clamp"]["ok"] is True, result["ik_effector_clamp"]
+        assert result["ik_effector_clamp"]["canonical"] is True, result["ik_effector_clamp"]
+        assert result["ik_effector_clamp"]["positionError"] < 0.001, result["ik_effector_clamp"]
+        assert 35.0 < result["ik_effector_clamp"]["requestedVsActualDeg"] < 45.0, result["ik_effector_clamp"]
+        assert "hand_l" in result["ik_effector_clamp"]["hitNames"], result["ik_effector_clamp"]
+        assert result["ik_effector_clamp"]["atLimit"] is True, result["ik_effector_clamp"]
+
         result["toggle_off_allows_pose"] = page.evaluate("""() => {
             const rig = builtInCharacters()[0].humanoidRig;
             const adapter = rig.adapter;
