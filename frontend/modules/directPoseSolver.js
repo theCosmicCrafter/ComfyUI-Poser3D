@@ -286,6 +286,137 @@
         return true;
     }
 
+    function solve3x3(matrix, rhs) {
+        const a = matrix[0][0];
+        const b = matrix[0][1];
+        const c = matrix[0][2];
+        const d = matrix[1][0];
+        const e = matrix[1][1];
+        const f = matrix[1][2];
+        const g = matrix[2][0];
+        const h = matrix[2][1];
+        const i = matrix[2][2];
+        const c00 = e * i - f * h;
+        const c01 = -(d * i - f * g);
+        const c02 = d * h - e * g;
+        const c10 = -(b * i - c * h);
+        const c11 = a * i - c * g;
+        const c12 = -(a * h - b * g);
+        const c20 = b * f - c * e;
+        const c21 = -(a * f - c * d);
+        const c22 = a * e - b * d;
+        const determinant = a * c00 + b * c01 + c * c02;
+        if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-14) return null;
+        return [
+            (c00 * rhs[0] + c10 * rhs[1] + c20 * rhs[2]) / determinant,
+            (c01 * rhs[0] + c11 * rhs[1] + c21 * rhs[2]) / determinant,
+            (c02 * rhs[0] + c12 * rhs[1] + c22 * rhs[2]) / determinant
+        ];
+    }
+
+    // Nonuniform inherited scale makes the analytic two-bone solve approximate rather than
+    // exact. Correct only the fixed-end residual numerically, using the minimum rotation
+    // step suggested by the measured chain Jacobian so most of the pole motion survives.
+    function correctFixedEndEffector(upperBone, lowerBone, effectorBone, desiredEndWorld, updateRoot) {
+        if (!upperBone || !lowerBone || !effectorBone || !desiredEndWorld) return false;
+        const bones = [upperBone, lowerBone];
+        const axes = [
+            new THREE.Vector3(1, 0, 0),
+            new THREE.Vector3(0, 1, 0),
+            new THREE.Vector3(0, 0, 1)
+        ];
+        const epsilon = 1e-4;
+        const tolerance = 1e-5;
+        const damping = 1e-5;
+
+        function updateChain() {
+            if (updateRoot?.updateMatrixWorld) updateRoot.updateMatrixWorld(true);
+            else {
+                upperBone.updateMatrixWorld(true);
+                lowerBone.updateMatrixWorld(true);
+                effectorBone.updateMatrixWorld(true);
+            }
+        }
+
+        function restoreQuaternions(quaternions) {
+            bones.forEach((bone, index) => bone.quaternion.copy(quaternions[index]));
+            updateChain();
+        }
+
+        function applyRotationStep(deltas, scale) {
+            bones.forEach((bone, boneIndex) => {
+                axes.forEach((axis, axisIndex) => {
+                    const angle = deltas[boneIndex * axes.length + axisIndex] * scale;
+                    if (Math.abs(angle) < 1e-12) return;
+                    bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+                });
+                bone.quaternion.normalize();
+            });
+            updateChain();
+        }
+
+        updateChain();
+        for (let iteration = 0; iteration < 8; iteration += 1) {
+            updateChain();
+            const actualEnd = boneWorldPosition(effectorBone);
+            const residual = desiredEndWorld.clone().sub(actualEnd);
+            const error = residual.length();
+            if (error < tolerance) return true;
+
+            const baseQuaternions = bones.map((bone) => bone.quaternion.clone());
+            const columns = [];
+            bones.forEach((bone) => {
+                axes.forEach((axis) => {
+                    restoreQuaternions(baseQuaternions);
+                    bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, epsilon)).normalize();
+                    updateChain();
+                    columns.push(boneWorldPosition(effectorBone).sub(actualEnd).divideScalar(epsilon));
+                });
+            });
+            restoreQuaternions(baseQuaternions);
+
+            const normalMatrix = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+            columns.forEach((column) => {
+                for (let row = 0; row < 3; row += 1) {
+                    for (let columnIndex = 0; columnIndex < 3; columnIndex += 1) {
+                        normalMatrix[row][columnIndex] += column.getComponent(row) * column.getComponent(columnIndex);
+                    }
+                }
+            });
+            for (let index = 0; index < 3; index += 1) normalMatrix[index][index] += damping;
+            const normalY = solve3x3(normalMatrix, [residual.x, residual.y, residual.z]);
+            if (!normalY) return false;
+            const deltas = columns.map((column) => (
+                column.x * normalY[0] + column.y * normalY[1] + column.z * normalY[2]
+            ));
+            if (!deltas.every(Number.isFinite)) return false;
+            const deltaNorm = Math.sqrt(deltas.reduce((sum, value) => sum + value * value, 0));
+            if (deltaNorm < 1e-10) return false;
+
+            const initialScale = Math.min(1, 0.35 / deltaNorm);
+            let bestError = error;
+            let bestQuaternions = null;
+            for (let attempt = 0; attempt < 5; attempt += 1) {
+                const scale = initialScale * Math.pow(0.35, attempt);
+                restoreQuaternions(baseQuaternions);
+                applyRotationStep(deltas, scale);
+                const candidateError = desiredEndWorld.distanceTo(boneWorldPosition(effectorBone));
+                if (candidateError < bestError) {
+                    bestError = candidateError;
+                    bestQuaternions = bones.map((bone) => bone.quaternion.clone());
+                }
+                if (candidateError < tolerance || candidateError < error * 0.82) break;
+            }
+            if (!bestQuaternions) {
+                restoreQuaternions(baseQuaternions);
+                return false;
+            }
+            restoreQuaternions(bestQuaternions);
+        }
+        updateChain();
+        return desiredEndWorld.distanceTo(boneWorldPosition(effectorBone)) < tolerance;
+    }
+
     function mirrorWorldPoint(root, pointWorld) {
         root.updateMatrixWorld(true);
         const local = root.worldToLocal(pointWorld.clone());
@@ -353,7 +484,9 @@
             const pole = poleTarget.clone().sub(rootPos);
             pole.addScaledVector(axis, -pole.dot(axis));
             if (pole.lengthSq() < 1e-8) return;
-            solveTwoBoneIK(root, mid, end, endPos, pole.normalize());
+            if (solveTwoBoneIK(root, mid, end, endPos, pole.normalize())) {
+                correctFixedEndEffector(root, mid, end, endPos, session.root);
+            }
         }
 
         solveFixedEnd(rootBone, midBone, endBone, targetWorld);
