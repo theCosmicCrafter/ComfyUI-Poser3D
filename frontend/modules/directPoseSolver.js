@@ -241,7 +241,21 @@
         return pole.normalize();
     }
 
-    function solveTwoBoneIK(upperBone, lowerBone, effectorBone, targetPosition, poleDirection) {
+    function solveTwoBoneIK(upperBone, lowerBone, effectorBone, targetPosition, poleDirection, solveOptions = null) {
+        if (window.Poser3DIKHardening?.solveTwoBoneIK && solveOptions?.useHardened !== false) {
+            return window.Poser3DIKHardening.solveTwoBoneIK(
+                upperBone,
+                lowerBone,
+                effectorBone,
+                targetPosition,
+                poleDirection,
+                {
+                    humanoidRig: solveOptions?.humanoidRig || null,
+                    updateRoot: solveOptions?.updateRoot || upperBone,
+                    effectorWorldQuat: solveOptions?.effectorWorldQuat || null
+                }
+            ).ok;
+        }
         if (!upperBone || !lowerBone || !effectorBone) return false;
         upperBone.updateMatrixWorld(true);
         lowerBone.updateMatrixWorld(true);
@@ -450,7 +464,10 @@
         const midPos = boneWorldPosition(midBone);
         const endPos = boneWorldPosition(endBone);
         const pole = currentPoleDirection(rootPos, midPos, endPos);
-        solveTwoBoneIK(rootBone, midBone, endBone, targetWorld, pole);
+        solveTwoBoneIK(rootBone, midBone, endBone, targetWorld, pole, {
+            humanoidRig: rig,
+            updateRoot: session.root
+        });
 
         if (!mirror) return;
         const oppositeLimb = session.descriptor.limb === "leftArm" ? "rightArm"
@@ -466,7 +483,11 @@
             oppMid,
             oppEnd,
             mirrorWorldPoint(session.root, targetWorld),
-            mirrorWorldVector(session.root, currentPoleDirection(oppRootPos, oppMidPos, oppEndPos))
+            mirrorWorldVector(session.root, currentPoleDirection(oppRootPos, oppMidPos, oppEndPos)),
+            {
+                humanoidRig: rig,
+                updateRoot: session.root
+            }
         );
     }
 
@@ -478,6 +499,7 @@
         function solveFixedEnd(root, mid, end, poleTarget) {
             const rootPos = boneWorldPosition(root);
             const endPos = boneWorldPosition(end);
+            const endWorldQuat = extractWorldRotationQuat(end, new THREE.Quaternion());
             const axis = endPos.clone().sub(rootPos);
             if (axis.lengthSq() < 1e-10) return;
             axis.normalize();
@@ -487,8 +509,14 @@
             const desiredPole = pole.normalize().clone();
             const poleDotTolerance = Math.cos(THREE.MathUtils.degToRad(1));
             for (let iteration = 0; iteration < 5; iteration += 1) {
-                if (!solveTwoBoneIK(root, mid, end, endPos, desiredPole)) return;
+                if (!solveTwoBoneIK(root, mid, end, endPos, desiredPole, {
+                    humanoidRig: rig,
+                    updateRoot: session.root,
+                    effectorWorldQuat: endWorldQuat,
+                    useHardened: false
+                })) return;
                 correctFixedEndEffector(root, mid, end, endPos, session.root);
+                setBoneWorldQuatScaleSafe(end, endWorldQuat);
                 session.root?.updateMatrixWorld?.(true);
                 const endError = endPos.distanceTo(boneWorldPosition(end));
                 const actualPole = currentPoleDirection(rootPos, boneWorldPosition(mid), endPos);
