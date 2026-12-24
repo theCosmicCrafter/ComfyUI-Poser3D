@@ -117,6 +117,22 @@ def main():
         }""")
         assert sorted(thickness_probe["ratios"])[1] > 1.15, thickness_probe
 
+        bent_thickness = page.evaluate("""() => {
+            const item = window.__propItem;
+            const rig = item.humanoidRig;
+            window.SkeletonRig.resetAll();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            rig.getBone('LeftForeArm').rotation.z += 0.7;
+            item.root.updateMatrixWorld(true);
+            const before = window.__propMeasure();
+            window.Poser3DProportions.apply(item, { upperArmThickness: 1.6 }, { force: true, markDirty: false });
+            const after = window.__propMeasure();
+            window.SkeletonRig.resetAll();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            return { before, after, ratio: after.foreArm / before.foreArm };
+        }""")
+        close_enough(bent_thickness["ratio"], 1.0, 0.01, "bent forearm length under upper-arm thickness", bent_thickness)
+
         manual_scale = page.evaluate("""() => {
             const item = window.__propItem;
             const bone = item.humanoidRig.getBone('LeftForeArm');
