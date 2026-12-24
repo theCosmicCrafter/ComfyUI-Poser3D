@@ -173,6 +173,63 @@ def main() -> int:
         assert result["pole_continuity"]["minFirstDot"] > 0.85, result["pole_continuity"]
         assert result["pole_continuity"]["maxError"] < 0.001, result["pole_continuity"]
 
+        result["reach_matrix_24"] = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            const specs = [
+                { key: 'lefthand', upper: 'LeftArm', mid: 'LeftForeArm', end: 'LeftHand' },
+                { key: 'righthand', upper: 'RightArm', mid: 'RightForeArm', end: 'RightHand' },
+                { key: 'leftfoot', upper: 'LeftUpLeg', mid: 'LeftLeg', end: 'LeftFoot' },
+                { key: 'rightfoot', upper: 'RightUpLeg', mid: 'RightLeg', end: 'RightFoot' }
+            ];
+            const directions = [
+                ['+X', new THREE.Vector3(1, 0, 0)],
+                ['-X', new THREE.Vector3(-1, 0, 0)],
+                ['+Y', new THREE.Vector3(0, 1, 0)],
+                ['-Y', new THREE.Vector3(0, -1, 0)],
+                ['+Z', new THREE.Vector3(0, 0, 1)],
+                ['-Z', new THREE.Vector3(0, 0, -1)]
+            ];
+            const cases = [];
+            specs.forEach((spec) => {
+                directions.forEach(([label, direction]) => {
+                    window.SkeletonRig.resetAll();
+                    item.root.updateMatrixWorld(true);
+                    const upper = rig.getBone(spec.upper);
+                    const mid = rig.getBone(spec.mid);
+                    const end = rig.getBone(spec.end);
+                    const rootPos = upper.getWorldPosition(new THREE.Vector3());
+                    const midPos = mid.getWorldPosition(new THREE.Vector3());
+                    const endPos = end.getWorldPosition(new THREE.Vector3());
+                    const upperLength = rootPos.distanceTo(midPos);
+                    const lowerLength = midPos.distanceTo(endPos);
+                    const target = rootPos.clone().addScaledVector(direction, (upperLength + lowerLength) * 0.62);
+                    const solved = window.SkeletonRig.solveIKTarget(spec.key, target.toArray());
+                    item.root.updateMatrixWorld(true);
+                    const solvedEnd = end.getWorldPosition(new THREE.Vector3());
+                    cases.push({
+                        limb: spec.key,
+                        direction: label,
+                        ok: solved.ok,
+                        method: solved.method,
+                        error: solvedEnd.distanceTo(target),
+                        upperLengthDelta: Math.abs(rootPos.distanceTo(mid.getWorldPosition(new THREE.Vector3())) - upperLength),
+                        lowerLengthDelta: Math.abs(mid.getWorldPosition(new THREE.Vector3()).distanceTo(solvedEnd) - lowerLength)
+                    });
+                });
+            });
+            window.SkeletonRig.resetAll();
+            return {
+                count: cases.length,
+                failures: cases.filter((row) => !row.ok || row.method !== 'analytic' || row.error >= 0.006 || row.upperLengthDelta >= 0.001 || row.lowerLengthDelta >= 0.001),
+                maxError: Math.max(...cases.map((row) => row.error)),
+                cases
+            };
+        }""")
+        assert result["reach_matrix_24"]["count"] == 24, result["reach_matrix_24"]
+        assert result["reach_matrix_24"]["failures"] == [], result["reach_matrix_24"]
+        assert result["reach_matrix_24"]["maxError"] < 0.006, result["reach_matrix_24"]
+
         result["hold_300"] = page.evaluate("""() => {
             const item = builtInCharacters()[0];
             const rig = item.humanoidRig;
