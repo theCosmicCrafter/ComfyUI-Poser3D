@@ -502,7 +502,7 @@
         return applyTorsoFollow(session, targetWorld);
     }
 
-    function applyAfterSolve(session, dragState, options = {}) {
+    function applyAfterSolve(session, dragState, options = {}, resolvePrimary = null) {
         if (!settings.enabled || !session?.humanoidRig || session.item?.locked === true) return false;
         const involvedSides = new Set(involvedLegSides(session.descriptor, options.mirrorMode === true));
         const plantCapturedFeet = () => {
@@ -521,7 +521,10 @@
         let changed = plantCapturedFeet();
         const balanceChanged = applyBalanceFollow(session);
         changed = balanceChanged || changed;
-        if (balanceChanged) changed = plantCapturedFeet() || changed;
+        if (balanceChanged) {
+            if (typeof resolvePrimary === "function" && resolvePrimary() === true) changed = true;
+            changed = plantCapturedFeet() || changed;
+        }
         session.root?.updateMatrixWorld?.(true);
         return changed;
     }
