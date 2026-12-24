@@ -544,6 +544,7 @@ function restoreSceneState(sceneData) {
             } else {
                 item.proportions = null;
                 item.proportionPositionBase = null;
+                item.proportionScaleBase = null;
             }
         });
         if (objectLockChanged) window.dispatchEvent(new CustomEvent("poser3d:object-lock-changed"));

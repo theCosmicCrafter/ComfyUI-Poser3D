@@ -95,13 +95,21 @@ function itemHasCustomProportions(item) {
     return Boolean(item?.proportions) && !proportionsAreDefault(item.proportions);
 }
 
-function writeBoneProportions(item, next, manualOffsets = new Map()) {
+function writeBoneProportions(item, next, manualOffsets = new Map(), manualScaleRatios = new Map()) {
     const rig = item.humanoidRig;
     const effective = effectiveProportions(next);
     const applied = new Map();
     const positionBases = new Map();
+    const scaleBases = new Map();
     const ONE = new THREE.Vector3(1, 1, 1);
     const ZERO = new THREE.Vector3(0, 0, 0);
+
+    const writeScale = (slot, bone, baseScale) => {
+        scaleBases.set(slot, baseScale.clone());
+        bone.scale.copy(baseScale);
+        const manualRatio = manualScaleRatios.get(slot);
+        if (manualRatio) bone.scale.multiply(manualRatio);
+    };
 
     const restFor = (bone) => bone && rig.restPoseByUuid?.[bone.uuid];
     const restorePosition = (slot, bone, rest) => {
@@ -163,11 +171,11 @@ function writeBoneProportions(item, next, manualOffsets = new Map()) {
             axis === 1 ? lengthFactor : radialFactor,
             axis === 2 ? lengthFactor : radialFactor
         );
-        bone.scale.set(
+        writeScale(slot, bone, new THREE.Vector3(
             (rest.localScale.x * desired.x) / Math.max(parentScale.x, 0.2),
             (rest.localScale.y * desired.y) / Math.max(parentScale.y, 0.2),
             (rest.localScale.z * desired.z) / Math.max(parentScale.z, 0.2)
-        );
+        ));
         applied.set(slot, desired);
         return desired;
     };
@@ -178,17 +186,17 @@ function writeBoneProportions(item, next, manualOffsets = new Map()) {
         const parentScale = scaleForBoneParent(bone, parentSlot);
         if (!bone || !rest) return;
         proportionedPosition(slot, bone, rest, parentScale, positionLengthFactor);
-        bone.scale.set(
+        writeScale(slot, bone, new THREE.Vector3(
             (rest.localScale.x * uniformFactor) / Math.max(parentScale.x, 0.2),
             (rest.localScale.y * uniformFactor) / Math.max(parentScale.y, 0.2),
             (rest.localScale.z * uniformFactor) / Math.max(parentScale.z, 0.2)
-        );
+        ));
         applied.set(slot, new THREE.Vector3(uniformFactor, uniformFactor, uniformFactor));
     };
 
     const hipsBone = rig.getBone("Hips");
     const hipsRest = restFor(hipsBone);
-    if (hipsBone && hipsRest) hipsBone.scale.copy(hipsRest.localScale);
+    if (hipsBone && hipsRest) writeScale("Hips", hipsBone, hipsRest.localScale);
     applied.set("Hips", ONE.clone());
 
     applySegmentScale("Spine", "Spine1", "Hips", effective.torsoLength, 1);
@@ -219,59 +227,86 @@ function writeBoneProportions(item, next, manualOffsets = new Map()) {
         applySegmentScale(lowerLegSlot, footSlot, thighSlot, effective.legLength, effective.lowerLegThickness);
         applyUniformEndScale(footSlot, lowerLegSlot, 1, effective.legLength);
     });
-    return positionBases;
+    return { positionBases, scaleBases };
 }
 
-function captureBonePositions(rig) {
-    const positions = new Map();
+function captureBoneTransforms(rig) {
+    const transforms = new Map();
     Object.keys(rig.slots || {}).forEach((slot) => {
         const bone = rig.getBone(slot);
-        if (bone) positions.set(slot, bone.position.clone());
+        if (bone) transforms.set(slot, { position: bone.position.clone(), scale: bone.scale.clone() });
     });
-    return positions;
+    return transforms;
 }
 
-function storeProportionPositionBases(item, positionBases) {
+function storeProportionTransformBases(item, bases) {
     item.proportionPositionBase = {};
-    positionBases.forEach((position, slot) => {
+    item.proportionScaleBase = {};
+    bases.positionBases.forEach((position, slot) => {
         item.proportionPositionBase[slot] = position.toArray();
     });
+    bases.scaleBases.forEach((scale, slot) => {
+        item.proportionScaleBase[slot] = scale.toArray();
+    });
 }
 
-function storedProportionPositionBases(item) {
-    const stored = item?.proportionPositionBase;
+function storedVectorBases(stored) {
     if (!stored || typeof stored !== "object") return null;
-    const positions = new Map();
+    const vectors = new Map();
     Object.entries(stored).forEach(([slot, value]) => {
         if (Array.isArray(value) && value.length >= 3 && value.slice(0, 3).every(Number.isFinite)) {
-            positions.set(slot, new THREE.Vector3(value[0], value[1], value[2]));
+            vectors.set(slot, new THREE.Vector3(value[0], value[1], value[2]));
         }
     });
-    return positions.size ? positions : null;
+    return vectors.size ? vectors : null;
+}
+
+function manualScaleRatio(current, base) {
+    const ratio = new THREE.Vector3(
+        Math.abs(base.x) > 1e-8 ? current.x / base.x : 1,
+        Math.abs(base.y) > 1e-8 ? current.y / base.y : 1,
+        Math.abs(base.z) > 1e-8 ? current.z / base.z : 1
+    );
+    if (!Number.isFinite(ratio.x) || !Number.isFinite(ratio.y) || !Number.isFinite(ratio.z)) return null;
+    return ratio;
 }
 
 function applyBoneProportions(item, next, options = {}) {
     if (options.preserveManualPositions === false) {
         const bases = writeBoneProportions(item, next, new Map());
-        storeProportionPositionBases(item, bases);
+        storeProportionTransformBases(item, bases);
         return;
     }
     const rig = item.humanoidRig;
-    const beforePositions = captureBonePositions(rig);
-    let baseline = storedProportionPositionBases(item);
-    if (!baseline) {
+    const before = captureBoneTransforms(rig);
+    let positionBaseline = storedVectorBases(item.proportionPositionBase);
+    let scaleBaseline = storedVectorBases(item.proportionScaleBase);
+    if (!positionBaseline || !scaleBaseline) {
         const baselineProportions = item.proportions ? itemProportions(item) : DEFAULT_PROPORTIONS;
-        baseline = writeBoneProportions(item, baselineProportions, new Map());
+        const generated = writeBoneProportions(item, baselineProportions, new Map());
+        positionBaseline = generated.positionBases;
+        scaleBaseline = generated.scaleBases;
     }
+    const excludedSlots = new Set(options.excludeManualSlots || []);
     const manualOffsets = new Map();
-    beforePositions.forEach((position, slot) => {
-        const base = baseline.get(slot);
-        if (!base) return;
-        const offset = position.clone().sub(base);
-        if (offset.lengthSq() > 1e-12) manualOffsets.set(slot, offset);
+    const manualScaleRatios = new Map();
+    before.forEach((transform, slot) => {
+        if (excludedSlots.has(slot)) return;
+        const positionBase = positionBaseline.get(slot);
+        if (positionBase) {
+            const offset = transform.position.clone().sub(positionBase);
+            if (offset.lengthSq() > 1e-12) manualOffsets.set(slot, offset);
+        }
+        const scaleBase = scaleBaseline.get(slot);
+        if (scaleBase) {
+            const ratio = manualScaleRatio(transform.scale, scaleBase);
+            if (ratio && (Math.abs(ratio.x - 1) > 1e-8 || Math.abs(ratio.y - 1) > 1e-8 || Math.abs(ratio.z - 1) > 1e-8)) {
+                manualScaleRatios.set(slot, ratio);
+            }
+        }
     });
-    const bases = writeBoneProportions(item, next, manualOffsets);
-    storeProportionPositionBases(item, bases);
+    const bases = writeBoneProportions(item, next, manualOffsets, manualScaleRatios);
+    storeProportionTransformBases(item, bases);
 }
 
 function divideVectorScalar(vector, scalar) {
