@@ -56,11 +56,13 @@ def main():
                 buttonInside: button.top >= panel.top - 0.5 && button.bottom <= panel.bottom + 0.5,
                 overflow: getComputedStyle(document.querySelector('.scene-panel')).overflowY,
                 panel: { top: panel.top, bottom: panel.bottom },
-                button: { top: button.top, bottom: button.bottom }
+                button: { top: button.top, bottom: button.bottom },
+                listHeight: document.querySelector('.scene-list').getBoundingClientRect().height
             };
         }""")
         assert compact_layout["overflow"] == "auto", compact_layout
         assert compact_layout["buttonInside"], compact_layout
+        assert compact_layout["listHeight"] >= 90, compact_layout
         page.set_viewport_size({"width": 1200, "height": 850})
         page.wait_for_timeout(100)
 

@@ -275,8 +275,11 @@ canvas {
 
 #primitive-type,
 #scene-object-select,
+#constraint-object-select,
+#constraint-bone-select,
 #btn-add-primitive,
-#btn-add-scene-object {
+#btn-add-scene-object,
+#btn-attach-constraint {
     min-height: 24px;
     border: 1px solid var(--button-border);
     border-radius: 7px;
@@ -288,10 +291,21 @@ canvas {
 }
 
 #primitive-type,
-#scene-object-select {
+#scene-object-select,
+#constraint-object-select,
+#constraint-bone-select {
     width: 100%;
     min-width: 0;
+    box-sizing: border-box;
     padding: 0 6px;
+}
+
+.attachment-add-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.attachment-add-row #constraint-object-select {
+    grid-column: 1 / -1;
 }
 
 .scene-object-credit {
@@ -303,14 +317,16 @@ canvas {
 }
 
 #btn-add-primitive,
-#btn-add-scene-object {
+#btn-add-scene-object,
+#btn-attach-constraint {
     padding: 0 10px;
     background: var(--button-bg);
     cursor: pointer;
 }
 
 #btn-add-primitive:hover,
-#btn-add-scene-object:hover {
+#btn-add-scene-object:hover,
+#btn-attach-constraint:hover {
     background: var(--button-hover);
     color: var(--cyan);
 }
@@ -2953,6 +2969,11 @@ input[type="text"]::placeholder {
     }
     .scene-panel.scene-panel-open {
         display: flex;
+    }
+    .scene-list {
+        flex: 0 0 auto;
+        min-height: 96px;
+        max-height: 140px;
     }
     .scene-panel-toggle {
         display: block;
