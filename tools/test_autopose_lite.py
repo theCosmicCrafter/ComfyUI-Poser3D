@@ -33,9 +33,10 @@ window.__autoposeRotationState = function (item, slots) {
 window.__autoposeSolveRepeated = function (slot, delta) {
     const item = builtInCharacters()[0];
     const rig = item.humanoidRig;
-    const bone = rig.getBone(slot);
     const descriptor = window.Poser3DDirectPose.resolveChain(rig, slot);
-    const start = bone.getWorldPosition(new THREE.Vector3());
+    const start = new THREE.Vector3();
+    const anchor = new THREE.Vector3();
+    window.Poser3DDirectPose.computeTargetAndAnchor(rig, descriptor, start, anchor);
     const session = {
         item,
         root: item.root,
@@ -60,9 +61,10 @@ window.__autoposeSolveRepeated = function (slot, delta) {
 window.__autoposeSolve = function (slot, delta, mirrorMode) {
     const item = builtInCharacters()[0];
     const rig = item.humanoidRig;
-    const bone = rig.getBone(slot);
     const descriptor = window.Poser3DDirectPose.resolveChain(rig, slot);
-    const start = bone.getWorldPosition(new THREE.Vector3());
+    const start = new THREE.Vector3();
+    const anchor = new THREE.Vector3();
+    window.Poser3DDirectPose.computeTargetAndAnchor(rig, descriptor, start, anchor);
     const session = {
         item,
         root: item.root,
@@ -215,6 +217,51 @@ def main():
         for foot in ["LeftFoot", "RightFoot"]:
             assert distance(torso_before[foot], torso_after[foot]) < 0.012, {"foot": foot, "before": torso_before, "after": torso_after}
 
+        # Repeated off-balance torso solves remain deterministic through correction and target re-solving.
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = false;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        page.evaluate("() => window.__autoposeSolve('RightFoot', [0, 0.18, 0.02])")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = true;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        offbalance_repeat = page.evaluate("() => window.__autoposeSolveRepeated('Spine2', [0, -0.03, 0])")
+        offbalance_repeat_errors = frame_errors(offbalance_repeat)
+        assert max(error["position"] for error in offbalance_repeat_errors) < 1e-8, offbalance_repeat_errors
+        assert max(error["rotation_deg"] for error in offbalance_repeat_errors) < 1e-6, offbalance_repeat_errors
+
+        # Balance correction cannot leave a reachable dragged hand off its target.
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = false;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        page.evaluate("() => window.__autoposeSolve('RightFoot', [0, 0.18, 0.02])")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = true;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        hand_before = page.evaluate("() => window.__autoposeState(builtInCharacters()[0], ['Hips','LeftHand'])")
+        hand_result = page.evaluate("() => window.__autoposeSolve('LeftHand', [0.08, -0.02, 0])")
+        assert hand_result["solved"], hand_result
+        hand_after = page.evaluate("() => window.__autoposeState(builtInCharacters()[0], ['Hips','LeftHand'])")
+        assert distance(hand_before["Hips"], hand_after["Hips"]) > 0.008, {"before": hand_before, "after": hand_after}
+        hand_target_error = distance(hand_after["LeftHand"], hand_result["target"])
+        assert hand_target_error < 0.012, {"error": hand_target_error, "after": hand_after, "target": hand_result["target"]}
+
+        # Thigh drags own their leg chain; planting must not rotate the thigh back to its start.
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        thigh_before = page.evaluate("() => window.__autoposeState(builtInCharacters()[0], ['LeftUpLeg','LeftLeg','LeftFoot','RightFoot'])")
+        thigh_result = page.evaluate("() => window.__autoposeSolve('LeftUpLeg', [0.1, 0.02, 0.01])")
+        assert thigh_result["solved"], thigh_result
+        thigh_after = page.evaluate("() => window.__autoposeState(builtInCharacters()[0], ['LeftUpLeg','LeftLeg','LeftFoot','RightFoot'])")
+        knee_shift = distance(thigh_before["LeftLeg"], thigh_after["LeftLeg"])
+        assert knee_shift > 0.025, {"shift": knee_shift, "before": thigh_before, "after": thigh_after}
+        assert distance(thigh_before["RightFoot"], thigh_after["RightFoot"]) < 0.012, {"before": thigh_before, "after": thigh_after}
+
         # On one grounded foot, balance assist pulls the pelvis back over the support polygon.
         page.evaluate("() => window.SkeletonRig.resetAll()")
         page.evaluate("""() => {
@@ -274,6 +321,28 @@ def main():
         assert pinned_error < 0.012, {"error": pinned_error, "before": pinned_before, "after": pinned_after}
         page.evaluate("() => window.Poser3DConstraints.clear({ silent: true })")
 
+        # Fully airborne feet are not treated as floor support.
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = false;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+        page.evaluate("() => window.__autoposeSolve('LeftFoot', [0, 0.22, 0], true)")
+        airborne = page.evaluate("""() => {
+            const measured = window.Poser3DAutoposeLite.measure(builtInCharacters()[0]);
+            return {
+                hullCount: measured.supportHull.length,
+                balanced: measured.balanced,
+                left: measured.leftGrounded,
+                right: measured.rightGrounded
+            };
+        }""")
+        assert airborne == {"hullCount": 0, "balanced": None, "left": False, "right": False}, airborne
+        page.evaluate("""() => {
+            document.getElementById('autopose-enable').checked = true;
+            document.getElementById('autopose-enable').dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
+
         # Proportioned rigs use their live limb lengths while keeping feet planted.
         page.evaluate("() => window.SkeletonRig.resetAll()")
         page.evaluate("""() => {
@@ -322,16 +391,25 @@ def main():
             const item = builtInCharacters()[0];
             item.root.visible = false;
             window.Poser3DAutoposeLite.refresh();
+            const before = window.__autoposeState(item, ['Hips']);
+            window.__autoposeSolve('Spine2', [0.12, 0, 0]);
+            const after = window.__autoposeState(item, ['Hips']);
+            const hipsDelta = before.Hips.map((value, index) => value - after.Hips[index]);
             const hidden = {
                 supported: window.Poser3DAutoposeLite.supported(item),
                 panelHidden: document.getElementById('autopose-section').hidden,
-                overlayVisible: window.Poser3DAutoposeLite.getOverlayGroup()?.visible === true
+                overlayVisible: window.Poser3DAutoposeLite.getOverlayGroup()?.visible === true,
+                hipsShift: Math.hypot(...hipsDelta)
             };
             item.root.visible = true;
+            window.SkeletonRig.resetAll();
             window.Poser3DAutoposeLite.refresh();
             return hidden;
         }""")
-        assert hidden_state == {"supported": False, "panelHidden": True, "overlayVisible": False}, hidden_state
+        assert hidden_state["supported"] is False, hidden_state
+        assert hidden_state["panelHidden"] is True, hidden_state
+        assert hidden_state["overlayVisible"] is False, hidden_state
+        assert hidden_state["hipsShift"] < 1e-9, hidden_state
 
         # Locked characters opt out of the interaction layer, while measurement/display stay read-only.
         page.evaluate("() => window.Poser3DObjects.setLocked(builtInCharacters()[0], true)")
