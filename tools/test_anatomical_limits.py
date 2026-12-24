@@ -268,6 +268,49 @@ def main() -> int:
         assert result["zero_length_fallback"]["moved"] > 0.5, result["zero_length_fallback"]
         assert result["zero_length_fallback"]["error"] < 0.001, result["zero_length_fallback"]
 
+        result["zero_length_limited_chain"] = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            const adapter = rig.adapter;
+            const forearm = rig.getBone('LeftForeArm');
+            const hand = rig.getBone('LeftHand');
+            window.SkeletonRig.resetAll();
+            window.SkeletonRig.setAnatomicalLimitsEnabled(true);
+            item.root.updateMatrixWorld(true);
+            const base = adapter.getCanonicalWorldQuaternion('LeftForeArm', forearm, new THREE.Quaternion());
+            adapter.setBoneFromCanonicalWorldQuaternion('LeftForeArm', forearm, base.multiply(new THREE.Quaternion().setFromAxisAngle(
+                new THREE.Vector3(1, 0, 0),
+                THREE.MathUtils.degToRad(-30)
+            )));
+            const originalHandPosition = hand.position.clone();
+            hand.position.set(0, 0, 0);
+            item.root.updateMatrixWorld(true);
+            const beforeQuaternion = forearm.quaternion.clone();
+            const target = hand.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.06, 0.02));
+            const solved = window.SkeletonRig.solveDynamicIK(hand, target, 2, 16);
+            item.root.updateMatrixWorld(true);
+            const quaternionDelta = Math.abs(forearm.quaternion.x - beforeQuaternion.x)
+                + Math.abs(forearm.quaternion.y - beforeQuaternion.y)
+                + Math.abs(forearm.quaternion.z - beforeQuaternion.z)
+                + Math.abs(forearm.quaternion.w - beforeQuaternion.w);
+            const output = {
+                method: solved.method,
+                quaternionDelta,
+                quaternionLength: forearm.quaternion.length(),
+                atLimit: adapter.isSlotAtCanonicalLimit('LeftForeArm', forearm),
+                hits: window.SkeletonRig.getAnatomicalLimitHitBoneNames()
+            };
+            hand.position.copy(originalHandPosition);
+            window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+            window.SkeletonRig.resetAll();
+            return output;
+        }""")
+        assert result["zero_length_limited_chain"]["method"] == "iterative-fallback", result["zero_length_limited_chain"]
+        assert result["zero_length_limited_chain"]["quaternionDelta"] > 0.05, result["zero_length_limited_chain"]
+        assert abs(result["zero_length_limited_chain"]["quaternionLength"] - 1) < 1e-12, result["zero_length_limited_chain"]
+        assert result["zero_length_limited_chain"]["atLimit"] is True, result["zero_length_limited_chain"]
+        assert "forearm_l" in result["zero_length_limited_chain"]["hits"], result["zero_length_limited_chain"]
+
         result["ik_effector_clamp"] = page.evaluate("""() => {
             const item = builtInCharacters()[0];
             const rig = item.humanoidRig;
