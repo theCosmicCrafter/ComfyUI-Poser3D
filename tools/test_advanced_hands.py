@@ -37,7 +37,9 @@ SAMPLE_JS = """() => {
             leftRing1: angleFromRest('lefthandring1'),
             leftPinky1: angleFromRest('lefthandpinky1'),
             rightIndex1: angleFromRest('righthandindex1'),
-            rightMiddle1: angleFromRest('righthandmiddle1')
+            rightMiddle1: angleFromRest('righthandmiddle1'),
+            rightRing1: angleFromRest('righthandring1'),
+            rightPinky1: angleFromRest('righthandpinky1')
         }
     };
 }"""
@@ -186,6 +188,14 @@ def main():
         # The controller resolves curl/spread axes through canonical rest frames,
         # so a Mixamo-style rig with scrambled local bone axes produces the same
         # anatomical segment directions rather than mirrored or twisted fingers.
+        page.evaluate("""() => window.SkeletonRig.resetAll()""")
+        right_open = page.evaluate("""() => window.SkeletonRig.applyAdvancedHandState('right', { palmSpread: 1 })""")
+        assert right_open["ok"] is True, right_open
+        right_opened = page.evaluate(SAMPLE_JS)
+        assert right_opened["angles"]["rightPinky1"] > right_opened["angles"]["rightRing1"] + 2.0, right_opened
+        assert right_opened["angles"]["rightRing1"] > right_opened["angles"]["rightMiddle1"] + 2.0, right_opened
+        assert right_opened["angles"]["leftMiddle1"] < 0.5, right_opened
+
         cross_axis = page.evaluate("""() => {
             const sourceItem = builtInCharacters()[0];
             window.SkeletonRig.resetAll();
