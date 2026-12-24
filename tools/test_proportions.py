@@ -58,6 +58,10 @@ def main():
                     shoulders: Math.abs(world('LeftArm').x - world('RightArm').x) / rootScale,
                     headScale: rig.getBone('Head').scale.toArray(),
                     upperArmScale: rig.getBone('LeftArm').scale.toArray(),
+                    footY: Math.min(...['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase']
+                        .map((slot) => rig.getBone(slot))
+                        .filter(Boolean)
+                        .map((bone) => bone.getWorldPosition(new THREE.Vector3()).y)),
                     proportions: item.proportions ? { ...item.proportions } : null,
                     panelVisible: !document.getElementById('proportion-section').hidden,
                     rows: document.querySelectorAll('.proportion-row').length
@@ -153,6 +157,23 @@ def main():
             close_enough(actual, expected, 0.0002, "manual bone scale survives height edit", manual_scale)
         for actual, expected in zip(manual_scale["restored"], manual_scale["expected"]):
             close_enough(actual, expected, 0.0002, "manual bone scale survives exact restore", manual_scale)
+
+        grounded_legs = page.evaluate("""() => {
+            const item = window.__propItem;
+            window.SkeletonRig.resetAll();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            const before = window.__propMeasure();
+            window.Poser3DProportions.apply(item, { legLength: 1.35 }, { force: true, markDirty: false });
+            const longer = window.__propMeasure();
+            window.Poser3DProportions.apply(item, { legLength: 0.75 }, { force: true, markDirty: false });
+            const shorter = window.__propMeasure();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            return { before, longer, shorter };
+        }""")
+        close_enough(grounded_legs["longer"]["footY"], grounded_legs["before"]["footY"], 0.005, "longer legs foot grounding", grounded_legs)
+        close_enough(grounded_legs["shorter"]["footY"], grounded_legs["before"]["footY"], 0.005, "shorter legs foot grounding", grounded_legs)
+        assert grounded_legs["longer"]["rootY"] > grounded_legs["before"]["rootY"] + 0.05, grounded_legs
+        assert grounded_legs["shorter"]["rootY"] < grounded_legs["longer"]["rootY"] - 0.05, grounded_legs
 
         legacy_thickness = page.evaluate("""() => {
             const item = window.__propItem;

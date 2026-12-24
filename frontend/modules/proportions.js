@@ -370,6 +370,24 @@ function applyRootHeight(item, previous, next, options = {}) {
     }
 }
 
+function lowestFootHeight(item) {
+    const rig = item?.humanoidRig;
+    if (!item?.root || !rig) return null;
+    item.root.updateMatrixWorld(true);
+    let lowest = Infinity;
+    ["LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot"].forEach((slot) => {
+        const bone = rig.getBone(slot);
+        if (!bone) return;
+        lowest = Math.min(lowest, bone.getWorldPosition(new THREE.Vector3()).y);
+    });
+    return Number.isFinite(lowest) ? lowest : null;
+}
+
+function groundedFootHeight(item) {
+    const lowest = lowestFootHeight(item);
+    return lowest !== null && Math.abs(lowest) <= 0.12 ? lowest : null;
+}
+
 function applyProportions(item, patch = {}, options = {}) {
     if (!item?.root || !proportionsSupported(item)) return false;
     if (item.locked === true && options.force !== true) return false;
@@ -378,7 +396,12 @@ function applyProportions(item, patch = {}, options = {}) {
         options.replace === true ? patch : { ...previous, ...(patch && typeof patch === "object" ? patch : {}) }
     );
     applyRootHeight(item, previous, next, options);
+    const groundedBefore = options.groundFeet === false ? null : groundedFootHeight(item);
     applyBoneProportions(item, next, options);
+    if (groundedBefore !== null) {
+        const groundedAfter = lowestFootHeight(item);
+        if (groundedAfter !== null) item.root.position.y += groundedBefore - groundedAfter;
+    }
     item.proportions = next;
     item.root.updateMatrixWorld(true);
     if (typeof window.SkeletonRig?.updateFrame === "function") window.SkeletonRig.updateFrame();
