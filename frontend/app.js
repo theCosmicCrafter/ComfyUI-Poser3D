@@ -1083,6 +1083,7 @@ let dragTarget = null;
 let dragVertical = false;
 let verticalGrabOffsetY = 0;
 let dragHistoryBatching = false;
+let dragPointerId = null;
 
 function setMouseFromEvent(e) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -1091,7 +1092,7 @@ function setMouseFromEvent(e) {
 }
 
 window.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || isDragging) return;
 
     // Pose editing owns the pointer while the rig is visible. Use the rig badge's
     // Move object button first; it hides the rig and enables whole-object placement.
@@ -1114,6 +1115,7 @@ window.addEventListener("pointerdown", (e) => {
         if (window.Poser3DHistory && typeof window.Poser3DHistory.beginBatch === "function") {
             dragHistoryBatching = window.Poser3DHistory.beginBatch() === true;
         }
+        dragPointerId = e.pointerId;
 
         if (dragVertical) {
             // Height adjustment uses a vertical plane facing the camera, but only
@@ -1141,11 +1143,13 @@ window.addEventListener("pointerdown", (e) => {
     }
 });
 
-function finishObjectDrag() {
+function finishObjectDrag(e) {
     if (!isDragging) return;
+    if (e && typeof e.pointerId !== "undefined" && e.pointerId !== dragPointerId) return;
     isDragging = false;
     dragTarget = null;
     dragVertical = false;
+    dragPointerId = null;
     controls.enabled = true;
     markSceneDirty();
     if (dragHistoryBatching && window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
@@ -1158,7 +1162,7 @@ window.addEventListener("pointerup", finishObjectDrag);
 window.addEventListener("pointercancel", finishObjectDrag);
 
 window.addEventListener("pointermove", (e) => {
-    if (!isDragging || !dragTarget) return;
+    if (!isDragging || !dragTarget || e.pointerId !== dragPointerId) return;
 
     setMouseFromEvent(e);
 
