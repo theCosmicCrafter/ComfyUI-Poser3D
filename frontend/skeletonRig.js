@@ -2523,6 +2523,12 @@
     // RESET — Restore original pose
     // ============================================================
 
+    const GROUNDING_CANONICAL_SLOTS = new Set([
+        "Hips",
+        "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
+        "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"
+    ]);
+
     function resetAffectsGrounding(bones) {
         const rig = activeItem?.humanoidRig;
         if (!rig) return false;
@@ -2535,7 +2541,10 @@
             }
         });
         const resetBones = Array.isArray(bones) ? bones : [bones];
-        return resetBones.filter(Boolean).some((bone) => groundingChain.has(bone.uuid));
+        return resetBones.filter(Boolean).some((bone) => {
+            const slot = rig.boneToSlot?.get(bone);
+            return GROUNDING_CANONICAL_SLOTS.has(slot) || groundingChain.has(bone.uuid);
+        });
     }
 
     function shouldAlignMeshAfterReset(bones) {
