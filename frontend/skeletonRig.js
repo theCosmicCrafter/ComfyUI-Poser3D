@@ -2452,6 +2452,7 @@
      * Reset bone B to the saved original pose.
      */
     function resetBoneB() {
+        const alignMeshToFloor = window.Poser3DProportions?.isGrounded?.(activeItem) === true;
         if (!selectedBoneB) {
             if (typeof showStatus === "function") showStatus("No bone B selected", "error");
             return;
@@ -2466,7 +2467,7 @@
             selectedBoneB.rotation.set(0, 0, 0);
             selectedBoneB.scale.set(1, 1, 1);
         }
-        reapplyActiveProportions(selectedBoneB);
+        reapplyActiveProportions(selectedBoneB, alignMeshToFloor);
         selectedBoneB.updateMatrixWorld(true);
         propagateBoneChange();
         if (typeof showStatus === "function") showStatus("Bone B reset");
@@ -2522,16 +2523,17 @@
     // RESET — Restore original pose
     // ============================================================
 
-    function reapplyActiveProportions(resetBone = null) {
+    function reapplyActiveProportions(resetBone = null, alignMeshToFloor = false) {
         if (typeof activeItem === "undefined" || !activeItem) return;
         if (!window.Poser3DProportions?.isCustomized?.(activeItem)) return;
-        const options = { force: true, markDirty: false, preserveManualPositions: resetBone !== null, groundFeet: false };
+        const options = { force: true, markDirty: false, preserveManualPositions: resetBone !== null, groundFeet: false, alignMeshToFloor };
         const resetSlot = resetBone ? activeItem.humanoidRig?.boneToSlot?.get(resetBone) : null;
         if (resetSlot) options.excludeManualSlots = [resetSlot];
         window.Poser3DProportions.apply(activeItem, {}, options);
     }
 
     function resetSelectedBone() {
+        const alignMeshToFloor = window.Poser3DProportions?.isGrounded?.(activeItem) === true;
         if (!selectedBone) return;
         var orig = originalTransforms[selectedBone.uuid];
         if (orig) {
@@ -2544,13 +2546,14 @@
             selectedBone.scale.set(1, 1, 1);
         }
         if (isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
-        reapplyActiveProportions(selectedBone);
+        reapplyActiveProportions(selectedBone, alignMeshToFloor);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("Bone reset");
     }
 
     function resetAllBones() {
+        const alignMeshToFloor = window.Poser3DProportions?.isGrounded?.(activeItem) === true;
         skeletonBones.forEach(function (bone) {
             var orig = originalTransforms[bone.uuid];
             if (orig) {
@@ -2560,7 +2563,7 @@
             }
         });
         invalidateAdvancedHandBaselines();
-        reapplyActiveProportions();
+        reapplyActiveProportions(null, alignMeshToFloor);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("All bones reset");
