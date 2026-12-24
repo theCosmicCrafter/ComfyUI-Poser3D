@@ -832,7 +832,7 @@
                 ? frame.hingeAxisCanonical.clone()
                 : new THREE.Vector3(1, 0, 0);
             const angles = decomposeSwingTwistCanonical(canonicalDelta, twistAxis, flexAxis);
-            const sideSign = slot.startsWith("Right") ? -1 : 1;
+            const sideSign = slot.startsWith("Right") ? 1 : -1;
             const abductionDeg = angles.sideAngleDeg * sideSign;
             const clampedFlex = THREE.MathUtils.clamp(angles.flexAngleDeg, limit.minFlex, limit.maxFlex);
             const clampedAbduction = THREE.MathUtils.clamp(abductionDeg, limit.minAbduct, limit.maxAbduct);
