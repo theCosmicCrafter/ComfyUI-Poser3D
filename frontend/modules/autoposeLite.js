@@ -249,17 +249,8 @@
 
         const left = groundedFoot(item, rig, "left");
         const right = groundedFoot(item, rig, "right");
-        let useLeft = left?.grounded === true;
-        let useRight = right?.grounded === true;
-        if (!useLeft && !useRight && (left || right)) {
-            if (left && right) {
-                useLeft = left.lowest <= right.lowest + 0.05 * scaleForItem(item);
-                useRight = right.lowest <= left.lowest + 0.05 * scaleForItem(item);
-            } else {
-                useLeft = Boolean(left);
-                useRight = Boolean(right);
-            }
-        }
+        const useLeft = left?.grounded === true;
+        const useRight = right?.grounded === true;
 
         const rawPoints = [];
         if (useLeft) rawPoints.push(...supportPointsForFoot(item, left));
