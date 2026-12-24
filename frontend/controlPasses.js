@@ -368,17 +368,6 @@
         return Boolean(mesh?.geometry?.morphAttributes?.normal?.length && mesh.morphTargetInfluences?.some((value) => Boolean(Number(value))));
     }
 
-    function registryHasActiveMorphNormals(registry) {
-        return (registry || []).some((item) => {
-            let found = false;
-            item?.root?.traverse?.((mesh) => {
-                if (found || !mesh.isMesh) return;
-                found = meshUsesActiveMorphNormals(mesh);
-            });
-            return found;
-        });
-    }
-
     function renderedMorphState(mesh) {
         const influences = mesh.morphTargetInfluences || [];
         const ranked = influences.map((value, index) => [index, Number(value) || 0]);
@@ -887,7 +876,33 @@
         return hidden;
     }
 
-    function captureLabelPass(renderer, scene, camera, registry, width, height, useMorphNormals = false) {
+    function renderWithMeshMaterials(renderer, scene, camera, registry, createMaterial) {
+        const cache = new Map();
+        const replacements = [];
+        const materialForMesh = (mesh) => {
+            const useMorphNormals = meshUsesActiveMorphNormals(mesh);
+            const key = useMorphNormals ? "morph-normals" : "positions";
+            if (!cache.has(key)) cache.set(key, createMaterial(useMorphNormals));
+            const material = cache.get(key);
+            const count = Array.isArray(mesh.material) ? Math.max(mesh.material.length, 1) : 1;
+            return count > 1 ? Array.from({ length: count }, () => material) : material;
+        };
+        (registry || []).forEach((item) => {
+            item?.root?.traverse?.((object) => {
+                if (!object.isMesh) return;
+                replacements.push([object, object.material]);
+                object.material = materialForMesh(object);
+            });
+        });
+        try {
+            renderer.render(scene, camera);
+        } finally {
+            replacements.forEach(([mesh, material]) => { mesh.material = material; });
+            cache.forEach((material) => material.dispose());
+        }
+    }
+
+    function captureLabelPass(renderer, scene, camera, registry, width, height) {
         if (registry.length > 254) throw new Error("3D Poser control passes support at most 254 objects.");
         const replacements = [];
         const materials = [];
@@ -912,12 +927,13 @@
             color: colorForIndex(index)
         }));
         registry.forEach((item, index) => {
-            const material = makeLabelMaterial(index + 1, useMorphNormals);
-            materials.push(material);
+            const material = makeLabelMaterial(index + 1, false);
+            const morphNormalMaterial = makeLabelMaterial(index + 1, true);
+            materials.push(material, morphNormalMaterial);
             item.root.traverse((child) => {
                 if (!child.isMesh) return;
                 replacements.push([child, child.material]);
-                child.material = material;
+                child.material = meshUsesActiveMorphNormals(child) ? morphNormalMaterial : material;
             });
         });
         const target = new THREE.WebGLRenderTarget(width, height, {
@@ -958,7 +974,6 @@
                 renderer.sortObjects = false;
 
                 const visibleRegistry = registry.filter((item) => item.root && item.root.visible !== false);
-                const useMorphNormals = registryHasActiveMorphNormals(visibleRegistry);
                 const shadedLights = new THREE.Group();
                 shadedLights.name = "__Poser3DShadedControlLights__";
                 const shadedAmbient = new THREE.AmbientLight(0xffffff, 0.72);
@@ -968,32 +983,26 @@
                 shadedFill.position.set(2.0, 1.5, 4.0);
                 shadedLights.add(shadedAmbient, shadedKey, shadedFill);
                 scene.add(shadedLights);
-                scene.overrideMaterial = makeAnimaShadedMaterial(useMorphNormals);
-                renderer.render(scene, camera);
+                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => makeAnimaShadedMaterial(useMorphNormals));
                 const shaded = renderer.domElement.toDataURL("image/png");
-                scene.overrideMaterial.dispose();
-                scene.overrideMaterial = null;
                 scene.remove(shadedLights);
 
                 const range = computeDepthRange(visibleRegistry, camera);
-                scene.overrideMaterial = makeLinearDepthMaterial(range.near, range.far, useMorphNormals);
-                renderer.render(scene, camera);
+                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => makeLinearDepthMaterial(range.near, range.far, useMorphNormals));
                 const depthCanvas = copyRendererCanvas(renderer, width, height);
                 const depth = depthCanvas.toDataURL("image/png");
-                scene.overrideMaterial.dispose();
-                scene.overrideMaterial = null;
 
-                scene.overrideMaterial = new THREE.MeshNormalMaterial();
-                scene.overrideMaterial.skinning = true;
-                scene.overrideMaterial.morphTargets = true;
-                scene.overrideMaterial.morphNormals = useMorphNormals;
-                renderer.render(scene, camera);
+                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => {
+                    const material = new THREE.MeshNormalMaterial();
+                    material.skinning = true;
+                    material.morphTargets = true;
+                    material.morphNormals = useMorphNormals;
+                    return material;
+                });
                 const normalCanvas = copyRendererCanvas(renderer, width, height);
                 const normal = normalCanvas.toDataURL("image/png");
-                scene.overrideMaterial.dispose();
-                scene.overrideMaterial = null;
 
-                const labelPass = captureLabelPass(renderer, scene, camera, visibleRegistry, width, height, useMorphNormals);
+                const labelPass = captureLabelPass(renderer, scene, camera, visibleRegistry, width, height);
                 const lineArt = generateLineArtPass(normalCanvas, depthCanvas, labelPass.canvas, width, height);
                 const spatialObjects = visibleRegistry.map((item) => projectObjectSpatial(item, camera, width, height));
                 labelPass.objects.forEach((entry, index) => {
