@@ -227,7 +227,43 @@ function writeBoneProportions(item, next, manualOffsets = new Map(), manualScale
         applySegmentScale(lowerLegSlot, footSlot, thighSlot, effective.legLength, effective.lowerLegThickness);
         applyUniformEndScale(footSlot, lowerLegSlot, 1, effective.legLength);
     });
+    enforceProportionedLimbLengths(item, effective, manualOffsets, manualScaleRatios, positionBases);
     return { positionBases, scaleBases };
+}
+
+function enforceProportionedLimbLengths(item, effective, manualOffsets, manualScaleRatios, positionBases) {
+    const rig = item.humanoidRig;
+    if (!item?.root || !rig) return;
+    const restScale = rig.rootRestTransform?.scale?.y;
+    const initialScale = Number.isFinite(restScale) && Math.abs(restScale) > 1e-8 ? Math.abs(restScale) : 1;
+    const enforce = (parentSlot, childSlot, restLength, factor) => {
+        if (!Number.isFinite(restLength) || restLength <= 1e-8) return;
+        if (manualOffsets.has(childSlot) || manualScaleRatios.has(parentSlot)) return;
+        const parent = rig.getBone(parentSlot);
+        const child = rig.getBone(childSlot);
+        if (!parent || !child) return;
+        item.root.updateMatrixWorld(true);
+        const rootInverse = item.root.matrixWorld.clone().invert();
+        const parentPosition = parent.getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInverse);
+        const childPosition = child.getWorldPosition(new THREE.Vector3()).applyMatrix4(rootInverse);
+        const currentLength = parentPosition.distanceTo(childPosition);
+        if (currentLength <= 1e-8) return;
+        const desiredLength = (restLength / initialScale) * factor;
+        if (Math.abs(currentLength - desiredLength) <= Math.max(1e-5, desiredLength * 1e-4)) return;
+        child.position.multiplyScalar(desiredLength / currentLength);
+        item.root.updateMatrixWorld(true);
+        positionBases.set(childSlot, child.position.clone());
+    };
+
+    ["Left", "Right"].forEach((side) => {
+        const prefix = side.toLowerCase();
+        const armLengths = rig.restLimbLengths?.[`${prefix}Arm`];
+        const legLengths = rig.restLimbLengths?.[`${prefix}Leg`];
+        enforce(`${side}Arm`, `${side}ForeArm`, armLengths?.upper, effective.armLength);
+        enforce(`${side}ForeArm`, `${side}Hand`, armLengths?.lower, effective.armLength);
+        enforce(`${side}UpLeg`, `${side}Leg`, legLengths?.upper, effective.legLength);
+        enforce(`${side}Leg`, `${side}Foot`, legLengths?.lower, effective.legLength);
+    });
 }
 
 function captureBoneTransforms(rig) {
