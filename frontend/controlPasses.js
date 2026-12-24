@@ -354,6 +354,65 @@
         return `#${color.getHexString()}`;
     }
 
+    const cpuSkinBasePosition = new THREE.Vector3();
+    const cpuSkinBonePosition = new THREE.Vector3();
+    const cpuSkinIndex = new THREE.Vector4();
+    const cpuSkinWeight = new THREE.Vector4();
+    const cpuSkinMatrix = new THREE.Matrix4();
+
+    function meshHasMorphTargets(mesh) {
+        return Boolean(mesh?.geometry?.morphAttributes?.position?.length && mesh.morphTargetInfluences?.length);
+    }
+
+    function morphedVertexPosition(mesh, index, target) {
+        const position = mesh.geometry.attributes.position;
+        const baseX = position.getX(index);
+        const baseY = position.getY(index);
+        const baseZ = position.getZ(index);
+        let x = baseX;
+        let y = baseY;
+        let z = baseZ;
+        const morphs = mesh.geometry.morphAttributes.position || [];
+        const influences = mesh.morphTargetInfluences || [];
+        const count = Math.min(morphs.length, influences.length);
+        for (let morphIndex = 0; morphIndex < count; morphIndex++) {
+            const influence = influences[morphIndex];
+            if (!influence) continue;
+            const morph = morphs[morphIndex];
+            if (mesh.geometry.morphTargetsRelative) {
+                x += morph.getX(index) * influence;
+                y += morph.getY(index) * influence;
+                z += morph.getZ(index) * influence;
+            } else {
+                x += (morph.getX(index) - baseX) * influence;
+                y += (morph.getY(index) - baseY) * influence;
+                z += (morph.getZ(index) - baseZ) * influence;
+            }
+        }
+        return target.set(x, y, z);
+    }
+
+    function meshVertexPosition(mesh, index, target) {
+        morphedVertexPosition(mesh, index, target);
+        if (!mesh.isSkinnedMesh || !mesh.skeleton || !mesh.geometry.attributes.skinIndex || !mesh.geometry.attributes.skinWeight) return target;
+        cpuSkinIndex.fromBufferAttribute(mesh.geometry.attributes.skinIndex, index);
+        cpuSkinWeight.fromBufferAttribute(mesh.geometry.attributes.skinWeight, index);
+        cpuSkinBasePosition.copy(target).applyMatrix4(mesh.bindMatrix);
+        target.set(0, 0, 0);
+        for (let influenceIndex = 0; influenceIndex < 4; influenceIndex++) {
+            const weight = cpuSkinWeight.getComponent(influenceIndex);
+            if (!weight) continue;
+            const boneIndex = cpuSkinIndex.getComponent(influenceIndex);
+            const bone = mesh.skeleton.bones[boneIndex];
+            const inverse = mesh.skeleton.boneInverses[boneIndex];
+            if (!bone || !inverse) continue;
+            cpuSkinMatrix.multiplyMatrices(bone.matrixWorld, inverse);
+            cpuSkinBonePosition.copy(cpuSkinBasePosition).applyMatrix4(cpuSkinMatrix);
+            target.addScaledVector(cpuSkinBonePosition, weight);
+        }
+        return target.applyMatrix4(mesh.bindMatrixInverse);
+    }
+
     function computeDepthRange(registry, camera) {
         camera.updateMatrixWorld(true);
         let near = Infinity;
@@ -368,11 +427,7 @@
                 const position = mesh.geometry.attributes.position;
                 const stride = Math.max(1, Math.floor(position.count / 1500));
                 for (let index = 0; index < position.count; index += stride) {
-                    if (mesh.isSkinnedMesh && typeof mesh.boneTransform === "function") {
-                        mesh.boneTransform(index, vertex);
-                    } else {
-                        vertex.fromBufferAttribute(position, index);
-                    }
+                    meshVertexPosition(mesh, index, vertex);
                     vertex.applyMatrix4(mesh.matrixWorld).applyMatrix4(viewMatrix);
                     const depth = -vertex.z;
                     if (!Number.isFinite(depth)) continue;
@@ -417,11 +472,11 @@
         root.traverse((mesh) => {
             if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
             const position = mesh.geometry.attributes.position;
-            if (mesh.isSkinnedMesh && typeof mesh.boneTransform === "function") {
-                const stride = Math.max(1, Math.ceil(position.count / 20000));
+            if (mesh.isSkinnedMesh || meshHasMorphTargets(mesh)) {
+                const stride = Math.max(1, Math.ceil(position.count / (mesh.isSkinnedMesh ? 20000 : 3000)));
                 approximate = approximate || stride > 1;
                 for (let index = 0; index < position.count; index += stride) {
-                    mesh.boneTransform(index, vertex);
+                    meshVertexPosition(mesh, index, vertex);
                     vertex.applyMatrix4(mesh.matrixWorld);
                     box.expandByPoint(vertex);
                     const depth = -vertex.clone().applyMatrix4(viewMatrix).z;
@@ -550,6 +605,7 @@
             shininess: 34
         });
         material.skinning = true;
+        material.morphTargets = true;
         return material;
     }
 
@@ -559,9 +615,11 @@
             vertexShader: `
                 #include <common>
                 #include <skinning_pars_vertex>
+                #include <morphtarget_pars_vertex>
                 void main() {
                     #include <skinbase_vertex>
                     #include <begin_vertex>
+                    #include <morphtarget_vertex>
                     #include <skinning_vertex>
                     #include <project_vertex>
                 }`,
@@ -570,6 +628,7 @@
                 void main() { gl_FragColor = vec4(labelColor, 1.0); }`
         });
         material.skinning = true;
+        material.morphTargets = true;
         return material;
     }
 
@@ -582,10 +641,12 @@
             vertexShader: `
                 #include <common>
                 #include <skinning_pars_vertex>
+                #include <morphtarget_pars_vertex>
                 varying float vViewZ;
                 void main() {
                     #include <skinbase_vertex>
                     #include <begin_vertex>
+                    #include <morphtarget_vertex>
                     #include <skinning_vertex>
                     #include <project_vertex>
                     vViewZ = -mvPosition.z;
@@ -601,6 +662,7 @@
                 }`
         });
         material.skinning = true;
+        material.morphTargets = true;
         return material;
     }
 
@@ -885,6 +947,7 @@
 
                 scene.overrideMaterial = new THREE.MeshNormalMaterial();
                 scene.overrideMaterial.skinning = true;
+                scene.overrideMaterial.morphTargets = true;
                 renderer.render(scene, camera);
                 const normalCanvas = copyRendererCanvas(renderer, width, height);
                 const normal = normalCanvas.toDataURL("image/png");
