@@ -22,6 +22,7 @@ ASSETS_DIR = REPO_ROOT / "assets"
 DEFAULT_TESTS = [
     "test_render_loop.py",
     "test_lens_postprocess.py",
+    "test_humanoid_rig.py",
     "test_interaction_history.py",
     "test_history_asset_restore.py",
     "test_history_background_restore.py",

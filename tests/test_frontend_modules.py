@@ -90,6 +90,20 @@ class FrontendModulesTests(unittest.TestCase):
             "TextureLoader's successful background callback must request a redraw after assigning scene.background",
         )
 
+    def test_humanoid_rig_foundation_is_loaded_and_scale_safe(self):
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "modules" / "humanoidRig.js").read_text(encoding="utf-8")
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        assets = (FRONTEND_DIR / "modules" / "materialsAndAssets.js").read_text(encoding="utf-8")
+
+        self.assertIn('src="modules/humanoidRig.js?v=', html)
+        self.assertIn("const CANONICAL_SLOTS = [...CORE_SLOTS, ...FINGER_SLOTS];", rig)
+        self.assertIn("polarOrthogonal3(rows)", rig)
+        self.assertIn("captureRestPose(bones, slots, boneToSlot, charLeftWorld, root)", rig)
+        self.assertIn("remap: remapHumanoidRig", rig)
+        self.assertIn("item.humanoidRig = window.Poser3DHumanoidRig?.build?.(rootGroup, item.boneMap)", app)
+        self.assertIn("window.Poser3DHumanoidRig.remap(item.humanoidRig, item.boneMap || {})", assets)
+
 
 if __name__ == "__main__":
     unittest.main()
