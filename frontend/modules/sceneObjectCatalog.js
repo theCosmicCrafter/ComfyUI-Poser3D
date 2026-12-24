@@ -135,12 +135,40 @@
     }
 
     function horizontalFootprint(item) {
+        if (item.isPoserCharacter) {
+            item.root.updateMatrixWorld(true);
+            const position = new THREE.Vector3();
+            let minX = Infinity;
+            let maxX = -Infinity;
+            let minZ = Infinity;
+            let maxZ = -Infinity;
+            item.root.traverse((node) => {
+                if (!node.isBone) return;
+                node.getWorldPosition(position);
+                minX = Math.min(minX, position.x);
+                maxX = Math.max(maxX, position.x);
+                minZ = Math.min(minZ, position.z);
+                maxZ = Math.max(maxZ, position.z);
+            });
+            if (minX <= maxX && minZ <= maxZ) {
+                const skinMargin = 0.1;
+                return {
+                    x: (minX + maxX) * 0.5,
+                    z: (minZ + maxZ) * 0.5,
+                    halfWidth: Math.max((maxX - minX) * 0.5 + skinMargin, 0.28),
+                    halfDepth: Math.max((maxZ - minZ) * 0.5 + skinMargin, 0.28)
+                };
+            }
+        }
         const box = new THREE.Box3().setFromObject(item.root);
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
-        const halfWidth = item.isPoserCharacter ? 0.28 : Math.max(size.x, 0.08) * 0.5;
-        const halfDepth = item.isPoserCharacter ? 0.28 : Math.max(size.z, 0.08) * 0.5;
-        return { x: center.x, z: center.z, halfWidth, halfDepth };
+        return {
+            x: center.x,
+            z: center.z,
+            halfWidth: Math.max(size.x, 0.08) * 0.5,
+            halfDepth: Math.max(size.z, 0.08) * 0.5
+        };
     }
 
     function spawnPosition(asset, options, item, anchorOverride = null) {
