@@ -253,11 +253,25 @@ def main() -> int:
             const solved = window.SkeletonRig.solveDynamicIK(hand, target, 2, 16);
             root.updateMatrixWorld(true);
             const after = hand.getWorldPosition(new THREE.Vector3());
+            const settledUpper = upper.quaternion.toArray();
+            const settledLower = lower.quaternion.toArray();
+            for (let repeat = 0; repeat < 20; repeat += 1) {
+                window.SkeletonRig.solveDynamicIK(hand, target, 2, 16);
+            }
+            root.updateMatrixWorld(true);
+            const quaternionDelta = (beforeArray, quaternion) => beforeArray.reduce((sum, value, index) => (
+                sum + Math.abs(value - quaternion.toArray()[index])
+            ), 0);
             const output = {
                 method: solved.method,
                 analyticError: solved.analytic_error,
                 moved: before.distanceTo(after),
-                error: after.distanceTo(target)
+                error: after.distanceTo(target),
+                repeatError: hand.getWorldPosition(new THREE.Vector3()).distanceTo(target),
+                upperRepeatDelta: quaternionDelta(settledUpper, upper.quaternion),
+                lowerRepeatDelta: quaternionDelta(settledLower, lower.quaternion),
+                upperQuaternionLength: upper.quaternion.length(),
+                lowerQuaternionLength: lower.quaternion.length()
             };
             scene.remove(root);
             window.SkeletonRig.setAnatomicalLimitsEnabled(false);
@@ -267,6 +281,11 @@ def main() -> int:
         assert math.isinf(result["zero_length_fallback"]["analyticError"]), result["zero_length_fallback"]
         assert result["zero_length_fallback"]["moved"] > 0.5, result["zero_length_fallback"]
         assert result["zero_length_fallback"]["error"] < 0.001, result["zero_length_fallback"]
+        assert result["zero_length_fallback"]["repeatError"] < 0.001, result["zero_length_fallback"]
+        assert result["zero_length_fallback"]["upperRepeatDelta"] < 1e-12, result["zero_length_fallback"]
+        assert result["zero_length_fallback"]["lowerRepeatDelta"] < 1e-12, result["zero_length_fallback"]
+        assert abs(result["zero_length_fallback"]["upperQuaternionLength"] - 1) < 1e-12, result["zero_length_fallback"]
+        assert abs(result["zero_length_fallback"]["lowerQuaternionLength"] - 1) < 1e-12, result["zero_length_fallback"]
 
         result["zero_length_limited_chain"] = page.evaluate("""() => {
             const item = builtInCharacters()[0];

@@ -888,19 +888,26 @@
                 effectorPos.setFromMatrixPosition(effectorBone.matrixWorld);
                 jointPos.setFromMatrixPosition(joint.matrixWorld);
 
-                vEffector.subVectors(effectorPos, jointPos).normalize();
-                vTarget.subVectors(target, jointPos).normalize();
+                vEffector.subVectors(effectorPos, jointPos);
+                vTarget.subVectors(target, jointPos);
+                if (vEffector.lengthSq() < 1e-12 || vTarget.lengthSq() < 1e-12) continue;
+                vEffector.normalize();
+                vTarget.normalize();
 
                 var angle = vEffector.angleTo(vTarget);
                 if (angle > 0.0001) {
-                    axis.crossVectors(vEffector, vTarget).normalize();
+                    axis.crossVectors(vEffector, vTarget);
+                    if (axis.lengthSq() < 1e-12) continue;
+                    axis.normalize();
                     var invRot = joint.parent
                         ? joint.parent.matrixWorld.clone().extractRotation(joint.parent.matrixWorld).invert()
                         : new THREE.Matrix4();
                     axis.transformDirection(invRot);
+                    if (axis.lengthSq() < 1e-12) continue;
+                    axis.normalize();
                     var step = Math.min(angle, 0.5);
-                    q.setFromAxisAngle(axis, step);
-                    joint.quaternion.multiplyQuaternions(q, joint.quaternion);
+                    q.setFromAxisAngle(axis, step).normalize();
+                    joint.quaternion.multiplyQuaternions(q, joint.quaternion).normalize();
                     joint.updateMatrixWorld(true);
                 }
             }
