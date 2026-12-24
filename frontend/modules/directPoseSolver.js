@@ -484,8 +484,15 @@
             const pole = poleTarget.clone().sub(rootPos);
             pole.addScaledVector(axis, -pole.dot(axis));
             if (pole.lengthSq() < 1e-8) return;
-            if (solveTwoBoneIK(root, mid, end, endPos, pole.normalize())) {
+            const desiredPole = pole.normalize().clone();
+            const poleDotTolerance = Math.cos(THREE.MathUtils.degToRad(1));
+            for (let iteration = 0; iteration < 5; iteration += 1) {
+                if (!solveTwoBoneIK(root, mid, end, endPos, desiredPole)) return;
                 correctFixedEndEffector(root, mid, end, endPos, session.root);
+                session.root?.updateMatrixWorld?.(true);
+                const endError = endPos.distanceTo(boneWorldPosition(end));
+                const actualPole = currentPoleDirection(rootPos, boneWorldPosition(mid), endPos);
+                if (endError < 2e-5 && actualPole.dot(desiredPole) > poleDotTolerance) return;
             }
         }
 

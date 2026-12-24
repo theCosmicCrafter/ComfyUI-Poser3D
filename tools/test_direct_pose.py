@@ -179,9 +179,18 @@ def main():
                 const target = startMid.clone();
                 target.y += 0.17;
                 window.Poser3DDirectPose.solveFrame(session, target, { mirrorMode: false });
+                const rootPos = upper.getWorldPosition(new THREE.Vector3());
+                const axis = startEnd.clone().sub(rootPos).normalize();
+                const poleDirection = (point) => {
+                    const direction = point.clone().sub(rootPos);
+                    direction.addScaledVector(axis, -direction.dot(axis));
+                    return direction.normalize();
+                };
+                const finalMid = mid.getWorldPosition(new THREE.Vector3());
                 return {
                     handError: end.getWorldPosition(new THREE.Vector3()).distanceTo(startEnd),
-                    elbowMotion: mid.getWorldPosition(new THREE.Vector3()).distanceTo(startMid)
+                    elbowMotion: finalMid.distanceTo(startMid),
+                    poleDot: poleDirection(finalMid).dot(poleDirection(target))
                 };
             };
             const results = [
@@ -196,6 +205,7 @@ def main():
         for case in scaled_pole:
             assert case["handError"] < 0.001, scaled_pole
             assert case["elbowMotion"] > 0.008, scaled_pole
+            assert case["poleDot"] > 0.99984, scaled_pole  # within about one degree
 
         # A contact-pinned foot stays planted while the hips are dragged.
         page.evaluate("() => window.SkeletonRig.resetAll()")
