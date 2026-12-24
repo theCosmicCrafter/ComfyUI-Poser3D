@@ -805,7 +805,10 @@ function applyBonePose(root, bones) {
         applied += 1;
     });
     const ownerItem = sceneRegistry.find((entry) => entry.root === root);
-    if (ownerItem) ownerItem.proportionPositionBase = null;
+    if (ownerItem) {
+        ownerItem.proportionPositionBase = null;
+        ownerItem.proportionScaleBase = null;
+    }
     if (applied) {
         root.updateMatrixWorld(true);
         markSceneDirty();

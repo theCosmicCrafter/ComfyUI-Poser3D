@@ -117,6 +117,27 @@ def main():
         }""")
         assert sorted(thickness_probe["ratios"])[1] > 1.15, thickness_probe
 
+        manual_scale = page.evaluate("""() => {
+            const item = window.__propItem;
+            const bone = item.humanoidRig.getBone('LeftForeArm');
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            bone.scale.set(1.11, 1.07, 1.13);
+            item.root.updateMatrixWorld(true);
+            window.Poser3DProportions.apply(item, { height: 1.2 }, { force: true, markDirty: false });
+            const afterHeight = bone.scale.toArray();
+            const scene = JSON.parse(JSON.stringify(window.Poser3DSceneMetadata.build('manual-scale-restore')));
+            bone.scale.set(1, 1, 1);
+            item.root.updateMatrixWorld(true);
+            restoreSceneState(scene);
+            const restored = bone.scale.toArray();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            return { afterHeight, restored, expected: [1.11, 1.07, 1.13] };
+        }""")
+        for actual, expected in zip(manual_scale["afterHeight"], manual_scale["expected"]):
+            close_enough(actual, expected, 0.0002, "manual bone scale survives height edit", manual_scale)
+        for actual, expected in zip(manual_scale["restored"], manual_scale["expected"]):
+            close_enough(actual, expected, 0.0002, "manual bone scale survives exact restore", manual_scale)
+
         legacy_thickness = page.evaluate("""() => {
             const item = window.__propItem;
             window.Poser3DProportions.reset(item, { force: true, markDirty: false });
@@ -194,6 +215,60 @@ def main():
         close_enough(reset_persistence["before"]["upperArm"] / rest["upperArm"], 1.3, 0.035, "pre-reset arm", reset_persistence)
         close_enough(reset_persistence["after"]["upperArm"] / rest["upperArm"], 1.3, 0.035, "post-reset arm persistence", reset_persistence)
         close_enough(reset_persistence["reset"]["upperArm"] / rest["upperArm"], 1.0, 0.025, "final arm reset", reset_persistence)
+
+        selective_reset_setup = page.evaluate("""() => {
+            const item = window.__propItem;
+            const rig = item.humanoidRig;
+            setActiveItem(item);
+            window.SkeletonRig.show();
+            window.SkeletonRig.resetAll();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            window.Poser3DProportions.apply(item, { armLength: 1.3, legLength: 1.2 }, { force: true, markDirty: false });
+            rig.getBone('LeftArm').position.x += 0.017;
+            rig.getBone('LeftLeg').position.x += 0.013;
+            item.root.updateMatrixWorld(true);
+            const upperArm = rig.getBone('LeftArm').getWorldPosition(new THREE.Vector3());
+            const forearm = rig.getBone('LeftForeArm').getWorldPosition(new THREE.Vector3());
+            const world = upperArm.lerp(forearm, 0.35);
+            const projected = world.project(camera);
+            const rect = renderer.domElement.getBoundingClientRect();
+            return {
+                x: rect.left + (projected.x + 1) * 0.5 * rect.width,
+                y: rect.top + (1 - projected.y) * 0.5 * rect.height
+            };
+        }""")
+        page.mouse.click(selective_reset_setup["x"], selective_reset_setup["y"])
+        page.wait_for_timeout(100)
+        assert page.evaluate("() => window.SkeletonRig.getSelectedBoneName()") == "upperarm_l"
+        selective_before = page.evaluate("""() => {
+            const item = window.__propItem;
+            const rig = item.humanoidRig;
+            const offset = (slot) => {
+                const base = item.proportionPositionBase[slot];
+                const position = rig.getBone(slot).position;
+                return [position.x - base[0], position.y - base[1], position.z - base[2]];
+            };
+            return { arm: offset('LeftArm'), leg: offset('LeftLeg') };
+        }""")
+        close_enough(selective_before["arm"][0], 0.017, 0.0002, "selected bone manual translation before reset", selective_before)
+        close_enough(selective_before["leg"][0], 0.013, 0.0002, "other bone manual translation before reset", selective_before)
+        page.click("#bcp-reset-btn", force=True)
+        page.wait_for_timeout(100)
+        selective_after = page.evaluate("""() => {
+            const item = window.__propItem;
+            const rig = item.humanoidRig;
+            const offset = (slot) => {
+                const base = item.proportionPositionBase[slot];
+                const position = rig.getBone(slot).position;
+                return [position.x - base[0], position.y - base[1], position.z - base[2]];
+            };
+            const result = { arm: offset('LeftArm'), leg: offset('LeftLeg') };
+            window.SkeletonRig.resetAll();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            return result;
+        }""")
+        close_enough(selective_after["arm"][0], 0.0, 0.0002, "selected bone manual translation reset", selective_after)
+        close_enough(selective_after["leg"][0], 0.013, 0.0002, "other bone manual translation survives selected reset", selective_after)
 
         height_child = page.evaluate("""() => {
             const item = window.__propItem;

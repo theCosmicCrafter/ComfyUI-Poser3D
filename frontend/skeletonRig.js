@@ -2466,7 +2466,7 @@
             selectedBoneB.rotation.set(0, 0, 0);
             selectedBoneB.scale.set(1, 1, 1);
         }
-        reapplyActiveProportions();
+        reapplyActiveProportions(selectedBoneB);
         selectedBoneB.updateMatrixWorld(true);
         propagateBoneChange();
         if (typeof showStatus === "function") showStatus("Bone B reset");
@@ -2522,10 +2522,13 @@
     // RESET — Restore original pose
     // ============================================================
 
-    function reapplyActiveProportions() {
+    function reapplyActiveProportions(resetBone = null) {
         if (typeof activeItem === "undefined" || !activeItem) return;
         if (!window.Poser3DProportions?.isCustomized?.(activeItem)) return;
-        window.Poser3DProportions.apply(activeItem, {}, { force: true, markDirty: false, preserveManualPositions: false });
+        const options = { force: true, markDirty: false, preserveManualPositions: resetBone !== null };
+        const resetSlot = resetBone ? activeItem.humanoidRig?.boneToSlot?.get(resetBone) : null;
+        if (resetSlot) options.excludeManualSlots = [resetSlot];
+        window.Poser3DProportions.apply(activeItem, {}, options);
     }
 
     function resetSelectedBone() {
@@ -2541,7 +2544,7 @@
             selectedBone.scale.set(1, 1, 1);
         }
         if (isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
-        reapplyActiveProportions();
+        reapplyActiveProportions(selectedBone);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("Bone reset");
