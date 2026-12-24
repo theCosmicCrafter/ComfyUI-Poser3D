@@ -467,7 +467,7 @@
                 }
             }
         }
-        if (!options.anatomicalLimits && noOpError < 1e-5 && orientationSettled && poleSettled) {
+        if (noOpError < 1e-5 && orientationSettled && poleSettled) {
             return {
                 ok: true,
                 method: "analytic",
