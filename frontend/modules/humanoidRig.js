@@ -978,6 +978,7 @@
         return {
             root,
             rootRestTransform: captureObjectTransform(root),
+            rootRestMatrixWorld: root.matrixWorld.clone(),
             slots,
             boneToSlot,
             validation,
