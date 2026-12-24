@@ -2,6 +2,7 @@
 """Browser integration regression for opt-in anatomical joint limits."""
 import argparse
 import json
+import math
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -229,6 +230,43 @@ def main() -> int:
         }""")
         assert result["limited_dynamic_fallback"]["method"] == "analytic", result["limited_dynamic_fallback"]
         assert result["limited_dynamic_fallback"]["atLimit"] is True, result["limited_dynamic_fallback"]
+
+        result["zero_length_fallback"] = page.evaluate("""() => {
+            window.SkeletonRig.setAnatomicalLimitsEnabled(true);
+            const root = new THREE.Group();
+            const upper = new THREE.Bone();
+            upper.name = 'zeroUpper';
+            upper.position.set(0, 1, 0);
+            const lower = new THREE.Bone();
+            lower.name = 'zeroLower';
+            lower.position.set(0.4, 0, 0);
+            const hand = new THREE.Bone();
+            hand.name = 'zeroHand';
+            hand.position.set(0, 0, 0);
+            upper.add(lower);
+            lower.add(hand);
+            root.add(upper);
+            scene.add(root);
+            root.updateMatrixWorld(true);
+            const before = hand.getWorldPosition(new THREE.Vector3());
+            const target = new THREE.Vector3(0, 1.4, 0);
+            const solved = window.SkeletonRig.solveDynamicIK(hand, target, 2, 16);
+            root.updateMatrixWorld(true);
+            const after = hand.getWorldPosition(new THREE.Vector3());
+            const output = {
+                method: solved.method,
+                analyticError: solved.analytic_error,
+                moved: before.distanceTo(after),
+                error: after.distanceTo(target)
+            };
+            scene.remove(root);
+            window.SkeletonRig.setAnatomicalLimitsEnabled(false);
+            return output;
+        }""")
+        assert result["zero_length_fallback"]["method"] == "iterative-fallback", result["zero_length_fallback"]
+        assert math.isinf(result["zero_length_fallback"]["analyticError"]), result["zero_length_fallback"]
+        assert result["zero_length_fallback"]["moved"] > 0.5, result["zero_length_fallback"]
+        assert result["zero_length_fallback"]["error"] < 0.001, result["zero_length_fallback"]
 
         result["ik_effector_clamp"] = page.evaluate("""() => {
             const item = builtInCharacters()[0];
