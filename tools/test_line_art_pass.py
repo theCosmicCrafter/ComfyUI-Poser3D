@@ -102,6 +102,27 @@ def main():
         mean_delta = float(np.abs(posed_line.astype(np.float32) - line.astype(np.float32)).mean())
         assert mean_delta > 1.0, mean_delta
 
+        page.evaluate("""() => {
+            const back = window.Poser3DPrimitives.add('box', { announce: false, markDirty: false });
+            const front = window.Poser3DPrimitives.add('box', { announce: false, markDirty: false });
+            back.root.position.set(-0.18, 0, 0);
+            front.root.position.set(0.18, 0, 0.55);
+        }""")
+        overlap_pack = capture(page)
+        overlap_line = decode_pass(overlap_pack, "line_art")
+        overlap_labels = decode_pass(overlap_pack, "label_id")[:, :, 0]
+        overlap_dark = dilate(overlap_line.mean(axis=2) < 128, 1)
+        overlap_boundary = np.zeros(overlap_labels.shape, dtype=bool)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            center = overlap_labels[1:-1, 1:-1]
+            neighbor = overlap_labels[1 + dy:255 + dy, 1 + dx:255 + dx]
+            shifted = ((center == 2) & (neighbor == 3)) | ((center == 3) & (neighbor == 2))
+            overlap_boundary[1:-1, 1:-1] |= shifted
+        boundary_count = int(overlap_boundary.sum())
+        assert boundary_count > 50, boundary_count
+        boundary_coverage = float((overlap_boundary & overlap_dark).sum() / boundary_count)
+        assert boundary_coverage > 0.85, boundary_coverage
+
         assert not errors, errors
         browser.close()
 
