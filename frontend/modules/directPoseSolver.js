@@ -250,7 +250,13 @@
                 });
                 bone.quaternion.normalize();
                 const nextError = worldQuatErrorVector(desiredWorldQuat, measureWorldQuat()).length();
-                if (nextError < errorLength) accepted = true;
+                if (nextError < errorLength) {
+                    accepted = true;
+                    if (nextError < bestError) {
+                        bestError = nextError;
+                        bestQuaternion = bone.quaternion.clone();
+                    }
+                }
             });
             if (!accepted) {
                 bone.quaternion.copy(baseQuaternion);
