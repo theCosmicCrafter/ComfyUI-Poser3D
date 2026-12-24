@@ -271,6 +271,37 @@ def main():
         assert anchor_placement["distSecond"] < anchor_placement["distFirst"], anchor_placement
         anchor_page.close()
 
+        rotated_page = browser.new_page(viewport={"width": 1000, "height": 700})
+        rotated_page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        rotated_page.on("pageerror", lambda e: errors.append(str(e)))
+        rotated_page.goto(base_url + "/poser3d_ui/index.html?scene-object-rotated=1", timeout=90000)
+        rotated_page.wait_for_load_state("networkidle", timeout=90000)
+        if rotated_page.locator("#btn-quickstart-close").count():
+            rotated_page.click("#btn-quickstart-close", force=True)
+        rotated_page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
+        rotated_bed = rotated_page.evaluate("""async () => {
+            const character = builtInCharacters()[0];
+            character.root.rotation.y = 75 * Math.PI / 180;
+            character.root.updateMatrixWorld(true);
+            const bed = await window.Poser3DSceneObjects.spawn('03_beds/bed_loft');
+            const bounds = new THREE.Box3().setFromObject(bed.root);
+            const overlappingBones = [];
+            character.root.traverse((node) => {
+                if (!node.isBone) return;
+                const point = node.getWorldPosition(new THREE.Vector3());
+                if (point.x >= bounds.min.x && point.x <= bounds.max.x &&
+                        point.z >= bounds.min.z && point.z <= bounds.max.z) {
+                    overlappingBones.push(node.name);
+                }
+            });
+            return {
+                bed: bed.root.position.toArray(),
+                overlappingBones
+            };
+        }""")
+        assert not rotated_bed["overlappingBones"], rotated_bed
+        rotated_page.close()
+
         result = {
             "catalog": catalog,
             "spawned": spawned,
