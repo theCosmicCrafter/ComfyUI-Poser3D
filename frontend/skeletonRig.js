@@ -1268,6 +1268,9 @@
         } catch (error) {
             // Pointer capture may already be released by the browser.
         }
+        if (!cancelled && directPress.changed && directPress.descriptor && directPress.descriptor.kind === "finger") {
+            invalidateAdvancedHandBaselines();
+        }
         if (transformCtrl && directPress.transformWasEnabled) transformCtrl.enabled = true;
         directPress = null;
         controls.enabled = true;
@@ -1432,6 +1435,7 @@
         transformCtrl.addEventListener("mouseUp", function () {
             isDraggingGizmo = false;
             controls.enabled = true;
+            if (gizmoDragChanged && isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
         });
 
         transformCtrl.addEventListener("change", function () {
@@ -2185,6 +2189,7 @@
             applyToSecondaryBone(vx, vy, vz);
         }
 
+        if (isAdvancedHandBone(selectedBone) || isAdvancedHandBone(selectedBoneB)) invalidateAdvancedHandBaselines();
         propagateBoneChange();
     }
 
@@ -2528,6 +2533,7 @@
             selectedBone.rotation.set(0, 0, 0);
             selectedBone.scale.set(1, 1, 1);
         }
+        if (isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("Bone reset");
@@ -3216,10 +3222,34 @@
         return store || null;
     }
 
+    function resetAdvancedHandStateValues() {
+        var states = advancedHandStates();
+        var fresh = freshAdvancedHandStates();
+        ["left", "right"].forEach(function (handSide) {
+            states[handSide].palmSpread = 0;
+            Object.keys(fresh[handSide].curl).forEach(function (finger) {
+                states[handSide].curl[finger] = fresh[handSide].curl[finger];
+                states[handSide].spread[finger] = fresh[handSide].spread[finger];
+            });
+        });
+        ["hand-state-curl", "hand-state-spread", "hand-state-palm"].forEach(function (id) {
+            var input = document.getElementById(id);
+            if (input) input.value = "0";
+        });
+    }
+
     function invalidateAdvancedHandBaselines() {
         var key = advancedHandRootKey();
         if (key && advancedHandBaselinesByRoot) advancedHandBaselinesByRoot.delete(key);
         fallbackAdvancedHandBaselines = null;
+        resetAdvancedHandStateValues();
+    }
+
+    function isAdvancedHandBone(bone) {
+        var rig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
+        var slot = bone && rig && rig.boneToSlot ? rig.boneToSlot.get(bone) : null;
+        if (slot) return /^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)[123]$/.test(slot);
+        return /^(left|right)hand(thumb|index|middle|ring|pinky)[123]$/i.test(bone && bone.name || "");
     }
 
     function captureAdvancedHandBaseline(rig, side) {
@@ -3488,6 +3518,7 @@
             }
         });
 
+        invalidateAdvancedHandBaselines();
         propagateBoneChange();
         syncIKTargets();
         updateSlidersFromBone();
@@ -3909,6 +3940,7 @@
         if (currentModel) currentModel.updateMatrixWorld(true);
         skeletonBones.forEach(function (bone) { bone.updateMatrixWorld(true); });
         forceSkeletonUpdate();
+        invalidateAdvancedHandBaselines();
         if (selectedBone) updateSlidersFromBone();
         return true;
     }
@@ -3989,6 +4021,7 @@
             if (options.saveAs && currentModelName) {
                 saveCurrentPose(String(options.saveAs));
             }
+            invalidateAdvancedHandBaselines();
             propagateBoneChange();
             syncIKTargets();
             updateSlidersFromBone();
