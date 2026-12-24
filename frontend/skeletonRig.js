@@ -3695,7 +3695,8 @@
                 scl: [bone.scale.x, bone.scale.y, bone.scale.z]
             };
         });
-        return window.Poser3DPoseTransfer.buildSinglePosePayload(name || currentModelName || "Custom pose", bones);
+        var poseRig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
+        return window.Poser3DPoseTransfer.buildSinglePosePayload(name || currentModelName || "Custom pose", bones, poseRig);
     }
 
     function exportPoseLibraryJSON() {
@@ -3731,17 +3732,32 @@
             if (skeletonBones.length === 0) return { ok: false, reason: "no-skeleton", error: "No active skeleton." };
             var byName = new Map(skeletonBones.map(function (bone) { return [bone.name || bone.uuid, bone]; }));
             var applied = 0;
-            Object.keys(parsed.bones).forEach(function (boneName) {
-                var bone = byName.get(boneName);
-                var data = parsed.bones[boneName];
-                if (!bone || !data) return;
-                bone.position.set(data.pos[0], data.pos[1], data.pos[2]);
-                bone.rotation.set(data.rot[0], data.rot[1], data.rot[2], data.rot[3] || "XYZ");
-                bone.scale.set(data.scl[0], data.scl[1], data.scl[2]);
-                bone.updateMatrixWorld(true);
-                applied++;
-            });
-            if (!applied) return { ok: false, reason: "no-matching-bones", error: "No bone names matched the active skeleton." };
+            var transferMethod = "exact";
+            var rawNames = parsed.bones ? Object.keys(parsed.bones) : [];
+            var rawMatches = rawNames.filter(function (boneName) { return byName.has(boneName); }).length;
+            var rawCoverage = rawNames.length ? rawMatches / rawNames.length : 0;
+            var poseRig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
+            if (parsed.canonical && poseRig && (!parsed.bones || rawCoverage < 0.5)) {
+                var canonicalResult = window.Poser3DPoseTransfer.applyCanonicalPose(poseRig, parsed.canonical);
+                if (canonicalResult.ok) {
+                    applied = canonicalResult.applied;
+                    transferMethod = "canonical";
+                }
+            }
+            if (!applied && parsed.bones) {
+                rawNames.forEach(function (boneName) {
+                    var bone = byName.get(boneName);
+                    var data = parsed.bones[boneName];
+                    if (!bone || !data) return;
+                    bone.position.set(data.pos[0], data.pos[1], data.pos[2]);
+                    bone.rotation.set(data.rot[0], data.rot[1], data.rot[2], data.rot[3] || "XYZ");
+                    bone.scale.set(data.scl[0], data.scl[1], data.scl[2]);
+                    bone.updateMatrixWorld(true);
+                    applied++;
+                });
+                transferMethod = "exact";
+            }
+            if (!applied) return { ok: false, reason: "no-matching-bones", error: "No bone names or canonical slots matched the active skeleton." };
             if (options.saveAs && currentModelName) {
                 saveCurrentPose(String(options.saveAs));
             }
@@ -3749,7 +3765,7 @@
             syncIKTargets();
             updateSlidersFromBone();
             if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
-            return { ok: true, kind: "pose", name: parsed.name, applied_bones: applied };
+            return { ok: true, kind: "pose", name: parsed.name, applied_bones: applied, method: transferMethod };
         }
 
         if (parsed.kind === "library") {
