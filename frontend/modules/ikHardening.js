@@ -342,6 +342,38 @@
         return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).normalize();
     }
 
+    function hingedCanonicalOrientation(direction, hingeWorld, frame, isKnee) {
+        const canonical = basisQuaternion(hingeWorld, direction, new THREE.Quaternion());
+        if (frame?.hingeAxisCanonical) {
+            const hingeFrom = new THREE.Vector3(
+                frame.hingeAxisCanonical.x,
+                0,
+                frame.hingeAxisCanonical.z
+            );
+            if (hingeFrom.lengthSq() > 1e-6) {
+                hingeFrom.normalize();
+                const hingeTo = new THREE.Vector3(isKnee ? -1 : 1, 0, 0);
+                const align = safeSetFromUnitVectors(hingeFrom, hingeTo, new THREE.Quaternion());
+                canonical.multiply(align).normalize();
+            }
+        }
+        return canonical;
+    }
+
+    function canonicalRollAngle(neutralCanonical, actualCanonical) {
+        const relative = neutralCanonical.clone().invert().multiply(actualCanonical).normalize();
+        if (relative.w < 0) relative.set(-relative.x, -relative.y, -relative.z, -relative.w);
+        return Math.atan2(
+            2 * (relative.w * relative.y + relative.x * relative.z),
+            1 - 2 * (relative.y * relative.y + relative.x * relative.x)
+        );
+    }
+
+    function applyCanonicalRoll(canonical, angle) {
+        if (!Number.isFinite(angle) || Math.abs(angle) < 1e-8) return canonical;
+        return canonical.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle)).normalize();
+    }
+
     function canonicalLimbSolve(upperBone, lowerBone, targetBundle, slots, adapter) {
         const rootFrame = adapter?.getFrame?.(slots[0]) || adapter?.getSlotFrame?.(slots[0]);
         const midFrame = adapter?.getFrame?.(slots[1]) || adapter?.getSlotFrame?.(slots[1]);
@@ -354,24 +386,38 @@
         if (hingeWorld.lengthSq() < 1e-8) hingeWorld.set(1, 0, 0);
         else hingeWorld.normalize();
 
-        const upperCanonical = basisQuaternion(hingeWorld, targetBundle.upperDirection, new THREE.Quaternion());
+        let upperRoll = 0;
+        let lowerRoll = 0;
+        if (typeof adapter.getCanonicalWorldQuaternion === "function" && targetBundle.current) {
+            const current = targetBundle.current;
+            const currentHinge = new THREE.Vector3().crossVectors(current.pole, current.axis);
+            if (isKnee) currentHinge.negate();
+            if (currentHinge.lengthSq() > 1e-8) {
+                currentHinge.normalize();
+                const upperNeutral = hingedCanonicalOrientation(current.upperDirection, currentHinge, rootFrame, isKnee);
+                const lowerNeutral = hingedCanonicalOrientation(current.lowerDirection, currentHinge, midFrame, isKnee);
+                upperRoll = canonicalRollAngle(
+                    upperNeutral,
+                    adapter.getCanonicalWorldQuaternion(slots[0], upperBone, new THREE.Quaternion())
+                );
+                lowerRoll = canonicalRollAngle(
+                    lowerNeutral,
+                    adapter.getCanonicalWorldQuaternion(slots[1], lowerBone, new THREE.Quaternion())
+                );
+            }
+        }
+
+        const upperCanonical = applyCanonicalRoll(
+            hingedCanonicalOrientation(targetBundle.upperDirection, hingeWorld, rootFrame, isKnee),
+            upperRoll
+        );
         setter.call(adapter, slots[0], upperBone, upperCanonical);
         upperBone.updateMatrixWorld(true);
 
-        const lowerCanonical = basisQuaternion(hingeWorld, targetBundle.lowerDirection, new THREE.Quaternion());
-        if (midFrame.hingeAxisCanonical) {
-            const hingeFrom = new THREE.Vector3(
-                midFrame.hingeAxisCanonical.x,
-                0,
-                midFrame.hingeAxisCanonical.z
-            );
-            if (hingeFrom.lengthSq() > 1e-6) {
-                hingeFrom.normalize();
-                const hingeTo = new THREE.Vector3(isKnee ? -1 : 1, 0, 0);
-                const align = safeSetFromUnitVectors(hingeFrom, hingeTo, new THREE.Quaternion());
-                lowerCanonical.multiply(align).normalize();
-            }
-        }
+        const lowerCanonical = applyCanonicalRoll(
+            hingedCanonicalOrientation(targetBundle.lowerDirection, hingeWorld, midFrame, isKnee),
+            lowerRoll
+        );
         setter.call(adapter, slots[1], lowerBone, lowerCanonical);
         lowerBone.updateMatrixWorld(true);
         return true;
@@ -466,11 +512,26 @@
         else lowerDirection.normalize();
 
         const adapter = humanoidRig?.adapter || humanoidRig?.rigAdapter || null;
+        const currentAxis = endPos.clone().sub(rootPos);
+        if (currentAxis.lengthSq() > 1e-10) currentAxis.normalize();
+        else currentAxis.copy(axis);
+        const currentUpperDirection = midPos.clone().sub(rootPos);
+        if (currentUpperDirection.lengthSq() > 1e-10) currentUpperDirection.normalize();
+        else currentUpperDirection.copy(upperDirection);
+        const currentLowerDirection = endPos.clone().sub(midPos);
+        if (currentLowerDirection.lengthSq() > 1e-10) currentLowerDirection.normalize();
+        else currentLowerDirection.copy(lowerDirection);
         const canonical = slots && canonicalLimbSolve(upperBone, lowerBone, {
             axis,
             pole,
             upperDirection,
-            lowerDirection
+            lowerDirection,
+            current: {
+                axis: currentAxis,
+                pole: fallbackPole,
+                upperDirection: currentUpperDirection,
+                lowerDirection: currentLowerDirection
+            }
         }, slots, adapter);
 
         if (!canonical) {

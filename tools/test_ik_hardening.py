@@ -60,6 +60,72 @@ def main() -> int:
         assert result["scaled_exactness"]["solved"]["canonical"] is True, result["scaled_exactness"]
         assert result["scaled_exactness"]["error"] < 0.001, result["scaled_exactness"]
 
+        result["forearm_twist_preserved"] = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            const adapter = rig.adapter;
+            const upper = rig.getBone('LeftArm');
+            const mid = rig.getBone('LeftForeArm');
+            const end = rig.getBone('LeftHand');
+            function basisQuaternion(xAxis, yAxis) {
+                const x = xAxis.clone().normalize();
+                const y = yAxis.clone().normalize();
+                const z = new THREE.Vector3().crossVectors(x, y).normalize();
+                x.crossVectors(y, z).normalize();
+                return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).normalize();
+            }
+            function hingedOrientation(direction, hinge) {
+                const frame = rig.frames.LeftForeArm;
+                const out = basisQuaternion(hinge, direction);
+                const from = new THREE.Vector3(frame.hingeAxisCanonical.x, 0, frame.hingeAxisCanonical.z).normalize();
+                out.multiply(new THREE.Quaternion().setFromUnitVectors(from, new THREE.Vector3(1, 0, 0))).normalize();
+                return out;
+            }
+            function rollDeg(neutral, actual) {
+                const relative = neutral.clone().invert().multiply(actual).normalize();
+                if (relative.w < 0) relative.set(-relative.x, -relative.y, -relative.z, -relative.w);
+                return Math.atan2(
+                    2 * (relative.w * relative.y + relative.x * relative.z),
+                    1 - 2 * (relative.y * relative.y + relative.x * relative.x)
+                ) * 180 / Math.PI;
+            }
+            function measureTwist() {
+                item.root.updateMatrixWorld(true);
+                const root = upper.getWorldPosition(new THREE.Vector3());
+                const middle = mid.getWorldPosition(new THREE.Vector3());
+                const endPos = end.getWorldPosition(new THREE.Vector3());
+                const axis = endPos.clone().sub(root).normalize();
+                const lowerDirection = endPos.clone().sub(middle).normalize();
+                const pole = window.Poser3DIKHardening.currentPoleDirection(root, middle, endPos);
+                const hinge = new THREE.Vector3().crossVectors(pole, axis).normalize();
+                return rollDeg(
+                    hingedOrientation(lowerDirection, hinge),
+                    adapter.getCanonicalWorldQuaternion('LeftForeArm', mid, new THREE.Quaternion())
+                );
+            }
+            window.SkeletonRig.resetAll();
+            item.root.updateMatrixWorld(true);
+            const base = adapter.getCanonicalWorldQuaternion('LeftForeArm', mid, new THREE.Quaternion());
+            adapter.setBoneFromCanonicalWorldQuaternion(
+                'LeftForeArm',
+                mid,
+                base.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(35)))
+            );
+            item.root.updateMatrixWorld(true);
+            const before = measureTwist();
+            const target = end.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.025, 0.01, 0.005));
+            const solved = window.SkeletonRig.solveDynamicIK(end, target, 3, 12);
+            item.root.updateMatrixWorld(true);
+            const after = measureTwist();
+            const error = end.getWorldPosition(new THREE.Vector3()).distanceTo(target);
+            window.SkeletonRig.resetAll();
+            return { before, after, error, canonical: solved.canonical };
+        }""")
+        assert result["forearm_twist_preserved"]["before"] > 34.0, result["forearm_twist_preserved"]
+        assert abs(result["forearm_twist_preserved"]["after"] - result["forearm_twist_preserved"]["before"]) < 0.25, result["forearm_twist_preserved"]
+        assert result["forearm_twist_preserved"]["error"] < 0.001, result["forearm_twist_preserved"]
+        assert result["forearm_twist_preserved"]["canonical"] is True, result["forearm_twist_preserved"]
+
         result["pole_continuity"] = page.evaluate("""() => {
             const item = builtInCharacters()[0];
             const rig = item.humanoidRig;
