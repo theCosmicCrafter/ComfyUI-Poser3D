@@ -349,7 +349,8 @@
                 {
                     humanoidRig: solveOptions?.humanoidRig || null,
                     updateRoot: solveOptions?.updateRoot || upperBone,
-                    effectorWorldQuat: solveOptions?.effectorWorldQuat || null
+                    effectorWorldQuat: solveOptions?.effectorWorldQuat || null,
+                    anatomicalLimits: window.SkeletonRig?.isAnatomicalLimitsEnabled?.() === true
                 }
             ).ok;
         }
