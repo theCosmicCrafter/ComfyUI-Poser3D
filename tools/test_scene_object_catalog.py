@@ -1,0 +1,140 @@
+import argparse
+import json
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:8194")
+    args = parser.parse_args()
+    base_url = args.base_url.rstrip("/")
+
+    repo_root = Path(__file__).resolve().parents[1]
+    glb_count = len(list((repo_root / "assets" / "furniture").glob("*/*.glb")))
+    assert glb_count == 102, glb_count
+    assert (repo_root / "assets" / "furniture" / "CREDITS.txt").is_file()
+    assert (repo_root / "assets" / "furniture" / "MANIFEST.csv").is_file()
+
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
+        page = browser.new_page(viewport={"width": 1200, "height": 850})
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(base_url + "/poser3d_ui/index.html?scene-object-catalog=1", timeout=90000)
+        page.wait_for_load_state("networkidle", timeout=90000)
+        page.evaluate("""() => {
+            const toggle = document.getElementById('autosync-toggle');
+            if (toggle?.checked) toggle.click();
+        }""")
+        if page.locator("#btn-quickstart-close").count():
+            page.click("#btn-quickstart-close", force=True)
+        page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
+
+        catalog = page.evaluate("""() => ({
+            assets: window.Poser3DSceneObjects.assets().length,
+            categories: window.Poser3DSceneObjects.categories(),
+            options: document.querySelectorAll('#scene-object-select option').length,
+            groups: document.querySelectorAll('#scene-object-select optgroup').length,
+            credit: document.querySelector('.scene-object-credit')?.textContent || ''
+        })""")
+        assert catalog["assets"] == 102, catalog
+        assert catalog["options"] == 102, catalog
+        assert catalog["groups"] == 11, catalog
+        assert len(catalog["categories"]) == 11, catalog
+        assert "Burak Mescioglu" in catalog["credit"] and "CC BY 4.0" in catalog["credit"], catalog
+
+        page.select_option("#scene-object-select", "01_seating/chair_jonas")
+        page.click("#btn-add-scene-object")
+        page.wait_for_function("""() => window.Poser3DSceneMetadata.build('catalog-test').objects.some(
+            (object) => object.catalog_asset_id === '01_seating/chair_jonas'
+        )""", timeout=10000)
+
+        spawned = page.evaluate("""() => {
+            const item = sceneRegistry.find((entry) => entry.catalogAssetId === '01_seating/chair_jonas');
+            const box = new THREE.Box3().setFromObject(item.root);
+            const metadata = window.Poser3DSceneMetadata.build('catalog-test');
+            const object = metadata.objects.find((entry) => entry.catalog_asset_id === item.catalogAssetId);
+            return {
+                id: item.id,
+                object,
+                bottomY: box.min.y,
+                meshCount: (() => { let count = 0; item.root.traverse((child) => { if (child.isMesh) count += 1; }); return count; })(),
+                position: item.root.position.toArray()
+            };
+        }""")
+        assert spawned["meshCount"] > 0, spawned
+        assert abs(spawned["bottomY"]) < 0.02, spawned
+        assert spawned["object"]["catalog_kind"] == "furniture", spawned
+        assert spawned["object"]["semantic_tag"] == "seating", spawned
+        assert spawned["object"]["role"] == "scene furniture", spawned
+        assert spawned["object"]["object_id"] == spawned["id"], spawned
+
+        restore_state = page.evaluate("""() => {
+            const item = sceneRegistry.find((entry) => entry.catalogAssetId === '01_seating/chair_jonas');
+            item.root.position.x += 0.37;
+            item.root.rotation.y = 0.41;
+            item.root.scale.setScalar(1.12);
+            item.root.updateMatrixWorld(true);
+            const metadata = JSON.parse(JSON.stringify(window.Poser3DSceneMetadata.build('catalog-test')));
+            const object = metadata.objects.find((entry) => entry.catalog_asset_id === item.catalogAssetId);
+            removeRegistryItem(item);
+            window.postMessage({ type: 'poser3d:restore_scene', scene: metadata }, '*');
+            return { objectId: item.id, object };
+        }""")
+        page.wait_for_function(
+            """(objectId) => {
+                const objects = window.Poser3DSceneMetadata.build('catalog-test').objects;
+                return objects.some((object) => object.object_id === objectId && object.catalog_asset_id === '01_seating/chair_jonas');
+            }""",
+            arg=restore_state["objectId"],
+            timeout=12000,
+        )
+        restored = page.evaluate("""(objectId) => {
+            const item = sceneRegistry.find((entry) => String(entry.id) === objectId);
+            return item ? {
+                position: item.root.position.toArray(),
+                quaternion: item.root.quaternion.toArray(),
+                scale: item.root.scale.toArray(),
+                catalogAssetId: item.catalogAssetId,
+                catalogKind: item.catalogKind
+            } : null;
+        }""", restore_state["objectId"])
+        assert restored, restored
+        assert restored["catalogAssetId"] == "01_seating/chair_jonas", restored
+        assert restored["catalogKind"] == "furniture", restored
+        assert all(abs(a - b) < 0.001 for a, b in zip(restored["position"], restore_state["object"]["position"])), {
+            "restored": restored,
+            "expected": restore_state["object"],
+        }
+        assert all(abs(a - b) < 0.001 for a, b in zip(restored["scale"], restore_state["object"]["scale"])), {
+            "restored": restored,
+            "expected": restore_state["object"],
+        }
+
+        holdable = page.evaluate("""() => window.Poser3DSceneObjects.spawn('06_tableware/cup_classy').then((item) => item ? {
+            id: item.id,
+            role: item.role,
+            semanticTag: item.semanticTag,
+            bottomY: new THREE.Box3().setFromObject(item.root).min.y
+        } : null)""")
+        assert holdable and holdable["role"] == "holdable prop", holdable
+        assert holdable["semanticTag"] == "tableware", holdable
+        assert abs(holdable["bottomY"]) < 0.02, holdable
+
+        result = {
+            "catalog": catalog,
+            "spawned": spawned,
+            "restored": restored,
+            "holdable": holdable,
+            "console_errors": errors,
+        }
+        print(json.dumps(result, indent=2))
+        browser.close()
+        assert not errors, errors
+
+
+if __name__ == "__main__":
+    main()

@@ -274,7 +274,9 @@ canvas {
 }
 
 #primitive-type,
-#btn-add-primitive {
+#scene-object-select,
+#btn-add-primitive,
+#btn-add-scene-object {
     min-height: 24px;
     border: 1px solid var(--button-border);
     border-radius: 7px;
@@ -285,18 +287,30 @@ canvas {
     font-weight: 700;
 }
 
-#primitive-type {
+#primitive-type,
+#scene-object-select {
     width: 100%;
+    min-width: 0;
     padding: 0 6px;
 }
 
-#btn-add-primitive {
+.scene-object-credit {
+    grid-column: 1 / -1;
+    padding: 0 2px 3px;
+    color: var(--text-secondary);
+    font-size: 8.5px;
+    line-height: 1.25;
+}
+
+#btn-add-primitive,
+#btn-add-scene-object {
     padding: 0 10px;
     background: var(--button-bg);
     cursor: pointer;
 }
 
-#btn-add-primitive:hover {
+#btn-add-primitive:hover,
+#btn-add-scene-object:hover {
     background: var(--button-hover);
     color: var(--cyan);
 }
