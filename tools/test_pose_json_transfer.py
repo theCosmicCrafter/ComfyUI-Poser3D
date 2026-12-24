@@ -53,7 +53,7 @@ def main():
         assert roundtrip["library"]["schema"] == "poser3d-pose-library/v1", roundtrip["library"]
         assert "ImportedWalk" in roundtrip["library"]["poses"], roundtrip["library"]
         assert roundtrip["imported"]["method"] == "exact", roundtrip["imported"]
-        assert exported["payload"]["canonical"]["format"] == "poser3d-canonical-rest-delta/v1", exported["payload"]
+        assert exported["payload"]["canonical"]["format"] == "poser3d-canonical-rest-delta/v2", exported["payload"]
         assert len(exported["payload"]["canonical"]["slots"]) >= 20, exported["payload"]["canonical"]
 
         # Legacy v1 payloads remain losslessly readable.
@@ -226,6 +226,46 @@ def main():
         assert cross_rig["maxCanonicalDeltaDeg"] < 0.5, cross_rig
         assert all(delta < 0.5 for delta in cross_rig["footDeltaDeg"]), cross_rig
         assert cross_rig["maxSegmentDirectionDeg"] < 2.0, cross_rig
+
+        # Canonical hip translation is normalized by source leg length, so the
+        # same pose produces proportionally scaled displacement on centimeter-
+        # and meter-sized rigs instead of copying raw local units.
+        hip_scale = page.evaluate("""(payload) => {
+            function makeHipRig(scale) {
+                function bone(name, x, y, z, parent) {
+                    const out = new THREE.Bone();
+                    out.name = name;
+                    out.position.set(x * scale, y * scale, z * scale);
+                    if (parent) parent.add(out);
+                    return out;
+                }
+                const root = new THREE.Group();
+                const hips = bone('mixamorig:Hips', 0, 0.9, 0, null);
+                root.add(hips);
+                const thigh = bone('mixamorig:LeftUpLeg', 0.1, -0.04, 0, hips);
+                const shin = bone('mixamorig:LeftLeg', 0, -0.42, 0, thigh);
+                bone('mixamorig:LeftFoot', 0, -0.42, 0, shin);
+                root.updateMatrixWorld(true);
+                return { root, hips, rig: window.Poser3DHumanoidRig.build(root) };
+            }
+            const small = makeHipRig(1);
+            const large = makeHipRig(100);
+            const smallBefore = small.hips.position.clone();
+            const largeBefore = large.hips.position.clone();
+            const smallResult = window.Poser3DPoseTransfer.applyCanonicalPose(small.rig, payload.canonical);
+            const largeResult = window.Poser3DPoseTransfer.applyCanonicalPose(large.rig, payload.canonical);
+            return {
+                smallResult,
+                largeResult,
+                smallDelta: small.hips.position.clone().sub(smallBefore).length(),
+                largeDelta: large.hips.position.clone().sub(largeBefore).length()
+            };
+        }""", exported["payload"])
+        assert hip_scale["smallResult"]["ok"] is True, hip_scale
+        assert hip_scale["largeResult"]["ok"] is True, hip_scale
+        assert hip_scale["smallDelta"] > 1e-5, hip_scale
+        ratio = hip_scale["largeDelta"] / hip_scale["smallDelta"]
+        assert 95.0 < ratio < 105.0, {**hip_scale, "ratio": ratio}
 
         # Invalid schema rejection + lock rejection
         checks = page.evaluate("""(payload) => {
