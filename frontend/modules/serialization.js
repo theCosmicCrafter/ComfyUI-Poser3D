@@ -539,7 +539,8 @@ function restoreSceneState(sceneData) {
                     force: true,
                     replace: true,
                     markDirty: false,
-                    rootScaleIncludesHeight: true
+                    rootScaleIncludesHeight: true,
+                    groundFeet: false
                 });
             } else {
                 item.proportions = null;
