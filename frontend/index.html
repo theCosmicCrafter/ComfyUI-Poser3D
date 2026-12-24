@@ -19,7 +19,7 @@
             if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=0.4.6">
+    <link rel="stylesheet" href="style.css?v=0.4.7">
     <!-- Three.js CDN -->
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
@@ -103,6 +103,9 @@
             <div class="asset-restore-header">Asset restore issues</div>
             <ul id="asset-restore-list"></ul>
         </div>
+        <ul class="scene-list" id="scene-list">
+            <li class="scene-empty">No objects in the scene.</li>
+        </ul>
         <div class="scene-object-tools" id="scene-object-tools">
             <div class="scene-object-tools__header">
                 <span id="selected-object-name">No character selected</span>
@@ -142,9 +145,6 @@
                 <textarea id="object-description-input" rows="2" maxlength="240" placeholder="optional scene note" disabled></textarea>
             </div>
         </div>
-        <ul class="scene-list" id="scene-list">
-            <li class="scene-empty">No objects in the scene.</li>
-        </ul>
     </div>
 
     <!-- ======== BOTTOM: Floating Dock ======== -->
@@ -361,23 +361,23 @@
     <div id="scene-plan-labels" class="scene-plan-labels" hidden></div>
 
     <!-- WebGL Canvas will be injected here by app.js -->
-    <script src="modules/humanoidRig.js?v=0.4.6"></script>
-    <script src="modules/directPoseSolver.js?v=0.4.6"></script>
-    <script src="modules/skinSelection.js?v=0.4.6"></script>
-    <script src="controlPasses.js?v=0.4.6"></script>
-    <script src="app.js?v=0.4.6"></script>
-    <script src="modules/materialsAndAssets.js?v=0.4.6"></script>
-    <script src="modules/sceneObjectCatalog.js?v=0.4.6"></script>
-    <script src="modules/constraints.js?v=0.4.6"></script>
-    <script src="modules/diagnostics.js?v=0.4.6"></script>
-    <script src="modules/serialization.js?v=0.4.6"></script>
-    <script src="modules/history.js?v=0.4.6"></script>
-    <script src="modules/animationScrubber.js?v=0.4.6"></script>
-    <script src="modules/boneMappingUI.js?v=0.4.6"></script>
-    <script src="modules/bootstrap.js?v=0.4.6"></script>
-    <script src="modules/posePresets.js?v=0.4.6"></script>
-    <script src="modules/poseTransfer.js?v=0.4.6"></script>
-    <script src="skeletonRig.js?v=0.4.6"></script>
-    <script src="lensCamera.js?v=0.4.6"></script>
+    <script src="modules/humanoidRig.js?v=0.4.7"></script>
+    <script src="modules/directPoseSolver.js?v=0.4.7"></script>
+    <script src="modules/skinSelection.js?v=0.4.7"></script>
+    <script src="controlPasses.js?v=0.4.7"></script>
+    <script src="app.js?v=0.4.7"></script>
+    <script src="modules/materialsAndAssets.js?v=0.4.7"></script>
+    <script src="modules/sceneObjectCatalog.js?v=0.4.7"></script>
+    <script src="modules/constraints.js?v=0.4.7"></script>
+    <script src="modules/diagnostics.js?v=0.4.7"></script>
+    <script src="modules/serialization.js?v=0.4.7"></script>
+    <script src="modules/history.js?v=0.4.7"></script>
+    <script src="modules/animationScrubber.js?v=0.4.7"></script>
+    <script src="modules/boneMappingUI.js?v=0.4.7"></script>
+    <script src="modules/bootstrap.js?v=0.4.7"></script>
+    <script src="modules/posePresets.js?v=0.4.7"></script>
+    <script src="modules/poseTransfer.js?v=0.4.7"></script>
+    <script src="skeletonRig.js?v=0.4.7"></script>
+    <script src="lensCamera.js?v=0.4.7"></script>
 </body>
 </html>
