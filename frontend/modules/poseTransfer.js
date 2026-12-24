@@ -10,7 +10,7 @@
     const POSE_SCHEMA = "poser3d-pose/v2";
     const LIBRARY_SCHEMA = "poser3d-pose-library/v1";
     const FIGURESTUDIO_POSE_SCHEMA = "figurestudio.pose";
-    const CANONICAL_FORMAT = "poser3d-canonical-rest-delta/v1";
+    const CANONICAL_FORMAT = "poser3d-canonical-rest-delta/v2";
     const FIGURESTUDIO_CANONICAL_FORMAT = "figurestudio-character-rest-delta/v1";
 
     function cleanVector(vec, fallback) {
@@ -68,7 +68,9 @@
         return {
             format: typeof canonical.format === "string" ? canonical.format : CANONICAL_FORMAT,
             slots,
-            hips_offset: cleanVector(canonical.hips_offset || canonical.hipsPosition, [0, 0, 0])
+            hips_offset: cleanVector(canonical.hips_offset || canonical.hipsPosition, [0, 0, 0]),
+            hips_offset_space: typeof canonical.hips_offset_space === "string" ? canonical.hips_offset_space : "hips-parent-local",
+            reference_length: Number.isFinite(Number(canonical.reference_length)) ? Number(canonical.reference_length) : null
         };
     }
 
@@ -91,6 +93,30 @@
         x.crossVectors(y, z).normalize();
         z.crossVectors(x, y).normalize();
         return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).normalize();
+    }
+
+
+    function restWorldPosition(humanoidRig, slot) {
+        const bone = humanoidRig.getBone(slot);
+        const rest = bone && humanoidRig.restPoseByUuid?.[bone.uuid];
+        return rest ? rest.worldPosition.clone() : null;
+    }
+
+    function canonicalReferenceLength(humanoidRig) {
+        const legLengths = ["Left", "Right"].map((side) => {
+            const thigh = restWorldPosition(humanoidRig, `${side}UpLeg`);
+            const knee = restWorldPosition(humanoidRig, `${side}Leg`);
+            const ankle = restWorldPosition(humanoidRig, `${side}Foot`);
+            if (!thigh || !knee || !ankle) return 0;
+            return thigh.distanceTo(knee) + knee.distanceTo(ankle);
+        }).filter((length) => length > 1e-6);
+        if (legLengths.length) {
+            return legLengths.reduce((sum, length) => sum + length, 0) / legLengths.length;
+        }
+        const hips = restWorldPosition(humanoidRig, "Hips");
+        const head = restWorldPosition(humanoidRig, "Head") || restWorldPosition(humanoidRig, "Neck");
+        const fallback = hips && head ? hips.distanceTo(head) : 0;
+        return Math.max(fallback, 1e-6);
     }
 
     function serializeCanonicalPose(humanoidRig) {
@@ -116,14 +142,20 @@
         if (!Object.keys(slots).length) return null;
         const hips = humanoidRig.getBone("Hips");
         const hipsRest = hips && humanoidRig.restPoseByUuid?.[hips.uuid];
+        const referenceLength = canonicalReferenceLength(humanoidRig);
+        let hipsOffset = [0, 0, 0];
+        if (hips && hipsRest) {
+            hips.updateWorldMatrix(true, false);
+            const worldOffset = hips.getWorldPosition(new THREE.Vector3()).sub(hipsRest.worldPosition);
+            worldOffset.applyQuaternion(characterBasisInverse).divideScalar(referenceLength);
+            hipsOffset = [worldOffset.x, worldOffset.y, worldOffset.z];
+        }
         return {
             format: CANONICAL_FORMAT,
             slots,
-            hips_offset: hips && hipsRest ? [
-                hips.position.x - hipsRest.localPosition.x,
-                hips.position.y - hipsRest.localPosition.y,
-                hips.position.z - hipsRest.localPosition.z
-            ] : [0, 0, 0]
+            hips_offset: hipsOffset,
+            hips_offset_space: "canonical-normalized",
+            reference_length: referenceLength
         };
     }
 
@@ -163,11 +195,29 @@
         const hips = humanoidRig.getBone("Hips");
         const hipsRest = hips && humanoidRig.restPoseByUuid?.[hips.uuid];
         if (hips && hipsRest && Array.isArray(normalized.hips_offset)) {
-            const tx = hipsRest.localPosition.x + (mirrored ? -normalized.hips_offset[0] : normalized.hips_offset[0]);
-            const ty = hipsRest.localPosition.y + normalized.hips_offset[1];
-            const tz = hipsRest.localPosition.z + normalized.hips_offset[2];
-            if (strength >= 0.999) hips.position.set(tx, ty, tz);
-            else hips.position.lerp(new THREE.Vector3(tx, ty, tz), strength);
+            let targetPosition;
+            if (normalized.format === CANONICAL_FORMAT && normalized.hips_offset_space === "canonical-normalized") {
+                const canonicalOffset = new THREE.Vector3(
+                    mirrored ? -normalized.hips_offset[0] : normalized.hips_offset[0],
+                    normalized.hips_offset[1],
+                    normalized.hips_offset[2]
+                ).multiplyScalar(canonicalReferenceLength(humanoidRig));
+                const worldOffset = canonicalOffset.applyQuaternion(characterBasis);
+                hips.parent?.updateWorldMatrix?.(true, false);
+                const parentInverse = hips.parent ? hips.parent.matrixWorld.clone().invert() : new THREE.Matrix4();
+                const localOrigin = new THREE.Vector3().applyMatrix4(parentInverse);
+                const localOffsetEnd = worldOffset.clone().applyMatrix4(parentInverse);
+                const localOffset = localOffsetEnd.sub(localOrigin);
+                targetPosition = hipsRest.localPosition.clone().add(localOffset);
+            } else {
+                targetPosition = new THREE.Vector3(
+                    hipsRest.localPosition.x + (mirrored ? -normalized.hips_offset[0] : normalized.hips_offset[0]),
+                    hipsRest.localPosition.y + normalized.hips_offset[1],
+                    hipsRest.localPosition.z + normalized.hips_offset[2]
+                );
+            }
+            if (strength >= 0.999) hips.position.copy(targetPosition);
+            else hips.position.lerp(targetPosition, strength);
         }
 
         humanoidRig.root?.updateMatrixWorld?.(true);
