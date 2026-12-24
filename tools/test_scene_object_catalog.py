@@ -66,6 +66,28 @@ def main():
         page.set_viewport_size({"width": 1200, "height": 850})
         page.wait_for_timeout(100)
 
+        corner_placement = page.evaluate("""() => window.Poser3DPrimitives.add('box', {
+            position: [0.5, 0, 0.95],
+            markDirty: false,
+            announce: false
+        }) && window.Poser3DSceneObjects.spawn('05_lighting/desk_lamp_fase').then((lamp) => {
+            const box = sceneRegistry.find((entry) => entry.primitiveType === 'box');
+            const boxBounds = new THREE.Box3().setFromObject(box.root);
+            const lampBounds = new THREE.Box3().setFromObject(lamp.root);
+            const overlapX = Math.max(0, Math.min(boxBounds.max.x, lampBounds.max.x) - Math.max(boxBounds.min.x, lampBounds.min.x));
+            const overlapZ = Math.max(0, Math.min(boxBounds.max.z, lampBounds.max.z) - Math.max(boxBounds.min.z, lampBounds.min.z));
+            const result = {
+                overlapX,
+                overlapZ,
+                horizontalOverlap: overlapX > 0 && overlapZ > 0,
+                lamp: lamp.root.position.toArray()
+            };
+            removeRegistryItem(lamp);
+            removeRegistryItem(box);
+            return result;
+        })""")
+        assert not corner_placement["horizontalOverlap"], corner_placement
+
         page.evaluate("() => window.Poser3DHistory.reset()")
         page.wait_for_timeout(100)
         quiet_spawn = page.evaluate("""() => window.Poser3DSceneObjects.spawn('06_tableware/bowl', { markDirty: false }).then((item) => Boolean(item))""")

@@ -138,8 +138,9 @@
         const box = new THREE.Box3().setFromObject(item.root);
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
-        const radius = item.isPoserCharacter ? 0.28 : Math.max(size.x, size.z, 0.08) * 0.5;
-        return { x: center.x, z: center.z, radius };
+        const halfWidth = item.isPoserCharacter ? 0.28 : Math.max(size.x, 0.08) * 0.5;
+        const halfDepth = item.isPoserCharacter ? 0.28 : Math.max(size.z, 0.08) * 0.5;
+        return { x: center.x, z: center.z, halfWidth, halfDepth };
     }
 
     function spawnPosition(asset, options, item, anchorOverride = null) {
@@ -164,9 +165,10 @@
             };
             fallback = candidate;
             const clear = obstacles.every((obstacle) => {
-                const dx = candidate.x - obstacle.x;
-                const dz = candidate.z - obstacle.z;
-                return Math.hypot(dx, dz) >= footprint.radius + obstacle.radius + 0.08;
+                const dx = Math.abs(candidate.x - obstacle.x);
+                const dz = Math.abs(candidate.z - obstacle.z);
+                return dx >= footprint.halfWidth + obstacle.halfWidth + 0.08 ||
+                    dz >= footprint.halfDepth + obstacle.halfDepth + 0.08;
             });
             if (clear) return candidate;
         }
