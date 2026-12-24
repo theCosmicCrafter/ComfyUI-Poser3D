@@ -108,6 +108,24 @@ def main():
         assert metadata_controls["role"] == "scene furniture", metadata_controls
         assert "Burak Mescioglu" in metadata_controls["description"], metadata_controls
 
+        table_placement = page.evaluate("""() => window.Poser3DSceneObjects.spawn('02_tables/coffee_table').then((table) => {
+            const chair = sceneRegistry.find((entry) => entry.catalogAssetId === '01_seating/chair_jonas');
+            const chairBox = new THREE.Box3().setFromObject(chair.root);
+            const tableBox = new THREE.Box3().setFromObject(table.root);
+            const overlapX = Math.max(0, Math.min(chairBox.max.x, tableBox.max.x) - Math.max(chairBox.min.x, tableBox.min.x));
+            const overlapZ = Math.max(0, Math.min(chairBox.max.z, tableBox.max.z) - Math.max(chairBox.min.z, tableBox.min.z));
+            const result = {
+                overlapX,
+                overlapZ,
+                horizontalOverlap: overlapX > 0 && overlapZ > 0,
+                chair: chair.root.position.toArray(),
+                table: table.root.position.toArray()
+            };
+            removeRegistryItem(table);
+            return result;
+        })""")
+        assert not table_placement["horizontalOverlap"], table_placement
+
         restore_state = page.evaluate("""() => {
             const item = sceneRegistry.find((entry) => entry.catalogAssetId === '01_seating/chair_jonas');
             item.root.position.x += 0.37;

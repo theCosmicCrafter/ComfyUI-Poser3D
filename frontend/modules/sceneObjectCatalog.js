@@ -134,15 +134,43 @@
         });
     }
 
-    function spawnPosition(asset, options) {
+    function horizontalFootprint(item) {
+        const box = new THREE.Box3().setFromObject(item.root);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const radius = item.isPoserCharacter ? 0.28 : Math.max(size.x, size.z, 0.08) * 0.5;
+        return { x: center.x, z: center.z, radius };
+    }
+
+    function spawnPosition(asset, options, item) {
         if (Array.isArray(options.position) && options.position.length >= 3) return null;
-        const count = sceneRegistry.filter((item) => item.catalogAssetId && !item.attachment).length;
-        const angle = (count % 8) * 0.55;
-        const radius = asset.holdable ? 0.45 : 1.05;
-        return {
-            x: Math.sin(angle) * radius,
-            z: Math.cos(angle) * radius + 0.15
-        };
+        const anchorItem = activeItem?.isPoserCharacter ? activeItem :
+            (typeof builtInCharacters === "function" ? builtInCharacters()[0] : null);
+        const anchorX = anchorItem?.root?.position?.x || 0;
+        const anchorZ = anchorItem?.root?.position?.z || 0;
+        const footprint = horizontalFootprint(item);
+        const obstacles = sceneRegistry
+            .filter((entry) => entry !== item && entry.root?.visible !== false && !entry.attachment)
+            .map(horizontalFootprint);
+        const goldenAngle = 2.399963229728653;
+        const baseRadius = asset.holdable ? 0.45 : 1.05;
+        let fallback = null;
+        for (let index = 0; index < 48; index += 1) {
+            const radius = baseRadius + Math.floor(index / 8) * 0.45;
+            const angle = index * goldenAngle;
+            const candidate = {
+                x: anchorX + Math.sin(angle) * radius,
+                z: anchorZ + Math.cos(angle) * radius
+            };
+            fallback = candidate;
+            const clear = obstacles.every((obstacle) => {
+                const dx = candidate.x - obstacle.x;
+                const dz = candidate.z - obstacle.z;
+                return Math.hypot(dx, dz) >= footprint.radius + obstacle.radius + 0.08;
+            });
+            if (clear) return candidate;
+        }
+        return fallback;
     }
 
     function spawn(assetId, options = {}) {
@@ -169,7 +197,7 @@
                 item.role = asset.holdable ? "holdable prop" : "scene furniture";
                 item.description = `Low Poly Furniture Pack asset by Burak Mescioglu (CC BY 4.0): ${asset.name}.`;
                 if (typeof updateFacingControls === "function") updateFacingControls();
-                const placement = spawnPosition(asset, options);
+                const placement = spawnPosition(asset, options, item);
                 if (placement) {
                     item.root.position.x = placement.x;
                     item.root.position.z = placement.z;
