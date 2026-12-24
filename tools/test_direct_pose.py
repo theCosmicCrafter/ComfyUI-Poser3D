@@ -55,6 +55,11 @@ def drag_roundtrip(page, x, y, dx, dy, steps=6):
     page.wait_for_timeout(80)
 
 
+def clear_bone_selection(page):
+    page.evaluate("""() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))""")
+    page.wait_for_timeout(30)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:8194")
@@ -110,6 +115,7 @@ def main():
             for slot in ["LeftArm", "LeftForeArm", "LeftHand"]
         )
         assert roundtrip_error < 0.002, {"roundtrip_error": roundtrip_error, "initial": initial, "roundtrip": roundtrip}
+        clear_bone_selection(page)
 
         page.evaluate("() => window.SkeletonRig.resetAll()")
         page.evaluate("() => window.Poser3DHistory.reset()")
@@ -129,6 +135,11 @@ def main():
         page.wait_for_timeout(180)
         undone = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftHand'])")
         assert distance(before["LeftHand"]["world"], undone["LeftHand"]["world"]) < 0.004, {"before": before, "undone": undone}
+        assert page.evaluate("() => window.Poser3DHistory.canRedo()")
+        clear_bone_selection(page)
+        drag_roundtrip(page, probe["x"], probe["y"], 70, 0)
+        assert page.evaluate("() => window.Poser3DHistory.canRedo()")
+        clear_bone_selection(page)
 
         # Dragging the forearm swivels the elbow pole while holding the hand effector in place.
         page.evaluate("() => window.SkeletonRig.resetAll()")
