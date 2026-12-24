@@ -2452,7 +2452,6 @@
      * Reset bone B to the saved original pose.
      */
     function resetBoneB() {
-        const groundingReference = groundingReferenceForReset(selectedBoneB);
         if (!selectedBoneB) {
             if (typeof showStatus === "function") showStatus("No bone B selected", "error");
             return;
@@ -2467,7 +2466,7 @@
             selectedBoneB.rotation.set(0, 0, 0);
             selectedBoneB.scale.set(1, 1, 1);
         }
-        reapplyActiveProportions(selectedBoneB, groundingReference);
+        reapplyActiveProportions(selectedBoneB);
         selectedBoneB.updateMatrixWorld(true);
         propagateBoneChange();
         if (typeof showStatus === "function") showStatus("Bone B reset");
@@ -2523,61 +2522,16 @@
     // RESET — Restore original pose
     // ============================================================
 
-    function reapplyActiveProportions(resetBone = null, groundingReference = null) {
+    function reapplyActiveProportions(resetBone = null) {
         if (typeof activeItem === "undefined" || !activeItem) return;
         if (!window.Poser3DProportions?.isCustomized?.(activeItem)) return;
-        const options = { force: true, markDirty: false, preserveManualPositions: resetBone !== null };
+        const options = { force: true, markDirty: false, preserveManualPositions: resetBone !== null, groundFeet: false };
         const resetSlot = resetBone ? activeItem.humanoidRig?.boneToSlot?.get(resetBone) : null;
         if (resetSlot) options.excludeManualSlots = [resetSlot];
-        options.groundingReference = groundingReference;
         window.Poser3DProportions.apply(activeItem, {}, options);
     }
 
-    function currentGroundedFootHeight() {
-        return window.Poser3DProportions?.groundedFootHeight?.(activeItem) ?? null;
-    }
-
-    const GROUNDING_RESET_SLOTS = new Set([
-        "Hips",
-        "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
-        "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"
-    ]);
-
-    function transformMatchesProportionedRest(bone) {
-        const orig = originalTransforms[bone.uuid];
-        if (!orig) return false;
-        const slot = activeItem?.humanoidRig?.boneToSlot?.get(bone);
-        const positionBase = slot ? activeItem?.proportionPositionBase?.[slot] : null;
-        const scaleBase = slot ? activeItem?.proportionScaleBase?.[slot] : null;
-        const px = positionBase ? positionBase[0] : orig.px;
-        const py = positionBase ? positionBase[1] : orig.py;
-        const pz = positionBase ? positionBase[2] : orig.pz;
-        const sx = scaleBase ? scaleBase[0] : orig.sx;
-        const sy = scaleBase ? scaleBase[1] : orig.sy;
-        const sz = scaleBase ? scaleBase[2] : orig.sz;
-        const tolerance = 1e-7;
-        return Math.abs(bone.position.x - px) <= tolerance &&
-            Math.abs(bone.position.y - py) <= tolerance &&
-            Math.abs(bone.position.z - pz) <= tolerance &&
-            Math.abs(bone.rotation.x - orig.rx) <= tolerance &&
-            Math.abs(bone.rotation.y - orig.ry) <= tolerance &&
-            Math.abs(bone.rotation.z - orig.rz) <= tolerance &&
-            Math.abs(bone.scale.x - sx) <= tolerance &&
-            Math.abs(bone.scale.y - sy) <= tolerance &&
-            Math.abs(bone.scale.z - sz) <= tolerance;
-    }
-
-    function groundingReferenceForReset(bones) {
-        const resetBones = Array.isArray(bones) ? bones : [bones];
-        const resetMovesGrounding = resetBones.filter(Boolean).some((bone) => {
-            const slot = activeItem?.humanoidRig?.boneToSlot?.get(bone);
-            return GROUNDING_RESET_SLOTS.has(slot) && !transformMatchesProportionedRest(bone);
-        });
-        return resetMovesGrounding ? null : currentGroundedFootHeight();
-    }
-
     function resetSelectedBone() {
-        const groundingReference = groundingReferenceForReset(selectedBone);
         if (!selectedBone) return;
         var orig = originalTransforms[selectedBone.uuid];
         if (orig) {
@@ -2590,14 +2544,13 @@
             selectedBone.scale.set(1, 1, 1);
         }
         if (isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
-        reapplyActiveProportions(selectedBone, groundingReference);
+        reapplyActiveProportions(selectedBone);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("Bone reset");
     }
 
     function resetAllBones() {
-        const groundingReference = groundingReferenceForReset(skeletonBones);
         skeletonBones.forEach(function (bone) {
             var orig = originalTransforms[bone.uuid];
             if (orig) {
@@ -2607,7 +2560,7 @@
             }
         });
         invalidateAdvancedHandBaselines();
-        reapplyActiveProportions(null, groundingReference);
+        reapplyActiveProportions();
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("All bones reset");
