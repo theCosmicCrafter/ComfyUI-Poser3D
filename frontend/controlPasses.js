@@ -604,6 +604,161 @@
         return material;
     }
 
+
+    function copyRendererCanvas(renderer, width, height) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(renderer.domElement, 0, 0, width, height);
+        return canvas;
+    }
+
+    function smoothstep(edge0, edge1, value) {
+        const t = Math.max(0, Math.min(1, (value - edge0) / Math.max(edge1 - edge0, 1e-8)));
+        return t * t * (3 - 2 * t);
+    }
+
+    function generateLineArtPass(normalCanvas, depthCanvas, labelCanvas, width, height) {
+        const normalCtx = normalCanvas.getContext("2d", { willReadFrequently: true });
+        const depthCtx = depthCanvas.getContext("2d", { willReadFrequently: true });
+        const labelCtx = labelCanvas.getContext("2d", { willReadFrequently: true });
+        const normalData = normalCtx.getImageData(0, 0, width, height).data;
+        const depthData = depthCtx.getImageData(0, 0, width, height).data;
+        const labelData = labelCtx.getImageData(0, 0, width, height).data;
+        const foreground = new Uint8Array(width * height);
+        const depthLum = new Float32Array(width * height);
+        const objectLabels = new Uint8Array(width * height);
+        const normalX = new Float32Array(width * height);
+        const normalY = new Float32Array(width * height);
+        const normalZ = new Float32Array(width * height);
+        for (let index = 0; index < width * height; index++) {
+            const offset = index * 4;
+            const lum = (depthData[offset] + depthData[offset + 1] + depthData[offset + 2]) / (3 * 255);
+            depthLum[index] = lum;
+            foreground[index] = lum > 0.012 ? 1 : 0;
+            objectLabels[index] = labelData[offset];
+            const x = normalData[offset] / 127.5 - 1;
+            const y = normalData[offset + 1] / 127.5 - 1;
+            const z = normalData[offset + 2] / 127.5 - 1;
+            const length = Math.sqrt(x * x + y * y + z * z);
+            if (length > 1e-5) {
+                normalX[index] = x / length;
+                normalY[index] = y / length;
+                normalZ[index] = z / length;
+            }
+        }
+
+        function normalCrease(x, y) {
+            const centerIndex = y * width + x;
+            const cx = normalX[centerIndex];
+            const cy = normalY[centerIndex];
+            const cz = normalZ[centerIndex];
+            let crease = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dy) continue;
+                    const neighborIndex = (y + dy) * width + x + dx;
+                    const dot = cx * normalX[neighborIndex] + cy * normalY[neighborIndex] + cz * normalZ[neighborIndex];
+                    crease = Math.max(crease, 1 - dot);
+                }
+            }
+            return crease;
+        }
+
+        function objectBoundary(x, y) {
+            const centerIndex = y * width + x;
+            const centerLabel = objectLabels[centerIndex];
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dy) continue;
+                    const neighborLabel = objectLabels[(y + dy) * width + x + dx];
+                    if (centerLabel && neighborLabel && centerLabel !== neighborLabel) return true;
+                }
+            }
+            return false;
+        }
+
+        function depthStep(x, y) {
+            const centerIndex = y * width + x;
+            const center = depthLum[centerIndex];
+            let strongest = 0;
+            const pairs = [
+                [0, -1, 0, 1],
+                [-1, 0, 1, 0],
+                [-1, -1, 1, 1],
+                [-1, 1, 1, -1]
+            ];
+            pairs.forEach(([ay, ax, by, bx]) => {
+                const aIndex = (y + ay) * width + x + ax;
+                const bIndex = (y + by) * width + x + bx;
+                if (!foreground[aIndex] || !foreground[bIndex]) return;
+                const aDelta = Math.abs(center - depthLum[aIndex]);
+                const bDelta = Math.abs(center - depthLum[bIndex]);
+                const separation = Math.max(aDelta, bDelta);
+                const gradual = Math.min(aDelta, bDelta);
+                if (separation > 0.16 && gradual < separation * 0.45) strongest = Math.max(strongest, separation);
+            });
+            return smoothstep(0.16, 0.42, strongest);
+        }
+
+        const scores = new Float32Array(width * height);
+        for (let y = 1; y < height - 1; y++) {
+            for (let x = 1; x < width - 1; x++) {
+                const index = y * width + x;
+                const centerFg = foreground[index] === 1;
+                let foregroundNeighbors = 0;
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        if (dx || dy) foregroundNeighbors += foreground[(y + dy) * width + x + dx];
+                    }
+                }
+                if (!centerFg && foregroundNeighbors === 0) continue;
+
+                let score = 0;
+                if (centerFg && foregroundNeighbors < 8) score = 1;
+                else if (!centerFg && foregroundNeighbors > 0) score = 0.92;
+                if (objectBoundary(x, y)) score = Math.max(score, 0.96);
+
+                if (centerFg) {
+                    const creaseEdge = smoothstep(0.12, 0.38, normalCrease(x, y));
+                    score = Math.max(score, creaseEdge * 0.82, depthStep(x, y) * 0.86);
+                }
+                scores[index] = score;
+            }
+        }
+
+        const radius = width >= 768 ? 1 : 0;
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        const image = ctx.createImageData(width, height);
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                let ink = 0;
+                for (let dy = -radius; dy <= radius; dy++) {
+                    const yy = y + dy;
+                    if (yy < 0 || yy >= height) continue;
+                    for (let dx = -radius; dx <= radius; dx++) {
+                        const xx = x + dx;
+                        if (xx < 0 || xx >= width) continue;
+                        ink = Math.max(ink, scores[yy * width + xx]);
+                    }
+                }
+                ink = smoothstep(0.2, 0.72, ink);
+                const value = Math.round(255 - ink * 232);
+                const offset = (y * width + x) * 4;
+                image.data[offset] = value;
+                image.data[offset + 1] = value;
+                image.data[offset + 2] = value;
+                image.data[offset + 3] = 255;
+            }
+        }
+        ctx.putImageData(image, 0, 0);
+        return canvas.toDataURL("image/png");
+    }
+
     function encodeRenderTarget(renderer, target, width, height) {
         const pixels = new Uint8Array(width * height * 4);
         renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
@@ -618,7 +773,7 @@
             image.data.set(pixels.subarray(source, source + width * 4), targetY);
         }
         ctx.putImageData(image, 0, 0);
-        return canvas.toDataURL("image/png");
+        return canvas;
     }
 
     function hideControlExcludedObjects(scene) {
@@ -678,8 +833,8 @@
             renderer.setRenderTarget(target);
             renderer.clear();
             renderer.render(scene, camera);
-            const dataUrl = encodeRenderTarget(renderer, target, width, height);
-            return { dataUrl, objects };
+            const canvas = encodeRenderTarget(renderer, target, width, height);
+            return { dataUrl: canvas.toDataURL("image/png"), objects, canvas };
         } finally {
             renderer.setRenderTarget(oldTarget);
             replacements.forEach(([mesh, material]) => { mesh.material = material; });
@@ -723,18 +878,21 @@
                 const range = computeDepthRange(visibleRegistry, camera);
                 scene.overrideMaterial = makeLinearDepthMaterial(range.near, range.far);
                 renderer.render(scene, camera);
-                const depth = renderer.domElement.toDataURL("image/png");
+                const depthCanvas = copyRendererCanvas(renderer, width, height);
+                const depth = depthCanvas.toDataURL("image/png");
                 scene.overrideMaterial.dispose();
                 scene.overrideMaterial = null;
 
                 scene.overrideMaterial = new THREE.MeshNormalMaterial();
                 scene.overrideMaterial.skinning = true;
                 renderer.render(scene, camera);
-                const normal = renderer.domElement.toDataURL("image/png");
+                const normalCanvas = copyRendererCanvas(renderer, width, height);
+                const normal = normalCanvas.toDataURL("image/png");
                 scene.overrideMaterial.dispose();
                 scene.overrideMaterial = null;
 
                 const labelPass = captureLabelPass(renderer, scene, camera, visibleRegistry, width, height);
+                const lineArt = generateLineArtPass(normalCanvas, depthCanvas, labelPass.canvas, width, height);
                 const spatialObjects = visibleRegistry.map((item) => projectObjectSpatial(item, camera, width, height));
                 labelPass.objects.forEach((entry, index) => {
                     entry.spatial = spatialObjects[index] || null;
@@ -757,6 +915,7 @@
                         openpose,
                         depth,
                         normal,
+                        line_art: lineArt,
                         label_id: labelPass.dataUrl
                     },
                     objects: labelPass.objects,
