@@ -896,7 +896,6 @@
         if (!session?.descriptor || !session.humanoidRig) return false;
         restorePose(session.poseSnapshot);
         if (targetWorld.distanceToSquared(session.startTargetWorld) < 1e-12) return true;
-        const autoposeDragState = window.Poser3DAutoposeLite?.captureDragState?.(session) || null;
         const mirror = options.mirrorMode === true;
         const solvePrimary = () => {
             switch (session.descriptor.kind) {
@@ -929,11 +928,12 @@
             }
             return true;
         };
-        if (session.descriptor.kind === "spine") {
-            window.Poser3DAutoposeLite?.applyBeforeSolve?.(session, targetWorld);
+        const autoposeResult = window.Poser3DAutoposeLite?.solveWithAutopose?.(session, targetWorld, options, solvePrimary);
+        if (autoposeResult?.handled === true) {
+            session.root?.updateMatrixWorld?.(true);
+            return autoposeResult.solved === true;
         }
         if (!solvePrimary()) return false;
-        window.Poser3DAutoposeLite?.applyAfterSolve?.(session, autoposeDragState, options, solvePrimary);
         session.root?.updateMatrixWorld?.(true);
         return true;
     }
