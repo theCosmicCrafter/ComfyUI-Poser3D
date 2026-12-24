@@ -396,7 +396,9 @@ function applyProportions(item, patch = {}, options = {}) {
         options.replace === true ? patch : { ...previous, ...(patch && typeof patch === "object" ? patch : {}) }
     );
     applyRootHeight(item, previous, next, options);
-    const groundedBefore = options.groundFeet === false ? null : groundedFootHeight(item);
+    const hasGroundingReference = Object.prototype.hasOwnProperty.call(options, "groundingReference");
+    const groundedBefore = options.groundFeet === false ? null
+        : (hasGroundingReference ? options.groundingReference : groundedFootHeight(item));
     applyBoneProportions(item, next, options);
     if (groundedBefore !== null) {
         const groundedAfter = lowestFootHeight(item);
@@ -513,6 +515,7 @@ window.Poser3DProportions = {
     normalize: normalizeProportions,
     effective: effectiveProportions,
     effectiveHeight: (proportions) => effectiveProportions(proportions).height,
+    groundedFootHeight,
     supported: proportionsSupported,
     isCustomized: itemHasCustomProportions,
     apply: applyProportions,

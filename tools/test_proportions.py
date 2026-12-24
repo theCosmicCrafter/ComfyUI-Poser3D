@@ -175,6 +175,23 @@ def main():
         assert grounded_legs["longer"]["rootY"] > grounded_legs["before"]["rootY"] + 0.05, grounded_legs
         assert grounded_legs["shorter"]["rootY"] < grounded_legs["longer"]["rootY"] - 0.05, grounded_legs
 
+        repeated_reset_grounding = page.evaluate("""() => {
+            const item = window.__propItem;
+            window.SkeletonRig.resetAll();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            window.Poser3DProportions.apply(item, { legLength: 0.9 }, { force: true, markDirty: false });
+            const before = window.__propMeasure();
+            window.SkeletonRig.resetAll();
+            const first = window.__propMeasure();
+            window.SkeletonRig.resetAll();
+            const second = window.__propMeasure();
+            window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
+            return { before, first, second };
+        }""")
+        close_enough(repeated_reset_grounding["first"]["footY"], repeated_reset_grounding["before"]["footY"], 0.0002, "first reset foot grounding", repeated_reset_grounding)
+        close_enough(repeated_reset_grounding["second"]["footY"], repeated_reset_grounding["before"]["footY"], 0.0002, "repeated reset foot grounding", repeated_reset_grounding)
+        close_enough(repeated_reset_grounding["second"]["rootY"], repeated_reset_grounding["before"]["rootY"], 0.0002, "repeated reset root height stability", repeated_reset_grounding)
+
         legacy_thickness = page.evaluate("""() => {
             const item = window.__propItem;
             window.Poser3DProportions.reset(item, { force: true, markDirty: false });
