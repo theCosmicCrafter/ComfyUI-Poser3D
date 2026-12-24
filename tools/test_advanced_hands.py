@@ -178,6 +178,27 @@ def main():
         state = page.evaluate("""() => window.SkeletonRig.getAdvancedHandState('left')""")
         assert state["palmSpread"] == 0, state
 
+        # Replacing or restoring a hand pose externally takes ownership away
+        # from the procedural state, so stale curl/spread values cannot
+        # reappear on the next palm adjustment or after an undo-style restore.
+        page.evaluate("""() => window.SkeletonRig.resetAll()""")
+        rest_metadata = page.evaluate("""() => window.SkeletonRig.getPoseMetadata()""")
+        curl_then_preset = page.evaluate("""() => {
+            window.SkeletonRig.applyAdvancedHandState('left', { curl: { index: 0.8 } });
+            window.SkeletonRig.applyHandPreset('Fist', 'left');
+            return window.SkeletonRig.getAdvancedHandState('left');
+        }""")
+        assert curl_then_preset["curl"]["index"] == 0, curl_then_preset
+        assert curl_then_preset["spread"]["index"] == 0, curl_then_preset
+        assert curl_then_preset["palmSpread"] == 0, curl_then_preset
+
+        page.evaluate("""() => window.SkeletonRig.applyAdvancedHandState('left', { curl: { index: 0.8 } })""")
+        page.evaluate("""(metadata) => window.SkeletonRig.applyPoseMetadata(metadata)""", rest_metadata)
+        restored_state = page.evaluate("""() => window.SkeletonRig.getAdvancedHandState('left')""")
+        assert restored_state["curl"]["index"] == 0, restored_state
+        assert restored_state["spread"]["index"] == 0, restored_state
+        assert restored_state["palmSpread"] == 0, restored_state
+
         page.evaluate("""() => window.SkeletonRig.resetAll()""")
         spread_result = page.evaluate("""() => window.SkeletonRig.applyAdvancedHandState('both', {
             palmSpread: 0,
