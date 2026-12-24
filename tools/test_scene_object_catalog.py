@@ -211,6 +211,44 @@ def main():
             .map((entry) => entry.id)""")
         assert duplicate["id"] not in duplicate_undo, duplicate_undo
 
+        anchor_page = browser.new_page(viewport={"width": 1000, "height": 700})
+        anchor_page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        anchor_page.on("pageerror", lambda e: errors.append(str(e)))
+        anchor_page.goto(base_url + "/poser3d_ui/index.html?scene-object-anchor=1", timeout=90000)
+        anchor_page.wait_for_load_state("networkidle", timeout=90000)
+        if anchor_page.locator("#btn-quickstart-close").count():
+            anchor_page.click("#btn-quickstart-close", force=True)
+        anchor_page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
+        anchor_placement = anchor_page.evaluate("""async () => {
+            setDesiredCharacterCount(2);
+            enforceCharacterCount(2);
+            await new Promise((resolve) => {
+                const timer = setInterval(() => {
+                    if (builtInCharacters().length >= 2) {
+                        clearInterval(timer);
+                        resolve();
+                    }
+                }, 50);
+            });
+            const first = builtInCharacters()[0];
+            const second = builtInCharacters()[1];
+            setActiveItem(second);
+            const item = await window.Poser3DSceneObjects.spawn('01_seating/chair_jonas');
+            const distance = (root) => Math.hypot(
+                item.root.position.x - root.position.x,
+                item.root.position.z - root.position.z
+            );
+            return {
+                item: item.root.position.toArray(),
+                first: first.root.position.toArray(),
+                second: second.root.position.toArray(),
+                distFirst: distance(first.root),
+                distSecond: distance(second.root)
+            };
+        }""")
+        assert anchor_placement["distSecond"] < anchor_placement["distFirst"], anchor_placement
+        anchor_page.close()
+
         result = {
             "catalog": catalog,
             "spawned": spawned,

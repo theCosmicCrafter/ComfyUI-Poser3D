@@ -142,9 +142,9 @@
         return { x: center.x, z: center.z, radius };
     }
 
-    function spawnPosition(asset, options, item) {
+    function spawnPosition(asset, options, item, anchorOverride = null) {
         if (Array.isArray(options.position) && options.position.length >= 3) return null;
-        const anchorItem = activeItem?.isPoserCharacter ? activeItem :
+        const anchorItem = anchorOverride?.isPoserCharacter ? anchorOverride :
             (typeof builtInCharacters === "function" ? builtInCharacters()[0] : null);
         const anchorX = anchorItem?.root?.position?.x || 0;
         const anchorZ = anchorItem?.root?.position?.z || 0;
@@ -176,6 +176,7 @@
     function spawn(assetId, options = {}) {
         const asset = byId.get(assetId);
         if (!asset) return Promise.resolve(null);
+        const anchorOverride = activeItem?.isPoserCharacter ? activeItem : null;
         return new Promise((resolve) => {
             gltfLoader.load(assetUrl(asset), (gltf) => {
                 const item = insertGLTFIntoScene(
@@ -197,7 +198,7 @@
                 item.role = asset.holdable ? "holdable prop" : "scene furniture";
                 item.description = `Low Poly Furniture Pack asset by Burak Mescioglu (CC BY 4.0): ${asset.name}.`;
                 if (typeof updateFacingControls === "function") updateFacingControls();
-                const placement = spawnPosition(asset, options, item);
+                const placement = spawnPosition(asset, options, item, anchorOverride);
                 if (placement) {
                     item.root.position.x = placement.x;
                     item.root.position.z = placement.z;
