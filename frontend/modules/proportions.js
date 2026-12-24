@@ -389,10 +389,9 @@ function groundedFootHeight(item) {
 }
 
 function alignLowestMeshToFloor(item) {
-    if (!item?.root || !window.Poser3DControlPasses?.projectObjectSpatial) return false;
-    if (typeof renderCamera === "undefined") return false;
-    const spatial = window.Poser3DControlPasses.projectObjectSpatial(item, renderCamera, 64, 64);
-    const lowestY = spatial?.world_bbox?.min?.[1];
+    if (!item?.root || !window.Poser3DControlPasses?.measureObjectWorldBounds) return false;
+    const bounds = window.Poser3DControlPasses.measureObjectWorldBounds(item);
+    const lowestY = bounds?.min?.y;
     if (!Number.isFinite(lowestY)) return false;
     item.root.position.y -= lowestY;
     item.root.updateMatrixWorld(true);
