@@ -153,6 +153,7 @@ def main():
         hand_motion = distance(pole_before["LeftHand"]["world"], pole_after["LeftHand"]["world"])
         assert elbow_motion > 0.008, {"elbow_motion": elbow_motion, "before": pole_before, "after": pole_after}
         assert hand_motion < 0.008, {"hand_motion": hand_motion, "before": pole_before, "after": pole_after}
+        clear_bone_selection(page)
 
         # A contact-pinned foot stays planted while the hips are dragged.
         page.evaluate("() => window.SkeletonRig.resetAll()")
@@ -170,6 +171,7 @@ def main():
         residuals = page.evaluate("() => window.Poser3DConstraints.list().map((entry) => entry.residual)")
         assert hips_motion > 0.01, {"hips_before": hips_before, "after": pinned_after}
         assert foot_motion < 0.025, {"foot_motion": foot_motion, "before": foot_before, "after": pinned_after, "residuals": residuals}
+        clear_bone_selection(page)
         page.evaluate("() => window.Poser3DConstraints.clear({ silent: true })")
         page.evaluate("() => window.SkeletonRig.resetAll()")
         page.wait_for_timeout(60)
