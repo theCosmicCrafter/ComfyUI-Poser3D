@@ -329,6 +329,45 @@ def main():
         reset_error = max(abs(a - b) for a, b in zip(reset_state["original"], reset_state["restored"]))
         assert reset_error < 1e-8, reset_state
 
+        cutout_state = page.evaluate("""({x, y}) => {
+            const item = builtInCharacters()[0];
+            const meshes = [];
+            item.root.traverse((child) => { if (child.isSkinnedMesh) meshes.push(child); });
+            const originals = meshes.map((mesh) => mesh.material);
+            const canvas = document.createElement('canvas');
+            canvas.width = 4;
+            canvas.height = 4;
+            const texture = new THREE.CanvasTexture(canvas);
+            meshes.forEach((mesh) => {
+                if (!mesh.geometry.getAttribute('uv')) {
+                    const uvs = new Float32Array(mesh.geometry.getAttribute('position').count * 2);
+                    for (let index = 0; index < uvs.length; index += 2) {
+                        uvs[index] = 0.5;
+                        uvs[index + 1] = 0.5;
+                    }
+                    mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+                }
+                mesh.material = mesh.material.clone();
+                mesh.material.map = texture;
+                mesh.material.alphaTest = 0.5;
+                mesh.material.needsUpdate = true;
+            });
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            const ndc = new THREE.Vector2(
+                ((x - rect.left) / rect.width) * 2 - 1,
+                -((y - rect.top) / rect.height) * 2 + 1
+            );
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(ndc, camera);
+            const targets = [{ id: item.id, item, root: item.root, humanoidRig: item.humanoidRig }];
+            const transparentHits = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, targets).length;
+            meshes.forEach((mesh, index) => { mesh.material = originals[index]; });
+            const restoredHits = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(raycaster, targets).length;
+            return { transparentHits, restoredHits };
+        }""", {"x": forearm["x"], "y": forearm["y"]})
+        assert cutout_state["transparentHits"] == 0 and cutout_state["restoredHits"] > 0, cutout_state
+
         page.evaluate("() => setObjectLocked(builtInCharacters()[0], true)")
         page.evaluate("""() => {
             const unlocked = builtInCharacters().find((item) => item.locked !== true);
