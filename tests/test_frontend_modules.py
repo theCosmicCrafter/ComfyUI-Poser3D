@@ -59,6 +59,37 @@ class FrontendModulesTests(unittest.TestCase):
                 f"node --check failed for {path}:\n{result.stdout}\n{result.stderr}",
             )
 
+    def test_editor_render_loop_is_request_driven(self):
+        bootstrap = (FRONTEND_DIR / "modules" / "bootstrap.js").read_text(encoding="utf-8")
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        animation = (FRONTEND_DIR / "modules" / "animationScrubber.js").read_text(encoding="utf-8")
+        skeleton = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+
+        self.assertIsNone(
+            re.search(r"function animate\(\)\s*\{\s*requestAnimationFrame\(animate\)", bootstrap),
+            "animate() must not unconditionally schedule continuous rendering",
+        )
+        self.assertIn("window.Poser3DRequestRender = requestPoser3DRender", bootstrap)
+        self.assertIn("renderFrameId = requestAnimationFrame(animate)", bootstrap)
+        self.assertRegex(app, r"function markSceneDirty\(\)\s*\{[\s\S]*?Poser3DRequestRender")
+        self.assertIn("return activeCount;", animation)
+        self.assertIn("window.SkeletonRig?.updateFrame?.()", bootstrap)
+        self.assertIn("updateFrame: updateSkeletonVisualization", skeleton)
+        self.assertNotIn("requestAnimationFrame(skelLoop)", skeleton)
+
+    def test_lens_postprocess_bypasses_offscreen_renders(self):
+        lens = (FRONTEND_DIR / "lensCamera.js").read_text(encoding="utf-8")
+        self.assertIn("renderer.getRenderTarget() === null", lens)
+        self.assertIn('window.Poser3DRequestRender("lens-postprocess")', lens)
+
+    def test_background_texture_load_invalidates_rendering(self):
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertRegex(
+            app,
+            r"scene\.background = texture;[\s\S]{0,240}Poser3DRequestRender\(\"background-texture\"\)",
+            "TextureLoader's successful background callback must request a redraw after assigning scene.background",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -535,7 +535,10 @@ function beginSceneRestore(sceneData) {
             // Initial fallback model loads can finish just after the first
             // successful pass; reconcile once more before settling.
             setTimeout(() => {
-                try { restoreSceneState(sceneData); } catch (err) { console.warn("3D Poser final scene reconcile failed:", err); }
+                try {
+                    restoreSceneState(sceneData);
+                    markSceneDirty();
+                } catch (err) { console.warn("3D Poser final scene reconcile failed:", err); }
             }, 1000);
             markSceneDirty();
             showStatus("Workflow pose restored.");

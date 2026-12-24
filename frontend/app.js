@@ -71,8 +71,15 @@ function renderCameraState() {
     };
 }
 
-function captureRenderControlBundle(options = {}) {
+function prepareSceneForDirectRender() {
+    if (typeof applySceneConstraints === "function") applySceneConstraints();
+    if (typeof updateLayoutAids === "function") updateLayoutAids();
     syncRenderCameraState();
+    window.SkeletonRig?.updateFrame?.();
+}
+
+function captureRenderControlBundle(options = {}) {
+    prepareSceneForDirectRender();
     return window.Poser3DControlPasses?.capture({
         scene,
         camera: renderCamera,
@@ -788,7 +795,10 @@ function applyBonePose(root, bones) {
         if (arrayIsVector(data.scale)) bone.scale.fromArray(data.scale.slice(0, 3));
         applied += 1;
     });
-    if (applied) root.updateMatrixWorld(true);
+    if (applied) {
+        root.updateMatrixWorld(true);
+        markSceneDirty();
+    }
     return applied;
 }
 
@@ -1192,6 +1202,9 @@ function updateResolution() {
     renderer.domElement.style.height = `${shownH}px`;
     renderer.domElement.style.left   = `${(availW - shownW) / 2}px`;
     renderer.domElement.style.top    = `${topReserve + (availH - shownH) / 2}px`;
+    if (typeof window.Poser3DRequestRender === "function") {
+        window.Poser3DRequestRender("resolution");
+    }
 }
 
 if (resSelector) resSelector.addEventListener("change", () => {
@@ -1428,6 +1441,7 @@ function showStatus(msg, type = "success") {
 // ============================================================
 function renderForExport() {
     window.Poser3DAnimation?.pauseAll?.();
+    prepareSceneForDirectRender();
     const draw = () => {
         const helperWasVisible = renderCameraHelper.visible;
         const layoutAidVisibility = [...layoutAidHelpers.values()].map((helper) => helper.visible);
@@ -1589,6 +1603,9 @@ async function autoSyncScene() {
 }
 
 function markSceneDirty() {
+    if (typeof window.Poser3DRequestRender === "function") {
+        window.Poser3DRequestRender("scene-change");
+    }
     scheduleHistoryCommit();
     if (!autoSyncEnabled) return;
     clearTimeout(autoSyncTimer);
@@ -1799,6 +1816,9 @@ if (btnBgLoad && bgUploadInput) {
                 currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
             }
             scene.background = texture;
+            if (typeof window.Poser3DRequestRender === "function") {
+                window.Poser3DRequestRender("background-texture");
+            }
             if (btnBgRemove)       btnBgRemove.style.display       = "";
             if (btnBgExportToggle) btnBgExportToggle.style.display = "";
             updateBackgroundControls(true);

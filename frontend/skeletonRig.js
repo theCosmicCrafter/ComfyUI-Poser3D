@@ -3423,6 +3423,7 @@
     // ============================================================
     window.SkeletonRig = {
         withoutHelpers: withoutHelpers,
+        updateFrame: updateSkeletonVisualization,
         hide: hideOverlay,
         show: showOverlay,
         toggle: toggleSkelVisibility,
@@ -3457,18 +3458,11 @@
     };
 
     // ============================================================
-    // ANIMATION LOOP
+    // RENDER INTEGRATION
+    // Skeleton visualization is updated by the main render scheduler in
+    // modules/bootstrap.js. Keeping a second requestAnimationFrame loop here
+    // would defeat dirty/on-demand rendering.
     // ============================================================
-
-    function injectIntoRenderLoop() {
-        // Instead of replacing the global requestAnimationFrame,
-        // use a dedicated loop running alongside the Three.js loop.
-        // This avoids race conditions with the main renderer.
-        (function skelLoop() {
-            window.requestAnimationFrame(skelLoop);
-            updateSkeletonVisualization();
-        })();
-    }
 
     // ============================================================
     // INITIALIZATION
@@ -3477,7 +3471,6 @@
     function init() {
         console.log("[SkeletonRig] Module v3 initialized.");
         loadPersistedData();
-        injectIntoRenderLoop();
         setupActiveItemTracking();
         hookIntoClearScene();
         hookIntoObjectRemoval();
@@ -3498,6 +3491,9 @@
             }
         });
 
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("skeleton-rig-init");
+        }
     }
 
     if (document.readyState === "loading") {

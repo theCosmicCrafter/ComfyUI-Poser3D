@@ -169,6 +169,9 @@
         if (!clips.length) return { ok: false, reason: "no-clips" };
         const state = getOrCreateState(item);
         state.playing = true;
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("animation-play");
+        }
         refreshUI();
         return { ok: true, playing: true };
     }
@@ -224,8 +227,9 @@
     }
 
     function tick(dt) {
-        if (!Number.isFinite(dt) || dt <= 0 || typeof sceneRegistry === "undefined") return;
+        if (!Number.isFinite(dt) || dt <= 0 || typeof sceneRegistry === "undefined") return 0;
         let updatedActive = false;
+        let activeCount = 0;
         const currentActive = activeTarget();
         sceneRegistry.forEach((item) => {
             if (!item?.root || item.locked) return;
@@ -240,9 +244,11 @@
             }
             const nextTime = (state.time + dt) % duration;
             applyPoseTime(item, state, nextTime, { markDirty: false });
+            activeCount += 1;
             if (item === currentActive) updatedActive = true;
         });
         if (updatedActive) refreshUI();
+        return activeCount;
     }
 
     if (clipSelectEl) {

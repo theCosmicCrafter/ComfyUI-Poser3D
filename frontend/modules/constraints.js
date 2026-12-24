@@ -159,8 +159,6 @@ function applyAttachmentConstraint(constraint) {
     item.root.updateMatrixWorld(true);
 
     const desiredWorldPosition = new THREE.Vector3().fromArray(constraint.offset_position).applyMatrix4(bone.matrixWorld);
-    const beforeWorldPosition = item.root.getWorldPosition(new THREE.Vector3());
-    constraint.residual = beforeWorldPosition.distanceTo(desiredWorldPosition);
 
     const parent = item.root.parent || scene;
     parent.updateMatrixWorld(true);
@@ -173,6 +171,7 @@ function applyAttachmentConstraint(constraint) {
     const parentWorldQuaternion = parent.getWorldQuaternion(new THREE.Quaternion());
     item.root.quaternion.copy(parentWorldQuaternion.invert().multiply(desiredWorldQuaternion));
     item.root.updateMatrixWorld(true);
+    constraint.residual = item.root.getWorldPosition(new THREE.Vector3()).distanceTo(desiredWorldPosition);
 }
 
 function applyContactConstraint(constraint) {
@@ -393,11 +392,16 @@ function applyLookAtConstraint(constraint) {
 }
 
 function applySceneConstraints() {
-    sceneConstraints.forEach((constraint) => {
-        if (constraint.type === "attachment") applyAttachmentConstraint(constraint);
-        else if (constraint.type === "contact") applyContactConstraint(constraint);
-        else if (constraint.type === "look_at") applyLookAtConstraint(constraint);
-    });
+    // Constraint types can depend on one another in either creation order. A
+    // second fixed-point pass lets bone constraints settle before dependent
+    // attachments are positioned and measured.
+    for (let pass = 0; pass < 2; pass++) {
+        sceneConstraints.forEach((constraint) => {
+            if (constraint.type === "attachment") applyAttachmentConstraint(constraint);
+            else if (constraint.type === "contact") applyContactConstraint(constraint);
+            else if (constraint.type === "look_at") applyLookAtConstraint(constraint);
+        });
+    }
 }
 
 function characterLayoutRegions() {

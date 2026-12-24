@@ -1,6 +1,8 @@
 import argparse
+import base64
 import json
 import tempfile
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
@@ -35,10 +37,34 @@ def main():
             page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
             page.wait_for_timeout(1200)
 
+            page.evaluate("""() => {
+                const originalLoad = THREE.TextureLoader.prototype.load;
+                window.__heldTextureCallbacks = [];
+                window.__restoreTextureLoader = () => {
+                    THREE.TextureLoader.prototype.load = originalLoad;
+                };
+                THREE.TextureLoader.prototype.load = function(url, onLoad, onProgress, onError) {
+                    return originalLoad.call(this, url, (texture) => {
+                        window.__heldTextureCallbacks.push(() => onLoad.call(this, texture));
+                    }, onProgress, onError);
+                };
+            }""")
+
             page.set_input_files("#bg-upload", str(red))
             page.wait_for_function("typeof currentBgAsset !== 'undefined' && currentBgAsset?.file_name === 'red.png'", timeout=10000)
+            page.wait_for_function("window.__heldTextureCallbacks.length === 1", timeout=10000)
             page.wait_for_timeout(250)
+            page.evaluate("() => window.__heldTextureCallbacks.shift()()")
+            page.wait_for_function("typeof currentBgAsset !== 'undefined' && currentBgAsset?.width === 8", timeout=10000)
+            page.wait_for_timeout(250)
+            canvas_data = page.evaluate("() => renderer.domElement.toDataURL('image/png')")
+            canvas_image = Image.open(BytesIO(base64.b64decode(canvas_data.split(",", 1)[1]))).convert("RGB")
+            width, height = canvas_image.size
+            sample_points = [(2, 2), (width - 3, 2), (width // 2, 2), (2, height // 4), (width - 3, height // 4)]
+            samples = [canvas_image.getpixel(point) for point in sample_points]
+            assert all(r > 150 and r > g * 2 and r > b * 2 for r, g, b in samples), samples
             first_id = page.evaluate("currentBgAsset.id")
+            page.evaluate("window.__restoreTextureLoader()")
             page.evaluate("window.Poser3DHistory.reset()")
 
             page.set_input_files("#bg-upload", str(blue))

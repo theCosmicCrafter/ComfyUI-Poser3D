@@ -87,14 +87,24 @@ def main():
             const item = builtInCharacters()[0];
             let armBone = null;
             item.root.traverse((obj) => { if (obj.isBone && obj.name === '""" + setup["boneName"] + """') armBone = obj; });
-            return { quat: armBone.quaternion.toArray() };
+            return {
+                quat: armBone.quaternion.toArray(),
+                canUndo: window.Poser3DHistory.canUndo(),
+                canRedo: window.Poser3DHistory.canRedo(),
+                debug: window.Poser3DHistory.debugInfo(),
+                activeElement: document.activeElement?.tagName || null,
+                activeId: document.activeElement?.id || null
+            };
         }""")
         assert all(abs(a - b) < 1e-3 for a, b in zip(undone["quat"], setup["initialQuat"])), undone
 
-        # Play and pause
+        # Play continuously advances the render loop, then pause stops it
         play_res = page.evaluate("() => window.Poser3DAnimation.play()")
         assert play_res["ok"] is True and play_res["playing"] is True, play_res
-        page.wait_for_timeout(120)
+        play_start = page.evaluate("() => window.Poser3DAnimation.getState().time")
+        page.wait_for_timeout(160)
+        play_later = page.evaluate("() => window.Poser3DAnimation.getState().time")
+        assert play_later != play_start, {"play_start": play_start, "play_later": play_later}
         pause_res = page.evaluate("() => window.Poser3DAnimation.pause()")
         assert pause_res["ok"] is True and pause_res["playing"] is False, pause_res
 
