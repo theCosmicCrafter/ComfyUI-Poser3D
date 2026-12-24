@@ -1,0 +1,207 @@
+import argparse
+
+from playwright.sync_api import sync_playwright
+
+from test_skin_selection import PROBE_HELPER as SKIN_PROBE_HELPER
+
+
+PROBE_HELPER = SKIN_PROBE_HELPER + r"""
+window.__directPoseState = function (item, slots) {
+    const output = {};
+    slots.forEach((slot) => {
+        const bone = item.humanoidRig.getBone(slot);
+        if (!bone) return;
+        const pos = bone.getWorldPosition(new THREE.Vector3());
+        const projected = pos.clone().project(camera);
+        const rect = renderer.domElement.getBoundingClientRect();
+        output[slot] = {
+            world: [pos.x, pos.y, pos.z],
+            screen: [
+                rect.left + (projected.x + 1) * 0.5 * rect.width,
+                rect.top + (1 - projected.y) * 0.5 * rect.height
+            ],
+            quaternion: [bone.quaternion.x, bone.quaternion.y, bone.quaternion.z, bone.quaternion.w]
+        };
+    });
+    return output;
+};
+"""
+
+
+def distance(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+
+def drag(page, x, y, dx, dy, steps=8):
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for step in range(1, steps + 1):
+        page.mouse.move(x + dx * step / steps, y + dy * step / steps)
+        page.wait_for_timeout(12)
+    page.mouse.up()
+    page.wait_for_timeout(80)
+
+
+def drag_roundtrip(page, x, y, dx, dy, steps=6):
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for step in range(1, steps + 1):
+        page.mouse.move(x + dx * step / steps, y + dy * step / steps)
+        page.wait_for_timeout(10)
+    for step in range(1, steps + 1):
+        page.mouse.move(x + dx * (1 - step / steps), y + dy * (1 - step / steps))
+        page.wait_for_timeout(10)
+    page.mouse.up()
+    page.wait_for_timeout(80)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:8194")
+    args = parser.parse_args()
+    base_url = args.base_url.rstrip("/")
+
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
+        page = browser.new_page(viewport={"width": 1400, "height": 850})
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(base_url + "/poser3d_ui/index.html?direct-pose=1", timeout=90000)
+        page.wait_for_load_state("networkidle", timeout=90000)
+        page.evaluate("""() => {
+            const toggle = document.getElementById('autosync-toggle');
+            if (toggle?.checked) toggle.click();
+        }""")
+        if page.locator("#btn-quickstart-close").count():
+            page.click("#btn-quickstart-close", force=True)
+        page.wait_for_function("builtInCharacters().length >= 1 && builtInCharacters()[0].humanoidRig", timeout=15000)
+        page.evaluate(PROBE_HELPER + "\n0;")
+
+        descriptors = page.evaluate("""() => {
+            const rig = builtInCharacters()[0].humanoidRig;
+            const output = {};
+            ['LeftArm','LeftForeArm','LeftHand','LeftUpLeg','LeftLeg','LeftFoot','Spine2','Head','Hips','LeftHandIndex1'].forEach((slot) => {
+                output[slot] = window.Poser3DDirectPose.resolveChain(rig, slot)?.kind || null;
+            });
+            return output;
+        }""")
+        assert descriptors == {
+            "LeftArm": "upperLimb",
+            "LeftForeArm": "pole",
+            "LeftHand": "limb",
+            "LeftUpLeg": "upperLimb",
+            "LeftLeg": "pole",
+            "LeftFoot": "limb",
+            "Spine2": "spine",
+            "Head": "head",
+            "Hips": "hips",
+            "LeftHandIndex1": "finger",
+        }, descriptors
+
+        # Returning the pointer to its start point solves deterministically back to the drag-start pose.
+        probe = page.evaluate("() => window.__skinProbe(builtInCharacters()[0], 'LeftHand')")
+        assert probe.get("ok"), probe
+        initial = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftArm','LeftForeArm','LeftHand'])")
+        drag_roundtrip(page, probe["x"], probe["y"], 70, 0)
+        roundtrip = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftArm','LeftForeArm','LeftHand'])")
+        roundtrip_error = max(
+            distance(initial[slot]["world"], roundtrip[slot]["world"])
+            for slot in ["LeftArm", "LeftForeArm", "LeftHand"]
+        )
+        assert roundtrip_error < 0.002, {"roundtrip_error": roundtrip_error, "initial": initial, "roundtrip": roundtrip}
+
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        page.wait_for_timeout(60)
+
+        # A drag away moves the surface hand with the pointer and creates undo history.
+        before = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftHand'])")
+        drag(page, probe["x"], probe["y"], 70, 0)
+        after = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftHand'])")
+        assert distance(before["LeftHand"]["world"], after["LeftHand"]["world"]) > 0.01, {"before": before, "after": after}
+        assert after["LeftHand"]["screen"][0] - before["LeftHand"]["screen"][0] > 20, {"before": before, "after": after}
+        selected = page.evaluate("() => window.SkeletonRig.getSelectedBoneName()")
+        assert selected == probe["boneName"], {"selected": selected, "probe": probe}
+        assert page.evaluate("() => window.Poser3DHistory.canUndo()")
+
+        page.evaluate("() => window.Poser3DHistory.undo()")
+        page.wait_for_timeout(180)
+        undone = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftHand'])")
+        assert distance(before["LeftHand"]["world"], undone["LeftHand"]["world"]) < 0.004, {"before": before, "undone": undone}
+
+        # Dragging the forearm swivels the elbow pole while holding the hand effector in place.
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.wait_for_timeout(50)
+        pole_probe = page.evaluate("() => window.__skinProbe(builtInCharacters()[0], 'LeftForeArm')")
+        assert pole_probe.get("ok"), pole_probe
+        pole_before = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftArm','LeftForeArm','LeftHand','Spine','Spine1','Spine2'])")
+        drag(page, pole_probe["x"], pole_probe["y"], 0, 55)
+        pole_after = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftArm','LeftForeArm','LeftHand','Spine','Spine1','Spine2'])")
+        elbow_motion = distance(pole_before["LeftForeArm"]["world"], pole_after["LeftForeArm"]["world"])
+        hand_motion = distance(pole_before["LeftHand"]["world"], pole_after["LeftHand"]["world"])
+        assert elbow_motion > 0.008, {"elbow_motion": elbow_motion, "before": pole_before, "after": pole_after}
+        assert hand_motion < 0.008, {"hand_motion": hand_motion, "before": pole_before, "after": pole_after}
+
+        # A contact-pinned foot stays planted while the hips are dragged.
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.evaluate("() => window.Poser3DConstraints.clear({ silent: true })")
+        pin = page.evaluate("() => window.Poser3DConstraints.pinContact('left_foot')")
+        assert pin.get("ok"), pin
+        foot_before = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['LeftFoot'])")
+        hips_probe = page.evaluate("() => window.__skinProbe(builtInCharacters()[0], 'Hips')")
+        assert hips_probe.get("ok"), hips_probe
+        hips_before = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['Hips'])")
+        drag(page, hips_probe["x"], hips_probe["y"], 35, 40)
+        pinned_after = page.evaluate("() => window.__directPoseState(builtInCharacters()[0], ['Hips','LeftFoot'])")
+        hips_motion = distance(hips_before["Hips"]["world"], pinned_after["Hips"]["world"])
+        foot_motion = distance(foot_before["LeftFoot"]["world"], pinned_after["LeftFoot"]["world"])
+        residuals = page.evaluate("() => window.Poser3DConstraints.list().map((entry) => entry.residual)")
+        assert hips_motion > 0.01, {"hips_before": hips_before, "after": pinned_after}
+        assert foot_motion < 0.025, {"foot_motion": foot_motion, "before": foot_before, "after": pinned_after, "residuals": residuals}
+        page.evaluate("() => window.Poser3DConstraints.clear({ silent: true })")
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.wait_for_timeout(60)
+
+        # Direct dragging one character leaves the other character unchanged.
+        page.evaluate("() => { setDesiredCharacterCount(2); enforceCharacterCount(2); }")
+        page.wait_for_function("builtInCharacters().length >= 2 && builtInCharacters().every((item) => item.humanoidRig)", timeout=15000)
+        page.evaluate("""() => {
+            document.getElementById('scene-panel').style.display = 'none';
+            const chars = builtInCharacters();
+            chars[1].root.position.x = chars[0].root.position.x + 1.4;
+            chars[1].root.updateMatrixWorld(true);
+            if (typeof markSceneDirty === 'function') markSceneDirty();
+        }""")
+        page.wait_for_timeout(80)
+        multi = page.evaluate("""() => {
+            const chars = builtInCharacters();
+            return {
+                probe: window.__skinProbe(chars[0], 'LeftHand'),
+                before: {
+                    first: window.__directPoseState(chars[0], ['LeftHand']),
+                    second: window.__directPoseState(chars[1], ['LeftHand'])
+                },
+                ids: chars.map((item) => item.id)
+            };
+        }""")
+        assert multi["probe"].get("ok"), multi
+        drag(page, multi["probe"]["x"], multi["probe"]["y"], 45, 0)
+        multi_after = page.evaluate("""() => ({
+            first: window.__directPoseState(builtInCharacters()[0], ['LeftHand']),
+            second: window.__directPoseState(builtInCharacters()[1], ['LeftHand']),
+            activeId: activeItem?.id || null
+        })""")
+        first_motion = distance(multi["before"]["first"]["LeftHand"]["world"], multi_after["first"]["LeftHand"]["world"])
+        second_motion = distance(multi["before"]["second"]["LeftHand"]["world"], multi_after["second"]["LeftHand"]["world"])
+        assert first_motion > 0.01, {"first_motion": first_motion, "before": multi["before"], "after": multi_after, "probe": multi["probe"]}
+        assert second_motion < 0.002, {"second_motion": second_motion, "before": multi["before"], "after": multi_after}
+        assert multi_after["activeId"] == multi["ids"][0], {"ids": multi["ids"], "after": multi_after}
+
+        browser.close()
+
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    main()
