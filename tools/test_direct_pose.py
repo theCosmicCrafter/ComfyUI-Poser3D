@@ -104,6 +104,76 @@ def main():
             "LeftHandIndex1": "finger",
         }, descriptors
 
+        # Spine drags restore the same start snapshot on every frame and distribute both
+        # bend-like and twist-like direction deltas across all available spine segments.
+        spine_drag = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            const rig = item.humanoidRig;
+            window.SkeletonRig.resetAll();
+            item.root.updateMatrixWorld(true);
+            const descriptor = window.Poser3DDirectPose.resolveChain(rig, 'Spine2');
+            const start = new THREE.Vector3();
+            const anchor = new THREE.Vector3();
+            window.Poser3DDirectPose.computeTargetAndAnchor(rig, descriptor, start, anchor);
+            const slots = descriptor.spineSlots;
+            const capture = () => slots.map((slot) => {
+                const bone = rig.getBone(slot);
+                return {
+                    position: bone.position.toArray(),
+                    quaternion: bone.quaternion.toArray()
+                };
+            });
+            const initialLocal = slots.map((slot) => rig.getBone(slot).quaternion.clone());
+            const session = {
+                root: item.root,
+                humanoidRig: rig,
+                descriptor,
+                startTargetWorld: start.clone(),
+                poseSnapshot: window.Poser3DDirectPose.capturePose(item.root)
+            };
+            const bendTarget = start.clone().add(new THREE.Vector3(0.12, 0.02, 0.18));
+            const twistTarget = start.clone().add(new THREE.Vector3(0.18, 0, 0));
+            const solve = (target) => {
+                window.Poser3DDirectPose.solveFrame(session, target, { mirrorMode: false });
+                item.root.updateMatrixWorld(true);
+                return capture();
+            };
+            const angleDeg = (before, after) => {
+                const q = new THREE.Quaternion().fromArray(after.quaternion);
+                const dot = Math.min(1, Math.abs(before.x * q.x + before.y * q.y + before.z * q.z + before.w * q.w));
+                return 2 * Math.acos(dot) * 180 / Math.PI;
+            };
+            const bendA = solve(bendTarget);
+            const bendB = solve(bendTarget);
+            solve(twistTarget);
+            const twist = capture();
+            const bendRoundtrip = solve(bendTarget);
+            const poseDelta = (a, b) => Math.max(...a.flatMap((entry, index) => [
+                ...entry.position.map((value, component) => Math.abs(value - b[index].position[component])),
+                ...entry.quaternion.map((value, component) => Math.abs(value - b[index].quaternion[component]))
+            ]));
+            return {
+                slots,
+                repeatDelta: poseDelta(bendA, bendB),
+                roundtripDelta: poseDelta(bendA, bendRoundtrip),
+                bendAngles: bendA.map((entry, index) => angleDeg(initialLocal[index], entry)),
+                twistAngles: twist.map((entry, index) => angleDeg(initialLocal[index], entry))
+            };
+        }""")
+        assert spine_drag["repeatDelta"] < 1e-12, spine_drag
+        assert spine_drag["roundtripDelta"] < 1e-12, spine_drag
+        assert len(spine_drag["slots"]) >= 2, spine_drag
+        expected_weights = [0.45, 0.55] if len(spine_drag["slots"]) == 2 else [0.26, 0.4, 0.34]
+        for angles_key in ["bendAngles", "twistAngles"]:
+            angles = spine_drag[angles_key]
+            assert all(angle > 2 for angle in angles), spine_drag
+            total = sum(angles)
+            for index, expected in enumerate(expected_weights):
+                assert abs(angles[index] / total - expected) < 0.08, spine_drag
+        clear_bone_selection(page)
+        page.evaluate("() => window.SkeletonRig.resetAll()")
+        page.wait_for_timeout(60)
+
         # Returning the pointer to its start point solves deterministically back to the drag-start pose.
         probe = page.evaluate("() => window.__skinProbe(builtInCharacters()[0], 'LeftHand')")
         assert probe.get("ok"), probe
