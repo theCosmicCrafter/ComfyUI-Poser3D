@@ -104,6 +104,21 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("item.humanoidRig = window.Poser3DHumanoidRig?.build?.(rootGroup, item.boneMap)", app)
         self.assertIn("window.Poser3DHumanoidRig.remap(item.humanoidRig, item.boneMap || {})", assets)
 
+    def test_skin_selection_is_loaded_and_integrated(self):
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        skin = (FRONTEND_DIR / "modules" / "skinSelection.js").read_text(encoding="utf-8")
+        skeleton = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+
+        self.assertIn('src="modules/skinSelection.js?v=', html)
+        self.assertIn("window.Poser3DSkinSelection", skin)
+        self.assertIn("pickAllBonesBySkinWeights", skin)
+        self.assertIn("THREE.Triangle.getBarycoord", skin)
+        self.assertIn("mesh.boneTransform(index, out)", skin)
+        self.assertIn("withExpandedSkinnedBounds", skin)
+        self.assertIn("handleSkinSelection(event)", skeleton)
+        self.assertIn("skinPickCycle", skeleton)
+        self.assertIn("getSelectedBoneNames", skeleton)
+
 
 if __name__ == "__main__":
     unittest.main()

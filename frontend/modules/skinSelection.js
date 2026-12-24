@@ -1,0 +1,297 @@
+// Skin-weight surface picking for rigged characters.
+// Adapted from seypose for Poser3D's vendored Three.js r128 runtime.
+(function () {
+    const _vA = new THREE.Vector3();
+    const _vB = new THREE.Vector3();
+    const _vC = new THREE.Vector3();
+    const _localPoint = new THREE.Vector3();
+    const _inverseMatrix = new THREE.Matrix4();
+    const _bary = new THREE.Vector3();
+    const _morph = new THREE.Vector3();
+
+    function slotForBone(humanoidRig, bone) {
+        if (!humanoidRig || !bone) return null;
+        const mapping = humanoidRig.boneToSlot;
+        if (!mapping) return null;
+        if (mapping instanceof Map) return mapping.get(bone) || mapping.get(bone.name) || null;
+        return mapping[bone.name] || null;
+    }
+
+    function boneNameOf(boneOrName) {
+        return typeof boneOrName === "string" ? boneOrName : boneOrName?.name || "";
+    }
+
+    function isTwistOrHelperBone(boneOrName, humanoidRig) {
+        const boneName = boneNameOf(boneOrName);
+        if (/twist|roll|helper|dummy|nub|control|ctrl|ik_|_ik/i.test(boneName)) return true;
+        const slot = typeof boneOrName === "string" ? null : slotForBone(humanoidRig, boneOrName);
+        if (slot && /_end$/i.test(slot)) return true;
+        if (!slot && /_end$|end$/i.test(boneName)) return true;
+        return false;
+    }
+
+    function mapBoneToHumanoidSlotBone(rawBone, humanoidRig) {
+        let cursor = rawBone;
+        while (cursor) {
+            if (cursor.isBone) {
+                const slot = slotForBone(humanoidRig, cursor);
+                if (slot && !isTwistOrHelperBone(cursor, humanoidRig)) {
+                    return { bone: humanoidRig?.getBone?.(slot) || cursor, slot };
+                }
+                if (!isTwistOrHelperBone(cursor, humanoidRig) && cursor === rawBone) {
+                    return { bone: cursor, slot: null };
+                }
+            }
+            cursor = cursor.parent;
+        }
+        return { bone: rawBone, slot: slotForBone(humanoidRig, rawBone) };
+    }
+
+    function visibleInHierarchy(object) {
+        let cursor = object;
+        while (cursor) {
+            if (cursor.visible === false) return false;
+            cursor = cursor.parent;
+        }
+        return true;
+    }
+
+    function hitIsEffectivelyInvisible(mesh, hit) {
+        if (!visibleInHierarchy(mesh)) return true;
+        const material = materialForHit(mesh, hit);
+        return Boolean(material && material.transparent && material.opacity <= 0.01);
+    }
+
+    function materialForHit(mesh, hit) {
+        if (!Array.isArray(mesh.material)) return mesh.material;
+        return mesh.material[hit.face?.materialIndex || 0] || mesh.material[0];
+    }
+
+    function vertexPositionForRaycast(mesh, index, out, material) {
+        const geometry = mesh.geometry;
+        const position = geometry.getAttribute("position");
+        out.fromBufferAttribute(position, index);
+
+        const morphs = geometry.morphAttributes?.position;
+        const influences = mesh.morphTargetInfluences;
+        if (material?.morphTargets && morphs && influences) {
+            const base = out.clone();
+            for (let morphIndex = 0; morphIndex < morphs.length; morphIndex += 1) {
+                const influence = influences[morphIndex];
+                if (!influence) continue;
+                _morph.fromBufferAttribute(morphs[morphIndex], index);
+                if (geometry.morphTargetsRelative) out.addScaledVector(_morph, influence);
+                else out.addScaledVector(_morph.sub(base), influence);
+            }
+        }
+
+        if (mesh.isSkinnedMesh && mesh.skeleton && material?.skinning) mesh.boneTransform(index, out);
+        return out;
+    }
+
+    function computeHitBarycoord(mesh, hit) {
+        if (!hit.face) return null;
+        const material = materialForHit(mesh, hit);
+        vertexPositionForRaycast(mesh, hit.face.a, _vA, material);
+        vertexPositionForRaycast(mesh, hit.face.b, _vB, material);
+        vertexPositionForRaycast(mesh, hit.face.c, _vC, material);
+        _inverseMatrix.copy(mesh.matrixWorld).invert();
+        _localPoint.copy(hit.point).applyMatrix4(_inverseMatrix);
+        THREE.Triangle.getBarycoord(_localPoint, _vA, _vB, _vC, _bary);
+        if (![ _bary.x, _bary.y, _bary.z ].every(Number.isFinite) || _bary.x + _bary.y + _bary.z <= 1e-6) {
+            _bary.set(1 / 3, 1 / 3, 1 / 3);
+        }
+        return _bary;
+    }
+
+    function resolveBoneForMeshHit(hit, target) {
+        const mesh = hit.object;
+        const humanoidRig = target.humanoidRig;
+        if (!humanoidRig) return null;
+
+        if (mesh.isSkinnedMesh && mesh.skeleton && hit.face) {
+            const skinIndex = mesh.geometry.getAttribute("skinIndex");
+            const skinWeight = mesh.geometry.getAttribute("skinWeight");
+            if (skinIndex && skinWeight) {
+                const bary = computeHitBarycoord(mesh, hit);
+                const weightsPerBone = new Map();
+                const vertices = [
+                    [hit.face.a, bary.x],
+                    [hit.face.b, bary.y],
+                    [hit.face.c, bary.z]
+                ];
+                const componentCount = Math.min(skinIndex.itemSize, skinWeight.itemSize, 4);
+                vertices.forEach(([vertexIndex, baryWeight]) => {
+                    if (baryWeight <= 0) return;
+                    for (let component = 0; component < componentCount; component += 1) {
+                        const boneIndex = component === 0 ? skinIndex.getX(vertexIndex)
+                            : component === 1 ? skinIndex.getY(vertexIndex)
+                                : component === 2 ? skinIndex.getZ(vertexIndex)
+                                    : skinIndex.getW(vertexIndex);
+                        const weight = component === 0 ? skinWeight.getX(vertexIndex)
+                            : component === 1 ? skinWeight.getY(vertexIndex)
+                                : component === 2 ? skinWeight.getZ(vertexIndex)
+                                    : skinWeight.getW(vertexIndex);
+                        if (weight > 0 && boneIndex >= 0 && boneIndex < mesh.skeleton.bones.length) {
+                            weightsPerBone.set(boneIndex, (weightsPerBone.get(boneIndex) || 0) + weight * baryWeight);
+                        }
+                    }
+                });
+
+                const ranked = [...weightsPerBone.entries()].sort((a, b) => b[1] - a[1]);
+                for (const [boneIndex, weight] of ranked) {
+                    const rawBone = mesh.skeleton.bones[boneIndex];
+                    if (!rawBone || isTwistOrHelperBone(rawBone, humanoidRig)) continue;
+                    const mapped = mapBoneToHumanoidSlotBone(rawBone, humanoidRig);
+                    return {
+                        bone: mapped.bone,
+                        slot: mapped.slot,
+                        weight,
+                        hitPoint: hit.point.clone(),
+                        target,
+                        distance: hit.distance
+                    };
+                }
+
+                if (ranked.length) {
+                    const [boneIndex, weight] = ranked[0];
+                    const rawBone = mesh.skeleton.bones[boneIndex];
+                    if (rawBone) {
+                        const mapped = mapBoneToHumanoidSlotBone(rawBone, humanoidRig);
+                        return {
+                            bone: mapped.bone,
+                            slot: mapped.slot,
+                            weight,
+                            hitPoint: hit.point.clone(),
+                            target,
+                            distance: hit.distance
+                        };
+                    }
+                }
+            }
+        }
+
+        let ancestor = mesh.parent;
+        while (ancestor) {
+            if (ancestor.isBone) {
+                const mapped = mapBoneToHumanoidSlotBone(ancestor, humanoidRig);
+                return {
+                    bone: mapped.bone,
+                    slot: mapped.slot,
+                    weight: 1,
+                    hitPoint: hit.point.clone(),
+                    target,
+                    distance: hit.distance
+                };
+            }
+            ancestor = ancestor.parent;
+        }
+
+        let bestBone = null;
+        let bestDistance = Infinity;
+        Object.values(humanoidRig.slots || {}).forEach((bone) => {
+            bone.getWorldPosition(_vA);
+            const distance = _vA.distanceToSquared(hit.point);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestBone = bone;
+            }
+        });
+        if (!bestBone) return null;
+        return {
+            bone: bestBone,
+            slot: slotForBone(humanoidRig, bestBone),
+            weight: 1,
+            hitPoint: hit.point.clone(),
+            target,
+            distance: hit.distance
+        };
+    }
+
+    function collectMeshes(root) {
+        const meshes = [];
+        root?.traverse?.((child) => {
+            if (child.isMesh) meshes.push(child);
+        });
+        return meshes;
+    }
+
+    function normalizeTargets(targets) {
+        return (targets || []).map((target, index) => {
+            const root = target.root || target.item?.root || null;
+            const item = target.item || target;
+            return {
+                id: target.id || item?.id || `target-${index}`,
+                item,
+                root,
+                humanoidRig: target.humanoidRig || item?.humanoidRig || null,
+                meshes: target.meshes || collectMeshes(root)
+            };
+        }).filter((target) => target.root && target.humanoidRig && target.meshes.length);
+    }
+
+    function withExpandedSkinnedBounds(meshes, callback) {
+        const states = [];
+        meshes.forEach((mesh) => {
+            if (!mesh.isSkinnedMesh || !mesh.geometry) return;
+            mesh.skeleton?.update?.();
+            states.push({
+                geometry: mesh.geometry,
+                boundingBox: mesh.geometry.boundingBox,
+                boundingSphere: mesh.geometry.boundingSphere
+            });
+            mesh.geometry.boundingBox = null;
+            mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e8);
+        });
+        try {
+            return callback();
+        } finally {
+            states.forEach((state) => {
+                state.geometry.boundingBox = state.boundingBox;
+                state.geometry.boundingSphere = state.boundingSphere;
+            });
+        }
+    }
+
+    function pickAllBonesBySkinWeights(raycaster, targetsInput) {
+        const targets = normalizeTargets(targetsInput);
+        const meshToTarget = new Map();
+        const meshes = [];
+        targets.forEach((target) => {
+            target.meshes.forEach((mesh) => {
+                meshToTarget.set(mesh, target);
+                meshes.push(mesh);
+            });
+        });
+        if (!meshes.length) return [];
+
+        const hits = withExpandedSkinnedBounds(meshes, () => raycaster.intersectObjects(meshes, false));
+        const results = [];
+        const seenBones = new Set();
+        hits.forEach((hit) => {
+            const mesh = hit.object;
+            if (hitIsEffectivelyInvisible(mesh, hit)) return;
+            const target = meshToTarget.get(mesh);
+            if (!target) return;
+            const resolved = resolveBoneForMeshHit(hit, target);
+            if (!resolved?.bone) return;
+            const key = `${target.id}:${resolved.bone.uuid}`;
+            if (seenBones.has(key)) return;
+            seenBones.add(key);
+            results.push(resolved);
+        });
+        return results;
+    }
+
+    function pickBoneBySkinWeights(raycaster, targets) {
+        return pickAllBonesBySkinWeights(raycaster, targets)[0] || null;
+    }
+
+    window.Poser3DSkinSelection = {
+        isTwistOrHelperBone,
+        mapBoneToHumanoidSlotBone,
+        collectMeshes,
+        pickAllBonesBySkinWeights,
+        pickBoneBySkinWeights
+    };
+}());
