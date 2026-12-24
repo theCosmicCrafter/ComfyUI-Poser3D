@@ -905,6 +905,22 @@
                 }
             }
         }
+        if (isAnatomicalLimitsEnabled) {
+            var limitOwner = sceneItemForBone(effectorBone);
+            var limitRig = limitOwner && limitOwner.humanoidRig;
+            var limitAdapter = limitRig && limitRig.adapter;
+            if (limitAdapter && typeof limitAdapter.clampSlotInCanonicalFrame === "function") {
+                var limitSlots = Object.keys(limitRig.frames || {});
+                chain.concat([effectorBone]).forEach(function (bone) {
+                    var slot = limitSlots.find(function (candidate) {
+                        return limitRig.getBone(candidate) === bone;
+                    });
+                    if (!slot) return;
+                    if (limitAdapter.clampSlotInCanonicalFrame(slot, bone)) anatomicalLimitHitBones.add(bone.uuid);
+                });
+                if (limitOwner.root && limitOwner.root.updateMatrixWorld) limitOwner.root.updateMatrixWorld(true);
+            }
+        }
         effectorBone.updateMatrixWorld(true);
         effectorPos.setFromMatrixPosition(effectorBone.matrixWorld);
         return {
