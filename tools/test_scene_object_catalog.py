@@ -71,6 +71,14 @@ def main():
         assert spawned["object"]["semantic_tag"] == "seating", spawned
         assert spawned["object"]["role"] == "scene furniture", spawned
         assert spawned["object"]["object_id"] == spawned["id"], spawned
+        metadata_controls = page.evaluate("""() => ({
+            tag: document.getElementById('object-tag-input')?.value,
+            role: document.getElementById('object-role-input')?.value,
+            description: document.getElementById('object-description-input')?.value
+        })""")
+        assert metadata_controls["tag"] == "seating", metadata_controls
+        assert metadata_controls["role"] == "scene furniture", metadata_controls
+        assert "Burak Mescioglu" in metadata_controls["description"], metadata_controls
 
         restore_state = page.evaluate("""() => {
             const item = sceneRegistry.find((entry) => entry.catalogAssetId === '01_seating/chair_jonas');

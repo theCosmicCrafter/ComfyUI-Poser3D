@@ -167,6 +167,7 @@
                 item.semanticTag = asset.category.toLowerCase();
                 item.role = asset.holdable ? "holdable prop" : "scene furniture";
                 item.description = `Low Poly Furniture Pack asset by Burak Mescioglu (CC BY 4.0): ${asset.name}.`;
+                if (typeof updateFacingControls === "function") updateFacingControls();
                 const placement = spawnPosition(asset, options);
                 if (placement) {
                     item.root.position.x = placement.x;
