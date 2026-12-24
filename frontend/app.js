@@ -1082,6 +1082,7 @@ let isDragging = false;
 let dragTarget = null;
 let dragVertical = false;
 let verticalGrabOffsetY = 0;
+let dragHistoryBatching = false;
 
 function setMouseFromEvent(e) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -1110,6 +1111,9 @@ window.addEventListener("pointerdown", (e) => {
         dragVertical = e.shiftKey;
         controls.enabled = false;
         dragStartPosition.copy(dragTarget.position);
+        if (window.Poser3DHistory && typeof window.Poser3DHistory.beginBatch === "function") {
+            dragHistoryBatching = window.Poser3DHistory.beginBatch() === true;
+        }
 
         if (dragVertical) {
             // Height adjustment uses a vertical plane facing the camera, but only
@@ -1137,14 +1141,21 @@ window.addEventListener("pointerdown", (e) => {
     }
 });
 
-window.addEventListener("pointerup", () => {
+function finishObjectDrag() {
     if (!isDragging) return;
     isDragging = false;
     dragTarget = null;
     dragVertical = false;
     controls.enabled = true;
     markSceneDirty();
-});
+    if (dragHistoryBatching && window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
+        window.Poser3DHistory.endBatch();
+    }
+    dragHistoryBatching = false;
+}
+
+window.addEventListener("pointerup", finishObjectDrag);
+window.addEventListener("pointercancel", finishObjectDrag);
 
 window.addEventListener("pointermove", (e) => {
     if (!isDragging || !dragTarget) return;
