@@ -354,6 +354,86 @@
         return `#${color.getHexString()}`;
     }
 
+    const cpuSkinBasePosition = new THREE.Vector3();
+    const cpuSkinBonePosition = new THREE.Vector3();
+    const cpuSkinIndex = new THREE.Vector4();
+    const cpuSkinWeight = new THREE.Vector4();
+    const cpuSkinMatrix = new THREE.Matrix4();
+
+    function meshHasMorphTargets(mesh) {
+        return Boolean(mesh?.geometry?.morphAttributes?.position?.length && mesh.morphTargetInfluences?.length);
+    }
+
+    function meshUsesActiveMorphNormals(mesh) {
+        return Boolean(mesh?.geometry?.morphAttributes?.normal?.length && mesh.morphTargetInfluences?.some((value) => Boolean(Number(value))));
+    }
+
+    function renderedMorphState(mesh) {
+        const influences = mesh.morphTargetInfluences || [];
+        const ranked = influences.map((value, index) => [index, Number(value) || 0]);
+        ranked.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+        const slots = [];
+        for (let slot = 0; slot < 8; slot++) {
+            const candidate = ranked[slot];
+            slots.push(candidate && candidate[1] ? candidate : [Number.MAX_SAFE_INTEGER, 0]);
+        }
+        slots.sort((a, b) => a[0] - b[0]);
+        const limit = meshUsesActiveMorphNormals(mesh) ? 4 : 8;
+        const selected = new Map();
+        let influenceSum = 0;
+        for (let slot = 0; slot < 8; slot++) {
+            const [morphIndex, influence] = slots[slot];
+            if (morphIndex === Number.MAX_SAFE_INTEGER || !influence) continue;
+            influenceSum += influence;
+            if (slot < limit) selected.set(morphIndex, influence);
+        }
+        return {
+            influences: selected,
+            baseInfluence: mesh.geometry.morphTargetsRelative ? 1 : 1 - influenceSum
+        };
+    }
+
+    function morphedVertexPosition(mesh, index, target, morphState = null) {
+        const position = mesh.geometry.attributes.position;
+        const baseX = position.getX(index);
+        const baseY = position.getY(index);
+        const baseZ = position.getZ(index);
+        const state = morphState || renderedMorphState(mesh);
+        let x = baseX * state.baseInfluence;
+        let y = baseY * state.baseInfluence;
+        let z = baseZ * state.baseInfluence;
+        const morphs = mesh.geometry.morphAttributes.position || [];
+        state.influences.forEach((influence, morphIndex) => {
+            const morph = morphs[morphIndex];
+            if (!morph) return;
+            x += morph.getX(index) * influence;
+            y += morph.getY(index) * influence;
+            z += morph.getZ(index) * influence;
+        });
+        return target.set(x, y, z);
+    }
+
+    function meshVertexPosition(mesh, index, target, morphState = null) {
+        morphedVertexPosition(mesh, index, target, morphState);
+        if (!mesh.isSkinnedMesh || !mesh.skeleton || !mesh.geometry.attributes.skinIndex || !mesh.geometry.attributes.skinWeight) return target;
+        cpuSkinIndex.fromBufferAttribute(mesh.geometry.attributes.skinIndex, index);
+        cpuSkinWeight.fromBufferAttribute(mesh.geometry.attributes.skinWeight, index);
+        cpuSkinBasePosition.copy(target).applyMatrix4(mesh.bindMatrix);
+        target.set(0, 0, 0);
+        for (let influenceIndex = 0; influenceIndex < 4; influenceIndex++) {
+            const weight = cpuSkinWeight.getComponent(influenceIndex);
+            if (!weight) continue;
+            const boneIndex = cpuSkinIndex.getComponent(influenceIndex);
+            const bone = mesh.skeleton.bones[boneIndex];
+            const inverse = mesh.skeleton.boneInverses[boneIndex];
+            if (!bone || !inverse) continue;
+            cpuSkinMatrix.multiplyMatrices(bone.matrixWorld, inverse);
+            cpuSkinBonePosition.copy(cpuSkinBasePosition).applyMatrix4(cpuSkinMatrix);
+            target.addScaledVector(cpuSkinBonePosition, weight);
+        }
+        return target.applyMatrix4(mesh.bindMatrixInverse);
+    }
+
     function computeDepthRange(registry, camera) {
         camera.updateMatrixWorld(true);
         let near = Infinity;
@@ -367,12 +447,9 @@
                 if (!mesh.isMesh || mesh.visible === false || !mesh.geometry?.attributes?.position) return;
                 const position = mesh.geometry.attributes.position;
                 const stride = Math.max(1, Math.floor(position.count / 1500));
+                const morphState = renderedMorphState(mesh);
                 for (let index = 0; index < position.count; index += stride) {
-                    if (mesh.isSkinnedMesh && typeof mesh.boneTransform === "function") {
-                        mesh.boneTransform(index, vertex);
-                    } else {
-                        vertex.fromBufferAttribute(position, index);
-                    }
+                    meshVertexPosition(mesh, index, vertex, morphState);
                     vertex.applyMatrix4(mesh.matrixWorld).applyMatrix4(viewMatrix);
                     const depth = -vertex.z;
                     if (!Number.isFinite(depth)) continue;
@@ -417,11 +494,12 @@
         root.traverse((mesh) => {
             if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
             const position = mesh.geometry.attributes.position;
-            if (mesh.isSkinnedMesh && typeof mesh.boneTransform === "function") {
-                const stride = Math.max(1, Math.ceil(position.count / 20000));
+            if (mesh.isSkinnedMesh || meshHasMorphTargets(mesh)) {
+                const stride = Math.max(1, Math.ceil(position.count / (mesh.isSkinnedMesh ? 20000 : 3000)));
+                const morphState = renderedMorphState(mesh);
                 approximate = approximate || stride > 1;
                 for (let index = 0; index < position.count; index += stride) {
-                    mesh.boneTransform(index, vertex);
+                    meshVertexPosition(mesh, index, vertex, morphState);
                     vertex.applyMatrix4(mesh.matrixWorld);
                     box.expandByPoint(vertex);
                     const depth = -vertex.clone().applyMatrix4(viewMatrix).z;
@@ -543,25 +621,29 @@
         return base;
     }
 
-    function makeAnimaShadedMaterial() {
+    function makeAnimaShadedMaterial(useMorphNormals = false) {
         const material = new THREE.MeshPhongMaterial({
             color: 0xd9b77f,
             specular: 0x666666,
             shininess: 34
         });
         material.skinning = true;
+        material.morphTargets = true;
+        material.morphNormals = useMorphNormals;
         return material;
     }
 
-    function makeLabelMaterial(label) {
+    function makeLabelMaterial(label, useMorphNormals = false) {
         const material = new THREE.ShaderMaterial({
             uniforms: { labelColor: { value: new THREE.Color(label / 255, 0, 0) } },
             vertexShader: `
                 #include <common>
                 #include <skinning_pars_vertex>
+                #include <morphtarget_pars_vertex>
                 void main() {
                     #include <skinbase_vertex>
                     #include <begin_vertex>
+                    #include <morphtarget_vertex>
                     #include <skinning_vertex>
                     #include <project_vertex>
                 }`,
@@ -570,10 +652,12 @@
                 void main() { gl_FragColor = vec4(labelColor, 1.0); }`
         });
         material.skinning = true;
+        material.morphTargets = true;
+        material.morphNormals = useMorphNormals;
         return material;
     }
 
-    function makeLinearDepthMaterial(near, far) {
+    function makeLinearDepthMaterial(near, far, useMorphNormals = false) {
         const material = new THREE.ShaderMaterial({
             uniforms: {
                 depthNear: { value: near },
@@ -582,10 +666,12 @@
             vertexShader: `
                 #include <common>
                 #include <skinning_pars_vertex>
+                #include <morphtarget_pars_vertex>
                 varying float vViewZ;
                 void main() {
                     #include <skinbase_vertex>
                     #include <begin_vertex>
+                    #include <morphtarget_vertex>
                     #include <skinning_vertex>
                     #include <project_vertex>
                     vViewZ = -mvPosition.z;
@@ -601,6 +687,8 @@
                 }`
         });
         material.skinning = true;
+        material.morphTargets = true;
+        material.morphNormals = useMorphNormals;
         return material;
     }
 
@@ -788,6 +876,32 @@
         return hidden;
     }
 
+    function renderWithMeshMaterials(renderer, scene, camera, registry, createMaterial) {
+        const cache = new Map();
+        const replacements = [];
+        const materialForMesh = (mesh) => {
+            const useMorphNormals = meshUsesActiveMorphNormals(mesh);
+            const key = useMorphNormals ? "morph-normals" : "positions";
+            if (!cache.has(key)) cache.set(key, createMaterial(useMorphNormals));
+            const material = cache.get(key);
+            const count = Array.isArray(mesh.material) ? Math.max(mesh.material.length, 1) : 1;
+            return count > 1 ? Array.from({ length: count }, () => material) : material;
+        };
+        (registry || []).forEach((item) => {
+            item?.root?.traverse?.((object) => {
+                if (!object.isMesh && !object.isLine) return;
+                replacements.push([object, object.material]);
+                object.material = materialForMesh(object);
+            });
+        });
+        try {
+            renderer.render(scene, camera);
+        } finally {
+            replacements.forEach(([mesh, material]) => { mesh.material = material; });
+            cache.forEach((material) => material.dispose());
+        }
+    }
+
     function captureLabelPass(renderer, scene, camera, registry, width, height) {
         if (registry.length > 254) throw new Error("3D Poser control passes support at most 254 objects.");
         const replacements = [];
@@ -813,12 +927,13 @@
             color: colorForIndex(index)
         }));
         registry.forEach((item, index) => {
-            const material = makeLabelMaterial(index + 1);
-            materials.push(material);
+            const material = makeLabelMaterial(index + 1, false);
+            const morphNormalMaterial = makeLabelMaterial(index + 1, true);
+            materials.push(material, morphNormalMaterial);
             item.root.traverse((child) => {
                 if (!child.isMesh) return;
                 replacements.push([child, child.material]);
-                child.material = material;
+                child.material = meshUsesActiveMorphNormals(child) ? morphNormalMaterial : material;
             });
         });
         const target = new THREE.WebGLRenderTarget(width, height, {
@@ -858,6 +973,7 @@
                 renderer.outputEncoding = THREE.LinearEncoding;
                 renderer.sortObjects = false;
 
+                const visibleRegistry = registry.filter((item) => item.root && item.root.visible !== false);
                 const shadedLights = new THREE.Group();
                 shadedLights.name = "__Poser3DShadedControlLights__";
                 const shadedAmbient = new THREE.AmbientLight(0xffffff, 0.72);
@@ -867,29 +983,24 @@
                 shadedFill.position.set(2.0, 1.5, 4.0);
                 shadedLights.add(shadedAmbient, shadedKey, shadedFill);
                 scene.add(shadedLights);
-                scene.overrideMaterial = makeAnimaShadedMaterial();
-                renderer.render(scene, camera);
+                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => makeAnimaShadedMaterial(useMorphNormals));
                 const shaded = renderer.domElement.toDataURL("image/png");
-                scene.overrideMaterial.dispose();
-                scene.overrideMaterial = null;
                 scene.remove(shadedLights);
 
-                const visibleRegistry = registry.filter((item) => item.root && item.root.visible !== false);
                 const range = computeDepthRange(visibleRegistry, camera);
-                scene.overrideMaterial = makeLinearDepthMaterial(range.near, range.far);
-                renderer.render(scene, camera);
+                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => makeLinearDepthMaterial(range.near, range.far, useMorphNormals));
                 const depthCanvas = copyRendererCanvas(renderer, width, height);
                 const depth = depthCanvas.toDataURL("image/png");
-                scene.overrideMaterial.dispose();
-                scene.overrideMaterial = null;
 
-                scene.overrideMaterial = new THREE.MeshNormalMaterial();
-                scene.overrideMaterial.skinning = true;
-                renderer.render(scene, camera);
+                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => {
+                    const material = new THREE.MeshNormalMaterial();
+                    material.skinning = true;
+                    material.morphTargets = true;
+                    material.morphNormals = useMorphNormals;
+                    return material;
+                });
                 const normalCanvas = copyRendererCanvas(renderer, width, height);
                 const normal = normalCanvas.toDataURL("image/png");
-                scene.overrideMaterial.dispose();
-                scene.overrideMaterial = null;
 
                 const labelPass = captureLabelPass(renderer, scene, camera, visibleRegistry, width, height);
                 const lineArt = generateLineArtPass(normalCanvas, depthCanvas, labelPass.canvas, width, height);

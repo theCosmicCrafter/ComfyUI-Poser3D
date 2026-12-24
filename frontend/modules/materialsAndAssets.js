@@ -147,7 +147,7 @@ window.Poser3DBoneMapping = {
 // ============================================================
 const materialToggle = document.getElementById("keep-materials-toggle");
 let keepOriginalMaterials = true;
-let neutralClayMaterial = null;
+const neutralClayMaterials = new Map();
 
 function materialList(material) {
     return Array.isArray(material) ? material.filter(Boolean) : (material ? [material] : []);
@@ -162,19 +162,23 @@ function snapshotOriginalMaterial(mesh) {
     mesh.userData.poser3dOriginalMaterial = snapshotMaterialValue(mesh.material);
 }
 
-function getNeutralClayMaterial() {
-    if (!neutralClayMaterial) {
-        neutralClayMaterial = new THREE.MeshStandardMaterial({
+function getNeutralClayMaterial(useMorphNormals = false) {
+    const key = useMorphNormals ? "morph-normals" : "positions";
+    if (!neutralClayMaterials.has(key)) {
+        const material = new THREE.MeshStandardMaterial({
             color: 0xbdbdbd,
             metalness: 0.0,
             roughness: 0.68,
             envMapIntensity: 0.35,
             side: THREE.DoubleSide
         });
-        neutralClayMaterial.name = "Poser3D neutral clay";
-        neutralClayMaterial.skinning = true;
+        material.name = useMorphNormals ? "Poser3D neutral clay morph normals" : "Poser3D neutral clay";
+        material.skinning = true;
+        material.morphTargets = true;
+        material.morphNormals = useMorphNormals;
+        neutralClayMaterials.set(key, material);
     }
-    return neutralClayMaterial;
+    return neutralClayMaterials.get(key);
 }
 
 function currentMaterialMode() {
@@ -184,7 +188,7 @@ function currentMaterialMode() {
 function clayMaterialValue(mesh) {
     const original = mesh.userData.poser3dOriginalMaterial;
     const count = Array.isArray(original) ? Math.max(original.length, 1) : (Array.isArray(mesh.material) ? Math.max(mesh.material.length, 1) : 1);
-    const clay = getNeutralClayMaterial();
+    const clay = getNeutralClayMaterial(Boolean(mesh.geometry?.morphAttributes?.normal?.length));
     return count > 1 ? Array.from({ length: count }, () => clay) : clay;
 }
 
