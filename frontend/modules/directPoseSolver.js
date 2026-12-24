@@ -616,6 +616,7 @@
     function solveFrame(session, targetWorld, options = {}) {
         if (!session?.descriptor || !session.humanoidRig) return false;
         restorePose(session.poseSnapshot);
+        if (targetWorld.distanceToSquared(session.startTargetWorld) < 1e-12) return true;
         const mirror = options.mirrorMode === true;
         switch (session.descriptor.kind) {
             case "limb":
