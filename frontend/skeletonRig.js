@@ -35,39 +35,48 @@
     var directPress = null;
     var directPlanePoint = new THREE.Vector3();
     var directTargetWorld = new THREE.Vector3();
-    var poseHistoryGestureBatching = false;
+    var poseHistoryGestureOwner = null;
+    var poseHistoryGestureKind = null;
 
-    function beginPoseHistoryGesture() {
-        if (poseHistoryGestureBatching) return;
-        if (window.Poser3DHistory && typeof window.Poser3DHistory.beginBatch === "function") {
-            poseHistoryGestureBatching = window.Poser3DHistory.beginBatch() === true;
-        }
-    }
-
-    function endPoseHistoryGesture() {
-        if (!poseHistoryGestureBatching) return;
+    function endPoseHistoryGesture(owner) {
+        if (!poseHistoryGestureOwner || owner !== poseHistoryGestureOwner) return;
         if (window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
             window.Poser3DHistory.endBatch();
         }
-        poseHistoryGestureBatching = false;
+        poseHistoryGestureOwner = null;
+        poseHistoryGestureKind = null;
     }
 
-    function scheduleEndPoseHistoryGesture() {
-        if (!poseHistoryGestureBatching) return;
-        setTimeout(endPoseHistoryGesture, 0);
+    function beginPoseHistoryGesture(owner, kind) {
+        if (!owner) return;
+        if (owner === poseHistoryGestureOwner && kind === poseHistoryGestureKind) return;
+        if (poseHistoryGestureOwner) endPoseHistoryGesture(poseHistoryGestureOwner);
+        if (!window.Poser3DHistory || typeof window.Poser3DHistory.beginBatch !== "function") return;
+        if (window.Poser3DHistory.beginBatch() === true) {
+            poseHistoryGestureOwner = owner;
+            poseHistoryGestureKind = kind;
+        }
+    }
+
+    function scheduleEndPoseHistoryGesture(owner) {
+        if (!poseHistoryGestureOwner || owner !== poseHistoryGestureOwner) return;
+        setTimeout(function () { endPoseHistoryGesture(owner); }, 0);
     }
 
     function bindPoseHistoryGesture(input) {
         if (!input) return;
-        input.addEventListener("pointerdown", beginPoseHistoryGesture);
-        input.addEventListener("keydown", beginPoseHistoryGesture);
-        input.addEventListener("keyup", scheduleEndPoseHistoryGesture);
-        input.addEventListener("change", scheduleEndPoseHistoryGesture);
-        input.addEventListener("blur", scheduleEndPoseHistoryGesture);
+        input.addEventListener("pointerdown", function () { beginPoseHistoryGesture(input, "pointer"); });
+        input.addEventListener("keydown", function () { beginPoseHistoryGesture(input, "key"); });
+        input.addEventListener("keyup", function () { scheduleEndPoseHistoryGesture(input); });
+        input.addEventListener("blur", function () { scheduleEndPoseHistoryGesture(input); });
     }
 
-    window.addEventListener("pointerup", scheduleEndPoseHistoryGesture, true);
-    window.addEventListener("pointercancel", scheduleEndPoseHistoryGesture, true);
+    window.addEventListener("pointerup", function () {
+        if (poseHistoryGestureKind === "pointer") scheduleEndPoseHistoryGesture(poseHistoryGestureOwner);
+    }, true);
+    window.addEventListener("pointercancel", function () {
+        if (poseHistoryGestureKind === "pointer") scheduleEndPoseHistoryGesture(poseHistoryGestureOwner);
+    }, true);
 
     var selectedBone = null;           // Primary bone (for single-bone gizmo/UI)
     var selectedBoneB = null;          // Second selected bone (for pair linking)
@@ -1463,14 +1472,14 @@
             isDraggingGizmo = true;
             gizmoDragChanged = false;
             controls.enabled = false;
-            beginPoseHistoryGesture();
+            beginPoseHistoryGesture(transformCtrl, "pointer");
         });
 
         transformCtrl.addEventListener("mouseUp", function () {
             isDraggingGizmo = false;
             controls.enabled = true;
             if (gizmoDragChanged && isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
-            scheduleEndPoseHistoryGesture();
+            scheduleEndPoseHistoryGesture(transformCtrl);
         });
 
         transformCtrl.addEventListener("change", function () {
