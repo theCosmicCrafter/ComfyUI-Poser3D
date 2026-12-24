@@ -267,6 +267,37 @@ def main():
         ratio = hip_scale["largeDelta"] / hip_scale["smallDelta"]
         assert 95.0 < ratio < 105.0, {**hip_scale, "ratio": ratio}
 
+        # A canonical payload whose slots do not match must be rejected
+        # transactionally rather than leaving only the hips displaced.
+        unmatched = page.evaluate("""(payload) => {
+            function bone(name, x, y, z, parent) {
+                const out = new THREE.Bone();
+                out.name = name;
+                out.position.set(x, y, z);
+                if (parent) parent.add(out);
+                return out;
+            }
+            const root = new THREE.Group();
+            const hips = bone('mixamorig:Hips', 0, 0.9, 0, null);
+            root.add(hips);
+            const thigh = bone('mixamorig:LeftUpLeg', 0.1, -0.04, 0, hips);
+            const shin = bone('mixamorig:LeftLeg', 0, -0.42, 0, thigh);
+            bone('mixamorig:LeftFoot', 0, -0.42, 0, shin);
+            root.updateMatrixWorld(true);
+            const rig = window.Poser3DHumanoidRig.build(root);
+            const before = hips.position.toArray();
+            const result = window.Poser3DPoseTransfer.applyCanonicalPose(rig, {
+                format: payload.canonical.format,
+                slots: { CanonicallyMissingSlot: [0, 0, 0, 1] },
+                hips_offset: [0.4, -0.3, 0.2],
+                hips_offset_space: payload.canonical.hips_offset_space
+            });
+            return { before, after: hips.position.toArray(), result };
+        }""", exported["payload"])
+        assert unmatched["result"]["ok"] is False, unmatched
+        assert unmatched["result"]["reason"] == "no-matching-slots", unmatched
+        assert unmatched["after"] == unmatched["before"], unmatched
+
         # Invalid schema rejection + lock rejection
         checks = page.evaluate("""(payload) => {
             const badJson = window.SkeletonRig.importPoseJSON('{not valid');
