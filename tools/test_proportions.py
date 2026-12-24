@@ -339,7 +339,7 @@ def main():
                 const position = rig.getBone(slot).position;
                 return [position.x - base[0], position.y - base[1], position.z - base[2]];
             };
-            return { arm: offset('LeftArm'), leg: offset('LeftLeg') };
+            return { arm: offset('LeftArm'), leg: offset('LeftLeg'), rootY: item.root.position.y };
         }""")
         close_enough(selective_before["arm"][0], 0.017, 0.0002, "selected bone manual translation before reset", selective_before)
         close_enough(selective_before["leg"][0], 0.013, 0.0002, "other bone manual translation before reset", selective_before)
@@ -353,13 +353,14 @@ def main():
                 const position = rig.getBone(slot).position;
                 return [position.x - base[0], position.y - base[1], position.z - base[2]];
             };
-            const result = { arm: offset('LeftArm'), leg: offset('LeftLeg') };
+            const result = { arm: offset('LeftArm'), leg: offset('LeftLeg'), rootY: item.root.position.y };
             window.SkeletonRig.resetAll();
             window.Poser3DProportions.reset(item, { force: true, markDirty: false, preserveManualPositions: false });
             return result;
         }""")
         close_enough(selective_after["arm"][0], 0.0, 0.0002, "selected bone manual translation reset", selective_after)
         close_enough(selective_after["leg"][0], 0.013, 0.0002, "other bone manual translation survives selected reset", selective_after)
+        close_enough(selective_after["rootY"], selective_before["rootY"], 0.000001, "unrelated selected reset preserves object root height", selective_after)
 
         height_child = page.evaluate("""() => {
             const item = window.__propItem;

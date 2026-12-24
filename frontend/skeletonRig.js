@@ -2452,7 +2452,7 @@
      * Reset bone B to the saved original pose.
      */
     function resetBoneB() {
-        const alignMeshToFloor = window.Poser3DProportions?.isGrounded?.(activeItem) === true;
+        const alignMeshToFloor = shouldAlignMeshAfterReset(selectedBoneB);
         if (!selectedBoneB) {
             if (typeof showStatus === "function") showStatus("No bone B selected", "error");
             return;
@@ -2523,6 +2523,25 @@
     // RESET — Restore original pose
     // ============================================================
 
+    function resetAffectsGrounding(bones) {
+        const rig = activeItem?.humanoidRig;
+        if (!rig) return false;
+        const groundingChain = new Set();
+        ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"].forEach((slot) => {
+            let bone = rig.getBone(slot);
+            while (bone?.isBone) {
+                groundingChain.add(bone.uuid);
+                bone = bone.parent;
+            }
+        });
+        const resetBones = Array.isArray(bones) ? bones : [bones];
+        return resetBones.filter(Boolean).some((bone) => groundingChain.has(bone.uuid));
+    }
+
+    function shouldAlignMeshAfterReset(bones) {
+        return window.Poser3DProportions?.isGrounded?.(activeItem) === true && resetAffectsGrounding(bones);
+    }
+
     function reapplyActiveProportions(resetBone = null, alignMeshToFloor = false) {
         if (typeof activeItem === "undefined" || !activeItem) return;
         if (!window.Poser3DProportions?.isCustomized?.(activeItem)) return;
@@ -2533,7 +2552,7 @@
     }
 
     function resetSelectedBone() {
-        const alignMeshToFloor = window.Poser3DProportions?.isGrounded?.(activeItem) === true;
+        const alignMeshToFloor = shouldAlignMeshAfterReset(selectedBone);
         if (!selectedBone) return;
         var orig = originalTransforms[selectedBone.uuid];
         if (orig) {
@@ -2553,7 +2572,7 @@
     }
 
     function resetAllBones() {
-        const alignMeshToFloor = window.Poser3DProportions?.isGrounded?.(activeItem) === true;
+        const alignMeshToFloor = shouldAlignMeshAfterReset(skeletonBones);
         skeletonBones.forEach(function (bone) {
             var orig = originalTransforms[bone.uuid];
             if (orig) {
