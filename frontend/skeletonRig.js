@@ -2189,7 +2189,7 @@
             applyToSecondaryBone(vx, vy, vz);
         }
 
-        if (isAdvancedHandBone(selectedBone) || isAdvancedHandBone(selectedBoneB)) invalidateAdvancedHandBaselines();
+        if (isAdvancedHandBone(selectedBone) || (isBoneLinkEnabled && isAdvancedHandBone(selectedBoneB))) invalidateAdvancedHandBaselines();
         propagateBoneChange();
     }
 
