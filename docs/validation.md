@@ -48,6 +48,7 @@ Bounded safe-for-work tests established these routing recommendations:
 - `openpose_image`: best general-purpose pose control.
 - `depth_image`: valid but weak alone; use as a secondary control.
 - `normal_image`: optional body-volume cue.
+- `line_art_image`: optional edge/line-art cue derived from aligned normals and depth silhouettes.
 - `color_id_image`: useful silhouette/segment cue for compatible region workflows.
 - `object_masks` and `alpha_mask`: structurally correct for regional prompting and inpainting.
 - `pose_keypoints_json`: useful for structured tooling, but round-tripping is less faithful than direct OpenPose raster control.

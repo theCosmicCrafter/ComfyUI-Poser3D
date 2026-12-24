@@ -13,6 +13,7 @@ Every auto-sync, **Send to node**, or **Send + Run** captures these passes from 
 | OpenPose-style skeleton | `openpose_image` | OpenPose/DWPose-family ControlNets |
 | Linear camera depth | `depth_image` | Depth ControlNets; near is white, far is black |
 | Camera-space normals | `normal_image` | Normal ControlNets and geometric refinement |
+| Edge/crease line art | `line_art_image` | Line-art or edge-aware control adapters; white background with dark aligned geometry contours |
 | Exact label raster | internal only | Backend mask generation; labels are stable integers |
 | Instance color visualization | `color_id_image` | Human-readable object separation and color-ID/region workflows |
 | Object masks | `object_masks` | MASK batch in documented object order |
@@ -37,7 +38,7 @@ Suggested starting behavior:
 
 ### Difficult occlusion or perspective
 
-Add `normal_image` as a third control only when OpenPose + depth loses twisting, overlap, or foreshortening. More simultaneous controls are not automatically better; overconstraining can reduce identity, clothing, and style freedom.
+Add `normal_image` as a third control only when OpenPose + depth loses twisting, overlap, or foreshortening. Use `line_art_image` only for line-art/edge-aware adapters or when an extra silhouette cue is deliberately needed. More simultaneous controls are not automatically better; overconstraining can reduce identity, clothing, and style freedom.
 
 ### Direct mesh and layout adapters
 
@@ -94,7 +95,7 @@ Humanoid bone lookup normalizes prefixes and punctuation and recognizes common M
 - The depth range is fitted by sampling skinned/static mesh vertices in camera space, with a small safety pad. It is much tighter than object bounding-box normalization, but remains an 8-bit sampled approximation rather than exact per-pixel floating-point depth.
 - Face keypoints are approximated for coarse nose/eye/ear positions because the bundled mannequin has no facial rig. They are useful for orientation, not facial expression. `face_keypoints_2d` is currently `null` in structured output.
 - Exact hand keypoints require finger bones in the loaded rig. The bundled mannequins provide them; arbitrary GLB/FBX/OBJ props do not.
-- Non-humanoid props still receive depth, normal, shaded, color-ID, alpha, and object-mask control, but they do not produce OpenPose people.
+- Non-humanoid props still receive depth, normal, line-art, shaded, color-ID, alpha, and object-mask control, but they do not produce OpenPose people.
 - Each pass is camera-aligned. If the node reports a dimension mismatch, re-send the current editor state before queueing.
 - `flip_horizontal` flips all spatial images and masks and remaps keypoint x coordinates consistently. Projected object bounds are continuous canvas-edge coordinates, so horizontal flip transforms them as `x' = width - x`; keypoint pixel centers instead use `width - 1 - x`.
 - Projected bounds can extend outside the canvas when an object is partly off-frame. `in_frame` means the projected bounds intersect the canvas, not that every corner is inside it.
@@ -124,7 +125,8 @@ The `spatial` section uses `poser3d-spatial/v1` and records per-object world-spa
     "objects": [{"object_id": "female-mannequin", "semantic_tag": "character", "screen_bbox": {"x0": 240.0, "y0": 120.0, "x1": 480.0, "y1": 840.0}, "in_frame": true}]
   },
   "people_count": 1,
-  "passes": ["depth", "label_id", "normal", "openpose", "shaded_mesh"],
+  "passes": ["depth", "label_id", "line_art", "normal", "openpose", "shaded_mesh"],
+  "pass_semantics": {"line_art": "white-background edge/crease raster derived from aligned normals and depth silhouettes"},
   "depth_range": {"near": 4.0, "far": 6.0, "space": "view", "normalized": "camera_near_far", "approximate": true}
 }
 ```

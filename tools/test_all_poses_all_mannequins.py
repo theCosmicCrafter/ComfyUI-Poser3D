@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 
 BODY_VARIANTS = ["female", "male", "female_realistic", "male_realistic", "child"]
-REQUIRED_PASSES = ("shaded_mesh", "openpose", "depth", "normal", "label_id")
+REQUIRED_PASSES = ("shaded_mesh", "openpose", "depth", "normal", "line_art", "label_id")
 
 
 EVAL_POSE_JS = """({ pose, neutralBonesJson }) => {
@@ -57,7 +57,7 @@ EVAL_POSE_JS = """({ pose, neutralBonesJson }) => {
         }
     }
     const missingPasses = [];
-    const required = ["shaded_mesh", "openpose", "depth", "normal", "label_id"];
+    const required = ["shaded_mesh", "openpose", "depth", "normal", "line_art", "label_id"];
     for (const pName of required) {
         const val = pack?.passes?.[pName];
         if (typeof val !== "string" || val.length < 100) missingPasses.push(pName);
