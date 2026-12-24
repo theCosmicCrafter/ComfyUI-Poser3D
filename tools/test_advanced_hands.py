@@ -183,6 +183,84 @@ def main():
         assert spread["angles"]["rightIndex1"] > 15.0, spread
         assert spread["angles"]["rightMiddle1"] < 0.5, spread
 
+        # The controller resolves curl/spread axes through canonical rest frames,
+        # so a Mixamo-style rig with scrambled local bone axes produces the same
+        # anatomical segment directions rather than mirrored or twisted fingers.
+        cross_axis = page.evaluate("""() => {
+            const sourceItem = builtInCharacters()[0];
+            window.SkeletonRig.resetAll();
+            const root = new THREE.Group();
+            const sourceBones = [];
+            sourceItem.root.traverse((child) => { if (child.isBone) sourceBones.push(child); });
+            const cloned = new Map();
+            sourceBones.forEach((sourceBone) => {
+                const out = new THREE.Bone();
+                out.name = 'mixamorig:' + sourceBone.name;
+                out.position.copy(sourceBone.position);
+                out.quaternion.copy(sourceBone.quaternion);
+                cloned.set(sourceBone, out);
+                if (sourceBone.parent && sourceBone.parent.isBone && cloned.has(sourceBone.parent)) {
+                    cloned.get(sourceBone.parent).add(out);
+                } else {
+                    root.add(out);
+                }
+            });
+            root.updateMatrixWorld(true);
+            const cloneBones = Array.from(cloned.values());
+            const desiredWorld = new Map(cloneBones.map((entry) => [entry, entry.getWorldPosition(new THREE.Vector3())]));
+            cloneBones.forEach((entry, index) => {
+                entry.quaternion.setFromEuler(new THREE.Euler(
+                    0.19 + index * 0.07,
+                    -0.23 + index * 0.05,
+                    0.29 - index * 0.04,
+                    'XYZ'
+                ));
+                root.updateMatrixWorld(true);
+                entry.children.filter((child) => child.isBone).forEach((child) => {
+                    child.position.copy(entry.worldToLocal(desiredWorld.get(child).clone()));
+                });
+                root.updateMatrixWorld(true);
+            });
+            const targetRig = window.Poser3DHumanoidRig.build(root);
+            const state = {
+                palmSpread: -0.65,
+                curl: { thumb: 0.35, index: 0.45, middle: 0.5, ring: 0.55, pinky: 0.6 },
+                spread: { thumb: 0.1, index: 0.25, middle: 0, ring: -0.1, pinky: -0.25 }
+            };
+            const sourceRig = sourceItem.humanoidRig;
+            const sourceResult = window.Poser3DHandRigController.applyHandPoseWithPalmSpread(sourceRig, 'left', state);
+            const targetResult = window.Poser3DHandRigController.applyHandPoseWithPalmSpread(targetRig, 'left', state);
+            function segmentDirection(rig, parentSlot, childSlot) {
+                const parent = rig.getBone(parentSlot);
+                const child = rig.getBone(childSlot);
+                if (!parent || !child) return null;
+                const direction = child.getWorldPosition(new THREE.Vector3()).sub(parent.getWorldPosition(new THREE.Vector3()));
+                return direction.lengthSq() > 1e-8 ? direction.normalize() : null;
+            }
+            const pairs = [];
+            ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'].forEach((finger) => {
+                pairs.push([`LeftHand${finger}1`, `LeftHand${finger}2`]);
+                pairs.push([`LeftHand${finger}2`, `LeftHand${finger}3`]);
+            });
+            const angles = pairs.map(([parentSlot, childSlot]) => {
+                const sourceDirection = segmentDirection(sourceRig, parentSlot, childSlot);
+                const targetDirection = segmentDirection(targetRig, parentSlot, childSlot);
+                return sourceDirection && targetDirection ? sourceDirection.angleTo(targetDirection) * 180 / Math.PI : 180;
+            });
+            return {
+                sourceResult,
+                targetResult,
+                hasFingers: targetRig.hasFingers,
+                requiredMatched: targetRig.validation.requiredMatched,
+                maxSegmentAngleDeg: Math.max(...angles),
+                angles
+            };
+        }""")
+        assert cross_axis["hasFingers"] is True, cross_axis
+        assert cross_axis["sourceResult"]["ok"] is True, cross_axis
+        assert cross_axis["targetResult"]["ok"] is True, cross_axis
+        assert cross_axis["maxSegmentAngleDeg"] < 0.5, cross_axis
+
         ui_result = page.evaluate("""() => {
             const palm = document.getElementById('hand-state-palm');
             palm.value = '-100';
