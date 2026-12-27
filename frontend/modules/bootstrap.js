@@ -55,8 +55,24 @@ fetch("/Poser3D/GLBStatus", { cache: "no-store" })
         setDesiredCharacterCount(0);
         const persistedUrl = status.url || "/poser3d_assets/models/last_loaded.glb";
         const persistedFormat = status.format || "glb";
+        const startupAssetId = "persisted-startup-model";
+        const startupFileName = status.file_name || `last_loaded.${persistedFormat}`;
+        if (typeof portableAssets !== "undefined" && !portableAssets.has(startupAssetId)) {
+            portableAssets.set(startupAssetId, {
+                id: startupAssetId,
+                kind: "model",
+                name: "last_loaded",
+                file_name: startupFileName,
+                mime_type: persistedFormat === "gltf" ? "model/gltf+json" : "model/gltf-binary",
+                size: 0,
+                portable: false,
+                omitted_reason: "Persisted startup model is backed by /Poser3D/GLBStatus.",
+                source_url: persistedUrl,
+                data_url: ""
+            });
+        }
         loadModelAsset(`${persistedUrl}?t=${Date.now()}`, persistedFormat, (loadedModel) => {
-            insertGLTFIntoScene(loadedModel, "last_loaded", true, "last_loaded", null, status.file_name || null);
+            insertGLTFIntoScene(loadedModel, "last_loaded", true, "last_loaded", startupAssetId, status.file_name || null);
             if (historyStartupBaselinePending) {
                 historyStartupBaselinePending = false;
                 setTimeout(resetHistoryBaseline, 120);

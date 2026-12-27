@@ -37,6 +37,10 @@ async def poser3d_post(request):
             # A pose push carries the full frame state: an absent background
             # clears the plate so a stale one can't leak into the new pose.
             bg = data.get("background_base64") or ""
+            if not isinstance(pose, str) or not isinstance(bg, str):
+                return web.json_response({"status": "error", "message": "Invalid image_base64 or background_base64"}, status=400)
+            if len(pose) > Poser3D.MAX_BASE64_CHARS or len(bg) > Poser3D.MAX_BASE64_CHARS:
+                return web.json_response({"status": "error", "message": "Image payload exceeds safety limit"}, status=413)
             node_id = str(data.get("node_id") or "")
             scene_metadata = Poser3D.normalize_scene_metadata(
                 data.get("scene") if "scene" in data else data.get("scene_json", {})
@@ -98,17 +102,19 @@ async def poser3d_save_input(request):
     try:
         data = await request.json()
         image_base64 = data.get("image_base64")
-        if not image_base64:
+        if not image_base64 or not isinstance(image_base64, str):
             return web.json_response({"status": "error", "message": "Missing image_base64"}, status=400)
+        if len(image_base64) > Poser3D.MAX_BASE64_CHARS:
+            return web.json_response({"status": "error", "message": "Image payload exceeds safety limit"}, status=413)
 
         # Use the official ComfyUI /input/ directory path
         input_dir = folder_paths.get_input_directory()
         filepath = os.path.join(input_dir, "poser3d_pose.png")
 
         base64_data = re.sub('^data:image/.+;base64,', '', image_base64)
-        image_bytes = base64.b64decode(base64_data)
-        img = Image.open(BytesIO(image_bytes))
-        img.save(filepath)
+        image_bytes = base64.b64decode(base64_data, validate=True)
+        with Image.open(BytesIO(image_bytes)) as img:
+            img.save(filepath)
 
         return web.json_response({"status": "success", "message": "Saved to /input/ successfully!"})
     except Exception as e:
@@ -119,7 +125,7 @@ async def poser3d_upload_glb(request):
     try:
         reader = await request.multipart()
         field = await reader.next()
-        if field.name == 'file':
+        if field is not None and field.name == 'file':
             filename = (field.filename or "").lower()
             extension = os.path.splitext(filename)[1]
             if extension not in MODEL_UPLOAD_EXTENSIONS:

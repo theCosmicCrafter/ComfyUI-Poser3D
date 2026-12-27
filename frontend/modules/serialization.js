@@ -195,6 +195,9 @@ function characterIndexFromState(objectState) {
 function objectMatchesState(item, objectState) {
     if (!item || !objectState) return false;
     if (objectState.object_id && String(item.id) === String(objectState.object_id)) return true;
+    if ((item.primitiveType || objectState.primitive_type) && objectState.object_id && String(item.id) !== String(objectState.object_id)) {
+        return false;
+    }
     const characterIndex = characterIndexFromState(objectState);
     if (characterIndex !== null || item.isPoserCharacter) {
         return item.isPoserCharacter === true && item.characterIndex === characterIndex;
@@ -248,7 +251,7 @@ function ensureWorkflowAssets(sceneData) {
         }
         const asset = assets[assetId] || portableAssets.get(assetId);
         const objectName = objectState.name || asset?.file_name || asset?.name || assetId;
-        if (!asset?.data_url) {
+        if (!asset?.data_url && !asset?.source_url) {
             waiting = true;
             const reason = objectState.asset_report?.portability_warning || asset?.omitted_reason || "the workflow does not contain embedded asset data for this object";
             warnAssetRestoreOnce(
@@ -256,6 +259,32 @@ function ensureWorkflowAssets(sceneData) {
                 `${objectName} cannot be restored: ${reason}`,
                 { object_name: objectName, asset_id: assetId, reason }
             );
+            return;
+        }
+        if (!asset.data_url && asset.source_url) {
+            waiting = true;
+            if (pendingAssetLoads.has(assetId)) return;
+            pendingAssetLoads.add(assetId);
+            const ext = modelExtension(asset.file_name || asset.source_url) || "glb";
+            loadModelAsset(`${asset.source_url}?t=${Date.now()}`, ext, (loaded) => {
+                pendingAssetLoads.delete(assetId);
+                clearAssetRestoreIssue(`missing-${assetId}`);
+                insertGLTFIntoScene(
+                    loaded,
+                    objectName,
+                    true,
+                    objectState.root_name || objectName,
+                    assetId,
+                    asset.file_name || null
+                );
+            }, () => {
+                pendingAssetLoads.delete(assetId);
+                warnAssetRestoreOnce(
+                    `missing-${assetId}`,
+                    `${objectName} could not be reloaded from ${asset.source_url}`,
+                    { object_name: objectName, asset_id: assetId, reason: "source-url-load-failed" }
+                );
+            });
             return;
         }
         clearAssetRestoreIssue(`missing-${assetId}`);
@@ -352,26 +381,31 @@ function updateBackgroundControls(hasBackground) {
     if (btnFitBackgroundResolution) btnFitBackgroundResolution.disabled = !hasBackground;
 }
 
+let backgroundRestoreToken = 0;
+
 function restoreBackgroundState(sceneData) {
-    const background = sceneData.background || {};
-    if (!background.present) {
-        if (currentBgBase64) {
-            scene.background = SCENE_BG_SOLID;
+    const background = sceneData.background;
+    if (!background || background.present !== true) {
+        if (currentBgBase64 || currentBgAsset) {
+            backgroundRestoreToken += 1;
+            restoredBackgroundKey = "";
+            if (currentBgAsset?.id) retainOrphanedAsset(currentBgAsset.id);
             currentBgBase64 = "";
-            if (currentBgAsset) retainOrphanedAsset(currentBgAsset.id);
             currentBgAsset = null;
+            scene.background = SCENE_BG_SOLID;
+            bgExportEnabled = false;
+            if (btnBgExportToggle) btnBgExportToggle.classList.remove("bg-export-toggle--on");
+            updateBackgroundControls(false);
         }
-        bgExportEnabled = false;
-        updateBackgroundControls(false);
         return;
     }
 
-    const asset = (sceneData.assets || {})[background.asset_id] || portableAssets.get(background.asset_id);
+    const asset = (background.asset_id && (sceneData.assets?.[background.asset_id] || portableAssets.get(background.asset_id))) || null;
     if (!asset?.data_url) {
-        const objectName = background.file_name || "background image";
-        const reason = asset?.omitted_reason || "the workflow does not contain embedded image data for the background";
+        const objectName = background.file_name || asset?.file_name || "Background image";
+        const reason = asset?.omitted_reason || "the workflow does not contain embedded background image data";
         warnAssetRestoreOnce(
-            `missing-${background.asset_id || "background"}`,
+            `missing-bg-${background.asset_id || "background"}`,
             `${objectName} cannot be restored: ${reason}`,
             { object_name: objectName, asset_id: background.asset_id || "background", reason }
         );
@@ -380,17 +414,26 @@ function restoreBackgroundState(sceneData) {
 
     const key = `${asset.id}:${asset.size}:${asset.data_url.length}`;
     if (restoredBackgroundKey !== key || currentBgBase64 !== asset.data_url) {
+        const token = ++backgroundRestoreToken;
+        if (currentBgAsset?.id && currentBgAsset.id !== asset.id) {
+            retainOrphanedAsset(currentBgAsset.id);
+        }
         restoredBackgroundKey = key;
         currentBgBase64 = asset.data_url;
         currentBgAsset = { ...asset };
         unretainOrphanedAsset(asset.id);
         portableAssets.set(asset.id, currentBgAsset);
         new THREE.TextureLoader().load(asset.data_url, (texture) => {
+            if (token !== backgroundRestoreToken) {
+                texture.dispose?.();
+                return;
+            }
             if (currentBgAsset) {
                 currentBgAsset.width = currentBgAsset.width || texture.image?.naturalWidth || texture.image?.width || null;
                 currentBgAsset.height = currentBgAsset.height || texture.image?.naturalHeight || texture.image?.height || null;
             }
             scene.background = texture;
+            if (typeof window.Poser3DRequestRender === "function") window.Poser3DRequestRender("background-restore");
             markSceneDirty();
         }, undefined, (error) => {
             console.warn("3D Poser workflow background restore failed:", error);
@@ -409,6 +452,7 @@ function restoreBackgroundState(sceneData) {
 
 function restoreSceneState(sceneData) {
     if (!sceneData || !["poser3d-scene/v1"].includes(sceneData.schema)) return true;
+    window.Poser3DAnimation?.pauseAll?.();
 
     const render = sceneData.render || {};
     if (resSelector && render.width && render.height) {
@@ -492,10 +536,6 @@ function restoreSceneState(sceneData) {
         if (!applied) return false;
     }
 
-    const cameraState = sceneData.camera || {};
-    if (arrayIsVector(cameraState.position)) camera.position.fromArray(cameraState.position.slice(0, 3));
-    if (arrayIsVector(cameraState.target)) controls.target.fromArray(cameraState.target.slice(0, 3));
-
     const building = sceneData.scene_building || {};
     if (typeof building.grid_snap === "boolean") {
         gridSnapEnabled = building.grid_snap;
@@ -504,6 +544,10 @@ function restoreSceneState(sceneData) {
     if (building.plan_view === true || planViewEnabled) {
         setPlanViewEnabled(building.plan_view === true, { announce: false, markDirty: false });
     }
+
+    const cameraState = sceneData.camera || {};
+    if (arrayIsVector(cameraState.position)) camera.position.fromArray(cameraState.position.slice(0, 3));
+    if (arrayIsVector(cameraState.target)) controls.target.fromArray(cameraState.target.slice(0, 3));
 
     const constraintState = sceneData.constraints || {};
     window.Poser3DConstraints?.resetCache?.();

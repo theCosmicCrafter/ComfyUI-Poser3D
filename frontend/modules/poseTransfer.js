@@ -6,6 +6,7 @@
 
     const POSE_SCHEMA = "poser3d-pose/v1";
     const LIBRARY_SCHEMA = "poser3d-pose-library/v1";
+    const VALID_EULER_ORDERS = new Set(["XYZ", "YXZ", "ZXY", "ZYX", "YZX", "XZY"]);
 
     function cleanVector(vec, fallback) {
         if (!Array.isArray(vec) || vec.length < 3) return fallback.slice();
@@ -18,21 +19,40 @@
         const x = Number.isFinite(Number(rot[0])) ? Number(rot[0]) : 0;
         const y = Number.isFinite(Number(rot[1])) ? Number(rot[1]) : 0;
         const z = Number.isFinite(Number(rot[2])) ? Number(rot[2]) : 0;
-        const order = typeof rot[3] === "string" && /^[XYZ]{3}$/.test(rot[3]) ? rot[3] : "XYZ";
-        return [x, y, z, order];
+        if (rot[3] !== undefined && rot[3] !== null) {
+            const candidate = String(rot[3]);
+            if (!VALID_EULER_ORDERS.has(candidate)) return null;
+            return [x, y, z, candidate];
+        }
+        return [x, y, z, "XYZ"];
+    }
+
+    function extractPoseBones(entry) {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+        if (
+            entry.bones &&
+            typeof entry.bones === "object" &&
+            !Array.isArray(entry.bones) &&
+            !(Array.isArray(entry.bones.pos) && Array.isArray(entry.bones.rot))
+        ) {
+            return entry.bones;
+        }
+        return entry;
     }
 
     function normalizeBonesMap(bones) {
         if (!bones || typeof bones !== "object" || Array.isArray(bones)) return null;
         const normalized = {};
-        Object.entries(bones).forEach(([name, entry]) => {
-            if (!name || !entry || typeof entry !== "object") return;
+        for (const [name, entry] of Object.entries(bones)) {
+            if (!name || !entry || typeof entry !== "object") continue;
+            const rot = cleanRotation(entry.rot);
+            if (!rot) return null;
             normalized[String(name)] = {
                 pos: cleanVector(entry.pos, [0, 0, 0]),
-                rot: cleanRotation(entry.rot),
+                rot,
                 scl: cleanVector(entry.scl, [1, 1, 1])
             };
-        });
+        }
         return Object.keys(normalized).length ? normalized : null;
     }
 
@@ -51,7 +71,7 @@
         const cleanPoses = {};
         if (poses && typeof poses === "object" && !Array.isArray(poses)) {
             Object.entries(poses).forEach(([name, entry]) => {
-                const cleanBones = normalizeBonesMap(entry?.bones || entry);
+                const cleanBones = normalizeBonesMap(extractPoseBones(entry));
                 if (cleanBones) cleanPoses[String(name)] = cleanBones;
             });
         }
@@ -100,7 +120,7 @@
             const poses = {};
             if (data.poses && typeof data.poses === "object" && !Array.isArray(data.poses)) {
                 Object.entries(data.poses).forEach(([name, entry]) => {
-                    const cleanBones = normalizeBonesMap(entry?.bones || entry);
+                    const cleanBones = normalizeBonesMap(extractPoseBones(entry));
                     if (cleanBones) poses[String(name)] = cleanBones;
                 });
             }

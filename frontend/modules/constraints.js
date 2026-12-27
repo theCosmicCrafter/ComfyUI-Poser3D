@@ -42,12 +42,33 @@ function findConstraintHost(options = {}) {
     return sceneRegistry.find((item) => item.isPoserCharacter) || null;
 }
 
+const bonesCacheByRoot = new WeakMap();
+const _tmpVec1 = new THREE.Vector3();
+const _tmpVec2 = new THREE.Vector3();
+const _tmpVec3 = new THREE.Vector3();
+const _tmpQuat1 = new THREE.Quaternion();
+const _tmpQuat2 = new THREE.Quaternion();
+const _tmpQuat3 = new THREE.Quaternion();
+const _tmpQuat4 = new THREE.Quaternion();
+const _tmpEuler = new THREE.Euler();
+const _tmpBox = new THREE.Box3();
+
+function getCachedBones(root) {
+    if (!root) return [];
+    let bones = bonesCacheByRoot.get(root);
+    if (!bones) {
+        bones = [];
+        root.traverse((child) => { if (child.isBone) bones.push(child); });
+        bonesCacheByRoot.set(root, bones);
+    }
+    return bones;
+}
+
 function findEffectorBoneInItem(item, effectorName) {
     if (!item?.root) return null;
     const key = constraintBoneKey(effectorName);
     if (!key) return null;
-    const bones = [];
-    item.root.traverse((child) => { if (child.isBone) bones.push(child); });
+    const bones = getCachedBones(item.root);
     const mappedName = item.boneMap?.[key];
     if (mappedName) {
         const mapped = bones.find((bone) => bone.name === mappedName);
@@ -148,47 +169,39 @@ function applyAttachmentConstraint(constraint) {
     if (constraint.enabled === false) return;
     const item = findSceneItemById(constraint.object_id);
     const host = findSceneItemById(constraint.host_object_id);
-    if (!item || !host) return;
-    const bone = findEffectorBoneInItem(host, constraint.effector) || (() => {
-        let found = null;
-        host.root.traverse((child) => { if (child.isBone && child.name === constraint.bone_name) found = child; });
-        return found;
-    })();
+    if (!item || !host || item.locked === true) return;
+    const bone = findEffectorBoneInItem(host, constraint.effector) || getCachedBones(host.root).find((child) => child.name === constraint.bone_name) || null;
     if (!bone) return;
     bone.updateMatrixWorld(true);
     item.root.updateMatrixWorld(true);
 
-    const desiredWorldPosition = new THREE.Vector3().fromArray(constraint.offset_position).applyMatrix4(bone.matrixWorld);
+    const desiredWorldPosition = _tmpVec1.fromArray(constraint.offset_position).applyMatrix4(bone.matrixWorld);
 
     const parent = item.root.parent || scene;
     parent.updateMatrixWorld(true);
-    const desiredLocalPosition = desiredWorldPosition.clone();
+    const desiredLocalPosition = _tmpVec2.copy(desiredWorldPosition);
     parent.worldToLocal(desiredLocalPosition);
     item.root.position.copy(desiredLocalPosition);
 
-    const boneWorldQuaternion = bone.getWorldQuaternion(new THREE.Quaternion());
-    const desiredWorldQuaternion = boneWorldQuaternion.multiply(new THREE.Quaternion().fromArray(constraint.offset_quaternion));
-    const parentWorldQuaternion = parent.getWorldQuaternion(new THREE.Quaternion());
+    const boneWorldQuaternion = bone.getWorldQuaternion(_tmpQuat1);
+    const desiredWorldQuaternion = boneWorldQuaternion.multiply(_tmpQuat2.fromArray(constraint.offset_quaternion));
+    const parentWorldQuaternion = parent.getWorldQuaternion(_tmpQuat3);
     item.root.quaternion.copy(parentWorldQuaternion.invert().multiply(desiredWorldQuaternion));
     item.root.updateMatrixWorld(true);
-    constraint.residual = item.root.getWorldPosition(new THREE.Vector3()).distanceTo(desiredWorldPosition);
+    constraint.residual = item.root.getWorldPosition(_tmpVec3).distanceTo(desiredWorldPosition);
 }
 
 function applyContactConstraint(constraint) {
     if (constraint.enabled === false) return;
     const host = findSceneItemById(constraint.host_object_id);
-    if (!host) return;
-    const bone = findEffectorBoneInItem(host, constraint.effector) || (() => {
-        let found = null;
-        host.root.traverse((child) => { if (child.isBone && child.name === constraint.bone_name) found = child; });
-        return found;
-    })();
+    if (!host || host.locked === true) return;
+    const bone = findEffectorBoneInItem(host, constraint.effector) || getCachedBones(host.root).find((child) => child.name === constraint.bone_name) || null;
     if (!bone) return;
-    const target = new THREE.Vector3().fromArray(constraint.target);
+    const target = _tmpVec1.fromArray(constraint.target);
     const chainLength = constraint.effector === "head" ? 2 : 3;
     window.SkeletonRig?.solveDynamicIK?.(bone, target, chainLength, 4);
     bone.updateMatrixWorld(true);
-    constraint.residual = bone.getWorldPosition(new THREE.Vector3()).distanceTo(target);
+    constraint.residual = bone.getWorldPosition(_tmpVec2).distanceTo(target);
 }
 
 function getLookAtBaseQuat(bone) {
@@ -222,23 +235,23 @@ function restoreLookAtBase(host, constraint = null) {
     host.root.updateMatrixWorld(true);
 }
 
-function resolveLookAtTargetWorld(constraint) {
+function resolveLookAtTargetWorld(constraint, out = _tmpVec1) {
     if (!constraint) return null;
     if (constraint.target_kind === "camera") {
         const cam = (typeof renderCamera !== "undefined" && typeof renderCameraLocked !== "undefined" && renderCameraLocked)
             ? renderCamera
             : camera;
-        return cam?.position ? cam.position.clone() : null;
+        return cam?.position ? out.copy(cam.position) : null;
     }
     if (constraint.target_kind === "object" && constraint.target_object_id) {
         const targetItem = findSceneItemById(constraint.target_object_id);
         if (!targetItem?.root) return null;
         targetItem.root.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(targetItem.root);
-        return box.isEmpty() ? targetItem.root.getWorldPosition(new THREE.Vector3()) : box.getCenter(new THREE.Vector3());
+        _tmpBox.setFromObject(targetItem.root);
+        return _tmpBox.isEmpty() ? targetItem.root.getWorldPosition(out) : _tmpBox.getCenter(out);
     }
     if (Array.isArray(constraint.target_position) && constraint.target_position.length >= 3) {
-        return new THREE.Vector3().fromArray(constraint.target_position.slice(0, 3));
+        return out.fromArray(constraint.target_position.slice(0, 3));
     }
     return null;
 }
@@ -277,8 +290,17 @@ function setLookAtConstraint(target, options = {}) {
     const maxYawDeg = Number.isFinite(options.maxYawDeg) ? Math.max(5, Math.min(85, options.maxYawDeg)) : 65;
     const maxPitchDeg = Number.isFinite(options.maxPitchDeg) ? Math.max(5, Math.min(60, options.maxPitchDeg)) : 35;
     const neckBone = findEffectorBoneInItem(host, "neck");
-    const baseHeadQuat = getLookAtBaseQuat(headBone);
-    const baseNeckQuat = neckBone ? getLookAtBaseQuat(neckBone) : null;
+    const existingLookAt = sceneConstraints.find(
+        (entry) => entry.type === "look_at" && entry.host_object_id === String(host.id)
+    );
+    const serializedBaseHead = Array.isArray(existingLookAt?.base_head_quat) && existingLookAt.base_head_quat.length >= 4
+        ? existingLookAt.base_head_quat.slice(0, 4)
+        : constraintQuaternion(getLookAtBaseQuat(headBone));
+    const serializedBaseNeck = neckBone
+        ? (Array.isArray(existingLookAt?.base_neck_quat) && existingLookAt.base_neck_quat.length >= 4
+            ? existingLookAt.base_neck_quat.slice(0, 4)
+            : constraintQuaternion(getLookAtBaseQuat(neckBone)))
+        : null;
 
     const constraint = {
         id: `lookat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -289,8 +311,8 @@ function setLookAtConstraint(target, options = {}) {
         target_position: targetPosition,
         max_yaw_deg: maxYawDeg,
         max_pitch_deg: maxPitchDeg,
-        base_head_quat: baseHeadQuat ? constraintQuaternion(baseHeadQuat) : null,
-        base_neck_quat: baseNeckQuat ? constraintQuaternion(baseNeckQuat) : null,
+        base_head_quat: serializedBaseHead,
+        base_neck_quat: serializedBaseNeck,
         enabled: true,
         clamped: false,
         angle_error_deg: 0
@@ -322,32 +344,33 @@ function clearLookAtConstraint(options = {}) {
 function applyLookAtConstraint(constraint) {
     if (constraint.enabled === false) return;
     const host = findSceneItemById(constraint.host_object_id);
-    if (!host?.root) return;
+    if (!host?.root || host.locked === true) return;
     const headBone = findEffectorBoneInItem(host, "head");
     if (!headBone) return;
     const neckBone = findEffectorBoneInItem(host, "neck");
-    const targetPos = resolveLookAtTargetWorld(constraint);
+    const targetPos = resolveLookAtTargetWorld(constraint, _tmpVec1);
     if (!targetPos) return;
 
     const baseHeadQuat = Array.isArray(constraint.base_head_quat) && constraint.base_head_quat.length >= 4
-        ? new THREE.Quaternion().fromArray(constraint.base_head_quat)
+        ? _tmpQuat1.fromArray(constraint.base_head_quat)
         : getLookAtBaseQuat(headBone);
     const baseNeckQuat = neckBone
         ? (Array.isArray(constraint.base_neck_quat) && constraint.base_neck_quat.length >= 4
-            ? new THREE.Quaternion().fromArray(constraint.base_neck_quat)
+            ? _tmpQuat2.fromArray(constraint.base_neck_quat)
             : getLookAtBaseQuat(neckBone))
         : null;
     if (neckBone && baseNeckQuat) neckBone.quaternion.copy(baseNeckQuat);
     headBone.quaternion.copy(baseHeadQuat);
     host.root.updateMatrixWorld(true);
 
-    const headWorldPos = headBone.getWorldPosition(new THREE.Vector3());
-    const desiredWorldDir = targetPos.clone().sub(headWorldPos);
+    const headWorldPos = headBone.getWorldPosition(_tmpVec2);
+    const desiredWorldDir = _tmpVec3.copy(targetPos).sub(headWorldPos);
     if (desiredWorldDir.lengthSq() < 1e-6) return;
     desiredWorldDir.normalize();
 
-    const hostWorldQuat = host.root.getWorldQuaternion(new THREE.Quaternion());
-    const localDir = desiredWorldDir.clone().applyQuaternion(hostWorldQuat.clone().invert()).normalize();
+    const hostWorldQuat = host.root.getWorldQuaternion(_tmpQuat3);
+    const hostWorldInv = _tmpQuat4.copy(hostWorldQuat).invert();
+    const localDir = _tmpVec2.copy(desiredWorldDir).applyQuaternion(hostWorldInv).normalize();
 
     const rawYaw = Math.atan2(localDir.x, localDir.z);
     const horiz = Math.hypot(localDir.x, localDir.z);
@@ -360,32 +383,32 @@ function applyLookAtConstraint(constraint) {
     constraint.clamped = Math.abs(rawYaw - yaw) > 1e-4 || Math.abs(rawPitch - pitch) > 1e-4;
 
     if (neckBone && baseNeckQuat) {
-        const neckWorldDelta = hostWorldQuat.clone()
-            .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * 0.35, yaw * 0.35, 0, "YXZ")))
-            .multiply(hostWorldQuat.clone().invert());
+        const neckWorldDelta = new THREE.Quaternion().copy(hostWorldQuat)
+            .multiply(new THREE.Quaternion().setFromEuler(_tmpEuler.set(pitch * 0.35, yaw * 0.35, 0, "YXZ")))
+            .multiply(hostWorldInv);
         const neckParentWorldQuat = neckBone.parent ? neckBone.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
         const neckLocalDelta = neckParentWorldQuat.clone().invert().multiply(neckWorldDelta).multiply(neckParentWorldQuat);
         neckBone.quaternion.copy(neckLocalDelta).multiply(baseNeckQuat);
         neckBone.updateMatrixWorld(true);
 
-        const headWorldDelta = hostWorldQuat.clone()
-            .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * 0.65, yaw * 0.65, 0, "YXZ")))
-            .multiply(hostWorldQuat.clone().invert());
+        const headWorldDelta = new THREE.Quaternion().copy(hostWorldQuat)
+            .multiply(new THREE.Quaternion().setFromEuler(_tmpEuler.set(pitch * 0.65, yaw * 0.65, 0, "YXZ")))
+            .multiply(hostWorldInv);
         const headParentWorldQuat = headBone.parent ? headBone.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
         const headLocalDelta = headParentWorldQuat.clone().invert().multiply(headWorldDelta).multiply(headParentWorldQuat);
         headBone.quaternion.copy(headLocalDelta).multiply(baseHeadQuat);
     } else {
-        const headWorldDelta = hostWorldQuat.clone()
-            .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ")))
-            .multiply(hostWorldQuat.clone().invert());
+        const headWorldDelta = new THREE.Quaternion().copy(hostWorldQuat)
+            .multiply(new THREE.Quaternion().setFromEuler(_tmpEuler.set(pitch, yaw, 0, "YXZ")))
+            .multiply(hostWorldInv);
         const headParentWorldQuat = headBone.parent ? headBone.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
         const headLocalDelta = headParentWorldQuat.clone().invert().multiply(headWorldDelta).multiply(headParentWorldQuat);
         headBone.quaternion.copy(headLocalDelta).multiply(baseHeadQuat);
     }
     host.root.updateMatrixWorld(true);
 
-    const achievedWorldDir = new THREE.Vector3(0, 0, 1)
-        .applyEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"))
+    const achievedWorldDir = _tmpVec2.set(0, 0, 1)
+        .applyEuler(_tmpEuler.set(pitch, yaw, 0, "YXZ"))
         .applyQuaternion(hostWorldQuat)
         .normalize();
     constraint.angle_error_deg = +THREE.MathUtils.radToDeg(achievedWorldDir.angleTo(desiredWorldDir)).toFixed(2);
@@ -558,8 +581,9 @@ if (btnSetLookAt) {
 }
 if (btnClearLookAt) {
     btnClearLookAt.addEventListener("click", () => {
-        clearLookAtConstraint();
-        showStatus("Cleared gaze look-at");
+        const res = clearLookAtConstraint();
+        if (res?.ok) showStatus("Cleared gaze look-at");
+        else if (res?.reason === "host-locked") showStatus("Cannot clear gaze: object is locked", "error");
     });
 }
 if (layoutAidsToggle) {

@@ -117,10 +117,18 @@ function applyHistoryState(state) {
     const finish = (completed) => {
         if (token !== historyRestoreToken) return;
         historyApplying = false;
-        historyCurrent = next;
+        if (completed) {
+            historyCurrent = next;
+        } else {
+            try {
+                historyCurrent = captureHistoryState();
+            } catch (error) {
+                console.warn("3D Poser history fallback capture failed:", error);
+            }
+            console.warn("3D Poser history restore timed out waiting for asynchronous scene assets.");
+        }
         updateHistoryButtons();
         markSceneDirty();
-        if (!completed) console.warn("3D Poser history restore timed out waiting for asynchronous scene assets.");
     };
 
     const attempt = () => {
@@ -144,6 +152,7 @@ function applyHistoryState(state) {
 }
 
 function undoHistory() {
+    if (historyApplying) return false;
     clearTimeout(historyTimer);
     commitHistory();
     if (!historyPast.length || !historyCurrent) return false;
@@ -157,6 +166,7 @@ function undoHistory() {
 }
 
 function redoHistory() {
+    if (historyApplying) return false;
     if (!historyFuture.length || !historyCurrent) return false;
     clearTimeout(historyTimer);
     commitHistory();

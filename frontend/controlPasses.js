@@ -97,6 +97,10 @@
     function findMappedBone(rig, boneMap, canonical) {
         const mapped = boneMap && canonical ? boneMap[String(canonical).toLowerCase()] : null;
         if (!mapped) return null;
+        const exactNameMatch = Array.isArray(rig.bones)
+            ? rig.bones.find((bone) => bone.name === mapped)
+            : null;
+        if (exactNameMatch) return exactNameMatch;
         const wanted = normalizedBoneName(mapped);
         const exact = rig.byNorm.get(wanted);
         if (exact) return exact;
