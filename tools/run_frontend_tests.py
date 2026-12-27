@@ -43,6 +43,9 @@ DEFAULT_TESTS = [
     "test_lookat_gaze.py",
     "test_pose_json_transfer.py",
     "test_all_poses_all_mannequins.py",
+    "test_review_bugfixes.py",
+    "test_photo_to_pose.py",
+    "test_turntable_and_bg_opacity.py",
 ]
 
 MODEL_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")
@@ -310,6 +313,57 @@ class MockPoserHandler(BaseHTTPRequestHandler):
 
         if path == "/Poser3D/SaveInput":
             self._send_json({"status": "success", "message": "Saved"})
+            return
+
+        if path == "/Poser3D/EstimatePose":
+            body = self._read_body()
+            data = json.loads(body.decode("utf-8") or "{}")
+            if not isinstance(data.get("image_base64"), str) or not data["image_base64"].strip():
+                self._send_json({"status": "error", "message": "Missing image_base64"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json({
+                "status": "success",
+                "found": True,
+                "detected_count": 1,
+                "width": 512,
+                "height": 768,
+                "yaw_deg": 24.0,
+                "torso_lean_deg": 3.5,
+                "facing": "three_quarter_right",
+                "backend": "mock-yolo11s-pose",
+                "keypoints": {
+                    "nose": [0.52, 0.16, 0.98],
+                    "left_eye": [0.54, 0.14, 0.96],
+                    "right_eye": [0.49, 0.14, 0.96],
+                    "left_shoulder": [0.60, 0.28, 0.97],
+                    "right_shoulder": [0.41, 0.28, 0.97],
+                    "left_elbow": [0.65, 0.41, 0.95],
+                    "right_elbow": [0.33, 0.24, 0.95],
+                    "left_wrist": [0.67, 0.54, 0.93],
+                    "right_wrist": [0.27, 0.14, 0.93],
+                    "left_hip": [0.56, 0.54, 0.96],
+                    "right_hip": [0.44, 0.54, 0.96],
+                    "left_knee": [0.57, 0.72, 0.94],
+                    "right_knee": [0.43, 0.72, 0.94],
+                    "left_ankle": [0.58, 0.90, 0.91],
+                    "right_ankle": [0.42, 0.90, 0.91],
+                },
+            })
+            return
+
+        if path == "/Poser3D/Turntable":
+            body = self._read_body()
+            data = json.loads(body.decode("utf-8") or "{}")
+            pack = data.get("turntable_pack") if isinstance(data.get("turntable_pack"), dict) else data.get("sheet_pack")
+            frames = pack.get("frames") if isinstance(pack, dict) else None
+            if not isinstance(frames, list) or not frames:
+                self._send_json({"status": "error", "message": "Invalid turntable_pack"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json({"status": "success", "frame_count": len(frames), "preset": pack.get("preset", "custom")})
+            return
+
+        if path == "/Poser3D/ClearTurntable":
+            self._send_json({"status": "success"})
             return
 
         self.send_error(HTTPStatus.NOT_FOUND)
