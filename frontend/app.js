@@ -218,21 +218,25 @@ function setPlanViewEnabled(enabled, options = {}) {
     return true;
 }
 
+const planVisibleIds = new Set();
+
 function updatePlanLabels() {
     if (!planLabelsEl) return;
     planLabelsEl.hidden = !planViewEnabled;
     if (!planViewEnabled) {
-        planLabelElements.forEach((label) => label.remove());
-        planLabelElements.clear();
+        if (planLabelElements.size > 0) {
+            planLabelElements.forEach((label) => label.remove());
+            planLabelElements.clear();
+        }
         return;
     }
 
     const rect = renderer.domElement.getBoundingClientRect();
-    const visibleIds = new Set();
+    planVisibleIds.clear();
     sceneRegistry.forEach((item) => {
         if (!item?.root || item.root.visible === false) return;
         const id = String(item.id);
-        visibleIds.add(id);
+        planVisibleIds.add(id);
         let label = planLabelElements.get(id);
         if (!label) {
             label = document.createElement("div");
@@ -240,23 +244,28 @@ function updatePlanLabels() {
             planLabelElements.set(id, label);
             planLabelsEl.appendChild(label);
         }
-        label.textContent = item.name;
+        if (label.textContent !== item.name) label.textContent = item.name;
         item.root.getWorldPosition(planLabelWorldPosition);
         planLabelWorldPosition.project(camera);
         const outside = planLabelWorldPosition.z < -1 || planLabelWorldPosition.z > 1;
-        const x = rect.left + (planLabelWorldPosition.x + 1) * rect.width / 2;
-        const y = rect.top + (1 - planLabelWorldPosition.y) * rect.height / 2;
-        label.style.display = outside ? "none" : "";
-        label.style.left = `${x}px`;
-        label.style.top = `${y}px`;
+        const x = Math.round(rect.left + (planLabelWorldPosition.x + 1) * rect.width / 2);
+        const y = Math.round(rect.top + (1 - planLabelWorldPosition.y) * rect.height / 2);
+        const nextDisplay = outside ? "none" : "";
+        if (label.style.display !== nextDisplay) label.style.display = nextDisplay;
+        if (!outside) {
+            const nextLeft = `${x}px`;
+            const nextTop = `${y}px`;
+            if (label.style.left !== nextLeft) label.style.left = nextLeft;
+            if (label.style.top !== nextTop) label.style.top = nextTop;
+        }
     });
 
-    [...planLabelElements.entries()].forEach(([id, label]) => {
-        if (!visibleIds.has(id)) {
+    for (const [id, label] of planLabelElements.entries()) {
+        if (!planVisibleIds.has(id)) {
             label.remove();
             planLabelElements.delete(id);
         }
-    });
+    }
 }
 
 if (planViewToggle) {
@@ -662,6 +671,8 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     item.humanoidRig = window.Poser3DHumanoidRig?.build?.(rootGroup, item.boneMap) || null;
     item.assetReport = inspectLoadedAsset(gltf, rootGroup, assetId, storageName, item.boneMap, sourceFileName);
     applyMaterialModeToItem(item, currentMaterialMode());
+    window.Poser3DAnimation?.refreshUI?.();
+    window.Poser3DBoneMappingUI?.refreshButton?.();
 
     if (!isFallback) showStatus(`${modelName} loaded!`);
     markSceneDirty();
@@ -684,11 +695,16 @@ let bodyItem = null;
 let bodyLoadsPending = 0;
 let desiredBuiltInCharacterCount = 1;
 let nextCharacterLoadToken = 1;
-let bonePoseMutationSerial = 0;
+const characterPoseMutationSerials = new Map();
 const characterLoadState = new Map();
 
+function characterPoseSerial(characterIndex) {
+    return characterPoseMutationSerials.get(Number(characterIndex) || 0) || 0;
+}
+
 window.addEventListener("poser3d:bone-pose-changed", () => {
-    bonePoseMutationSerial += 1;
+    const idx = Number(activeItem?.characterIndex) || 0;
+    characterPoseMutationSerials.set(idx, characterPoseSerial(idx) + 1);
 });
 
 const bodySelector = document.getElementById('body-selector');
@@ -814,7 +830,7 @@ function loadBodyVariant(key, pose, options = {}) {
     if (pending && pending.variant === key) return null;
 
     const token = nextCharacterLoadToken++;
-    const poseSerialAtLoad = bonePoseMutationSerial;
+    const poseSerialAtLoad = characterPoseSerial(characterIndex);
     characterLoadState.set(characterIndex, { token, variant: key, countWhilePending });
     bodyLoadsPending += 1;
 
@@ -854,7 +870,9 @@ function loadBodyVariant(key, pose, options = {}) {
         }
         updateChildSizeControls();
         if (options.replaceItem && sceneRegistry.includes(options.replaceItem)) {
+            const preservedId = options.existingObjectId || options.replaceItem.id;
             removeRegistryItem(options.replaceItem);
+            if (preservedId) adoptObjectId(item, preservedId);
             setActiveItem(item);
         }
 
@@ -862,7 +880,7 @@ function loadBodyVariant(key, pose, options = {}) {
         // for reset before the restored or transferred pose is applied.
         if (pose) {
             const applyPoseIfUnchanged = () => {
-                if (bonePoseMutationSerial === poseSerialAtLoad) applyBonePose(item.root, pose);
+                if (characterPoseSerial(characterIndex) === poseSerialAtLoad) applyBonePose(item.root, pose);
             };
             setTimeout(applyPoseIfUnchanged, 400);
             setTimeout(applyPoseIfUnchanged, 1000);
@@ -941,6 +959,7 @@ function replaceCharacterBody(item, key, options = {}) {
         ...options,
         characterIndex: item.characterIndex,
         replaceItem: item,
+        existingObjectId: item.id,
         transform: {
             position,
             quaternion: quaternionMetadata(item.root.quaternion),
@@ -1877,14 +1896,30 @@ const hudDistVal = document.getElementById("hud-dist-val");
 const hudFill    = document.getElementById("hud-fill");
 const HUD_MAX_DIST = 30; // Three.js units (scene meters)
 
+let lastHudDistText = "";
+let lastHudPct = "";
+let lastHudLevel = "";
+
 function updateHUD() {
     if (!hudDistVal || !hudFill) return;
     const dist = camera.position.distanceTo(controls.target);
-    hudDistVal.textContent = dist.toFixed(2);
+    const distText = dist.toFixed(2);
+    if (distText !== lastHudDistText) {
+        hudDistVal.textContent = distText;
+        lastHudDistText = distText;
+    }
     const pct = Math.min((dist / HUD_MAX_DIST) * 100, 100);
-    hudFill.style.width = pct + "%";
+    const pctText = `${pct.toFixed(1)}%`;
+    if (pctText !== lastHudPct) {
+        hudFill.style.width = pctText;
+        lastHudPct = pctText;
+    }
 
     // Bar color: green → amber → red with distance
-    hudFill.dataset.level = pct < 40 ? "near" : (pct < 75 ? "mid" : "far");
+    const level = pct < 40 ? "near" : (pct < 75 ? "mid" : "far");
+    if (level !== lastHudLevel) {
+        hudFill.dataset.level = level;
+        lastHudLevel = level;
+    }
 }
 
