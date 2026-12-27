@@ -1,5 +1,9 @@
+import base64
 import colorsys
 import json
+import re
+from io import BytesIO
+
 import numpy as np
 import torch
 from PIL import Image, ImageDraw
@@ -557,4 +561,78 @@ class Poser3DSceneData(io.ComfyNode):
         lines.extend(f"Warning: {warning}" for warning in warnings)
 
         return io.NodeOutput(width, height, aspect, object_count, people_count, rigged_count, character_count, "\n".join(lines), spatial_json)
+
+
+class Poser3DTurntableBatch(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DTurntableBatch",
+            display_name="3D Poser | Turntable Batch",
+            category="3D/Pose/Control",
+            description="Return the multi-angle turntable control frames captured in the 3D Poser editor as an aligned IMAGE batch plus frame manifest JSON.",
+            search_aliases=["3D Poser", "turntable", "turnaround", "multi-angle", "sheet"],
+            inputs=[
+                io.Combo.Input(
+                    "pass_name",
+                    options=["openpose", "shaded_mesh", "depth", "normal"],
+                    default="openpose",
+                    tooltip="Control pass to extract across every turntable angle.",
+                ),
+                io.String.Input(
+                    "node_id",
+                    default="",
+                    tooltip="Optional 3D Poser node_id. Leave empty to use the most recent turntable capture.",
+                ),
+            ],
+            outputs=[
+                io.Image.Output(display_name="images", tooltip="Batch of aligned control images across turntable angles."),
+                io.Int.Output(display_name="frame_count", tooltip="Number of frames in the turntable batch."),
+                io.String.Output(display_name="manifest_json", tooltip="JSON manifest describing angle ids, labels, and degrees."),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, pass_name="openpose", node_id="") -> io.NodeOutput:
+        from .node import Poser3D
+
+        pack = Poser3D.get_turntable_pack(node_id)
+        if not pack or not pack.get("frames"):
+            raise ValueError("No turntable pack is stored in 3D Poser memory. Capture a turntable in the editor first.")
+
+        tensors = []
+        manifest_frames = []
+        target_size = None
+        for frame in pack["frames"]:
+            passes = frame.get("passes") or {}
+            b64 = passes.get(pass_name) or passes.get("openpose") or next(iter(passes.values()), "")
+            if not b64:
+                continue
+            raw_b64 = re.sub(r"^data:image/.+;base64,", "", b64)
+            with Image.open(BytesIO(base64.b64decode(raw_b64))) as img:
+                rgb = img.convert("RGB")
+                if target_size is None:
+                    target_size = rgb.size
+                elif rgb.size != target_size:
+                    rgb = rgb.resize(target_size, Image.BILINEAR)
+                arr = np.asarray(rgb, dtype=np.float32) / 255.0
+                tensors.append(torch.from_numpy(arr))
+            manifest_frames.append({
+                "id": frame.get("id", ""),
+                "label": frame.get("label", ""),
+                "angle_deg": frame.get("angle_deg", 0.0),
+            })
+
+        if not tensors:
+            raise ValueError(f"Turntable pack contained no valid '{pass_name}' frames.")
+
+        batch = torch.stack(tensors, dim=0)
+        manifest = json.dumps({
+            "schema": pack.get("schema", "poser3d-turntable-pack/v1"),
+            "preset": pack.get("preset", "custom"),
+            "pass_name": pass_name,
+            "frame_count": len(manifest_frames),
+            "frames": manifest_frames,
+        }, ensure_ascii=False)
+        return io.NodeOutput(batch, len(manifest_frames), manifest)
 

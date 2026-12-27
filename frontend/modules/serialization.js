@@ -140,6 +140,7 @@ function buildSceneMetadata(nodeId, options = {}) {
         background: {
             present: Boolean(currentBgBase64),
             include_in_export: bgExportEnabled,
+            opacity: metadataNumber(typeof bgOpacity === "number" ? bgOpacity : 1, 3),
             asset_id: currentBgAsset?.id || null,
             file_name: currentBgAsset?.file_name || null
         },
@@ -377,6 +378,7 @@ function ensureCharactersForScene(sceneData) {
 function updateBackgroundControls(hasBackground) {
     if (btnBgRemove) btnBgRemove.style.display = hasBackground ? "" : "none";
     if (btnBgExportToggle) btnBgExportToggle.style.display = hasBackground ? "" : "none";
+    if (bgOpacitySlider) bgOpacitySlider.style.display = hasBackground ? "" : "none";
     if (btnBgLoad) btnBgLoad.style.opacity = hasBackground ? "0.65" : "";
     if (btnFitBackgroundResolution) btnFitBackgroundResolution.disabled = !hasBackground;
 }
@@ -392,6 +394,7 @@ function restoreBackgroundState(sceneData) {
             if (currentBgAsset?.id) retainOrphanedAsset(currentBgAsset.id);
             currentBgBase64 = "";
             currentBgAsset = null;
+            currentBgImage = null;
             scene.background = SCENE_BG_SOLID;
             bgExportEnabled = false;
             if (btnBgExportToggle) btnBgExportToggle.classList.remove("bg-export-toggle--on");
@@ -399,6 +402,12 @@ function restoreBackgroundState(sceneData) {
         }
         return;
     }
+
+    const desiredOpacity = Number.isFinite(Number(background.opacity))
+        ? Math.max(0.1, Math.min(1.0, Number(background.opacity)))
+        : 1.0;
+    bgOpacity = desiredOpacity;
+    if (bgOpacitySlider) bgOpacitySlider.value = String(Math.round(desiredOpacity * 100));
 
     const asset = (background.asset_id && (sceneData.assets?.[background.asset_id] || portableAssets.get(background.asset_id))) || null;
     if (!asset?.data_url) {
@@ -432,12 +441,13 @@ function restoreBackgroundState(sceneData) {
                 currentBgAsset.width = currentBgAsset.width || texture.image?.naturalWidth || texture.image?.width || null;
                 currentBgAsset.height = currentBgAsset.height || texture.image?.naturalHeight || texture.image?.height || null;
             }
-            scene.background = texture;
-            if (typeof window.Poser3DRequestRender === "function") window.Poser3DRequestRender("background-restore");
+            applyBackgroundTextureWithOpacity(texture.image || texture);
             markSceneDirty();
         }, undefined, (error) => {
             console.warn("3D Poser workflow background restore failed:", error);
         });
+    } else if (currentBgImage) {
+        applyBackgroundTextureWithOpacity(currentBgImage);
     }
 
     bgExportEnabled = background.include_in_export === true;

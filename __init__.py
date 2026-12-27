@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import os
 import re
@@ -10,6 +11,7 @@ from PIL import Image
 base_dir = os.path.dirname(os.path.realpath(__file__))
 
 from .node import Poser3D, Poser3DExtension
+from .pose_estimator import estimate_pose_from_base64
 
 # Configure and create the v3 file-system asset structure
 os.makedirs(os.path.join(base_dir, "input_3d"), exist_ok=True)
@@ -174,6 +176,68 @@ async def poser3d_clear_glb(request):
             if os.path.exists(filepath):
                 os.remove(filepath)
         return web.json_response({"status": "success", "message": "Temporary file deleted successfully!"})
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.post("/Poser3D/EstimatePose")
+async def poser3d_estimate_pose(request):
+    try:
+        data = await request.json()
+        image_base64 = data.get("image_base64")
+        if not image_base64 or not isinstance(image_base64, str):
+            return web.json_response({"status": "error", "message": "Missing image_base64"}, status=400)
+        if len(image_base64) > Poser3D.MAX_BASE64_CHARS:
+            return web.json_response({"status": "error", "message": "Image payload exceeds safety limit"}, status=413)
+        result = await asyncio.to_thread(
+            estimate_pose_from_base64,
+            image_base64,
+            Poser3D.MAX_BASE64_CHARS,
+        )
+        return web.json_response({"status": "success", **result})
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except (FileNotFoundError, RuntimeError) as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=503)
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.post("/Poser3D/Turntable")
+async def poser3d_turntable_post(request):
+    try:
+        data = await request.json()
+        node_id = str(data.get("node_id") or "")
+        pack = data.get("turntable_pack") if isinstance(data.get("turntable_pack"), dict) else data.get("sheet_pack")
+        if not isinstance(pack, dict):
+            return web.json_response({"status": "error", "message": "Missing turntable_pack object"}, status=400)
+        raw_frames = pack.get("frames")
+        if not isinstance(raw_frames, list) or not raw_frames:
+            return web.json_response({"status": "error", "message": "turntable_pack.frames must be a non-empty list"}, status=400)
+        if len(raw_frames) > 64:
+            return web.json_response({"status": "error", "message": "turntable_pack.frames exceeds 64-frame limit"}, status=400)
+        stored = Poser3D.store_turntable_pack(node_id, pack)
+        if not stored:
+            return web.json_response({"status": "error", "message": "turntable_pack contained no valid image passes"}, status=400)
+        if Poser3D.turntable_pack_bytes(stored) > Poser3D.MAX_POSE_CACHE_BYTES:
+            Poser3D.clear_turntable_pack(node_id)
+            return web.json_response({"status": "error", "message": "turntable_pack payload exceeds memory limit"}, status=413)
+        return web.json_response({
+            "status": "success",
+            "frame_count": len(stored["frames"]),
+            "preset": stored["preset"],
+        })
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.post("/Poser3D/ClearTurntable")
+async def poser3d_clear_turntable(request):
+    try:
+        data = await request.json() if request.can_read_body else {}
+        node_id = str((data or {}).get("node_id") or "")
+        Poser3D.clear_turntable_pack(node_id)
+        return web.json_response({"status": "success"})
     except Exception as e:
         return web.json_response({"status": "error", "message": str(e)}, status=500)
 

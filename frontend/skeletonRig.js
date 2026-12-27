@@ -3516,6 +3516,106 @@
         return { ok: false, reason: "unsupported-kind", error: "Unsupported pose payload." };
     }
 
+    function applyEstimatedPose(estimate) {
+        if (lockedObjectBlocked()) return { ok: false, reason: "object-locked" };
+        if (!estimate || !estimate.keypoints || skeletonBones.length === 0) {
+            return { ok: false, reason: "No skeleton or keypoints available" };
+        }
+        resetAllBones();
+        var ctx = measurePoseSkeleton();
+        if (!ctx) {
+            return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
+        }
+        var kps = estimate.keypoints;
+        var hasKp = function (name, minConf) {
+            var pt = kps[name];
+            return !!(pt && pt.length >= 3 && pt[2] >= (minConf || 0.3));
+        };
+        var ls = hasKp("left_shoulder", 0.25) ? kps.left_shoulder : null;
+        var rs = hasKp("right_shoulder", 0.25) ? kps.right_shoulder : null;
+        var lh = hasKp("left_hip", 0.25) ? kps.left_hip : null;
+        var rh = hasKp("right_hip", 0.25) ? kps.right_hip : null;
+
+        var sMidX = ls && rs ? 0.5 * (ls[0] + rs[0]) : (ls ? ls[0] : (rs ? rs[0] : 0.5));
+        var sMidY = ls && rs ? 0.5 * (ls[1] + rs[1]) : (ls ? ls[1] : (rs ? rs[1] : 0.3));
+        var hMidX = lh && rh ? 0.5 * (lh[0] + rh[0]) : (lh ? lh[0] : (rh ? rh[0] : sMidX));
+        var hMidY = lh && rh ? 0.5 * (lh[1] + rh[1]) : (lh ? lh[1] : (rh ? rh[1] : sMidY + 0.28));
+
+        var torsoPx = Math.max(0.08, Math.hypot(hMidX - sMidX, hMidY - sMidY));
+        var pxToWorld = (0.52 * ctx.scale) / torsoPx;
+        var hipWorld = boneWorldPosition(findSkeletonBone("hips")) || poseTargetPoint(ctx, [0, 0.9, 0]);
+
+        var toWorldTarget = function (pt, fallbackZ) {
+            var dx = (pt[0] - hMidX) * pxToWorld;
+            var dy = (hMidY - pt[1]) * pxToWorld;
+            return hipWorld.clone()
+                .addScaledVector(ctx.left, -dx)
+                .addScaledVector(ctx.up, dy)
+                .addScaledVector(ctx.forward, (fallbackZ || 0) * ctx.scale);
+        };
+
+        var hipsBone = findSkeletonBone("hips");
+        var yawRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, Number(estimate.yaw_deg) || 0)));
+        if (hipsBone && Math.abs(yawRad) > 0.03) {
+            applyWorldRotationDelta(hipsBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, yawRad * 0.45));
+        }
+        var spineBone = findSkeletonBone("spine") || findSkeletonBone("chest");
+        var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, Number(estimate.torso_lean_deg) || 0)));
+        if (spineBone && Math.abs(leanRad) > 0.02) {
+            applyWorldRotationDelta(spineBone, new THREE.Quaternion().setFromAxisAngle(ctx.forward, -leanRad * 0.6));
+        }
+        ctx = measurePoseSkeleton() || ctx;
+
+        var appliedLimbs = 0;
+        var solveLimb = function (upperName, lowerName, effName, midKpName, endKpName, defaultPole, forwardBias) {
+            if (!hasKp(midKpName, 0.25) || !hasKp(endKpName, 0.25)) return;
+            var upper = findSkeletonBone(upperName);
+            var lower = findSkeletonBone(lowerName);
+            var eff = findSkeletonBone(effName);
+            if (!upper || !lower || !eff) return;
+            var endTarget = toWorldTarget(kps[endKpName], forwardBias);
+            var midPt = toWorldTarget(kps[midKpName], forwardBias * 0.5);
+            var rootPos = boneWorldPosition(upper);
+            var pole = rootPos ? midPt.clone().sub(rootPos).add(defaultPole.clone().multiplyScalar(0.35)) : defaultPole;
+            if (pole.lengthSq() < 1e-6) pole = defaultPole;
+            if (solveTwoBoneIK(upper, lower, eff, endTarget, pole.normalize())) {
+                appliedLimbs++;
+            }
+        };
+
+        solveLimb("upperarm_l", "forearm_l", "hand_l", "left_elbow", "left_wrist", poseDirection(ctx, [0.5, -0.2, -0.6]), 0.12);
+        solveLimb("upperarm_r", "forearm_r", "hand_r", "right_elbow", "right_wrist", poseDirection(ctx, [-0.5, -0.2, -0.6]), 0.12);
+        solveLimb("thigh_l", "shin_l", "foot_l", "left_knee", "left_ankle", poseDirection(ctx, [0.1, 0.0, 1.0]), 0.04);
+        solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, 1.0]), 0.04);
+
+        var headBone = findSkeletonBone("head");
+        if (headBone && hasKp("nose", 0.35)) {
+            var noseOffset = (kps.nose[0] - sMidX) * 2.2;
+            var headYaw = Math.max(-0.55, Math.min(0.55, -noseOffset));
+            if (Math.abs(headYaw) > 0.03) {
+                applyWorldRotationDelta(headBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, headYaw));
+            }
+        }
+
+        if (typeof activeItem !== "undefined" && activeItem) {
+            activeItem.poseLabel = "Photo pose (" + (estimate.facing || "front") + ")";
+        }
+        forceSkeletonUpdate();
+        updateSkeletonVisualization();
+        if (typeof window.Poser3DSceneChanged === "function") {
+            window.Poser3DSceneChanged();
+        }
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("photo-pose");
+        }
+        return {
+            ok: true,
+            applied_limbs: appliedLimbs,
+            yaw_deg: estimate.yaw_deg || 0,
+            facing: estimate.facing || "front"
+        };
+    }
+
     function withoutHelpers(draw) {
         var objects = [];
         [transformCtrl, skeletonGroup, ikTargetGroup].forEach(function(obj) {
@@ -3543,6 +3643,7 @@
         resetAll: resetAllBones,
         getBuiltinPoseNames: function () { return Object.keys(BUILTIN_POSES); },
         applyBuiltinPose: applyBuiltinPose,
+        applyEstimatedPose: applyEstimatedPose,
         applyHandPreset: applyHandPreset,
         solveIKTarget: solveIKTarget,
         solveDynamicIK: solveDynamicIK,

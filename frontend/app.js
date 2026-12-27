@@ -1790,10 +1790,64 @@ const bgUploadInput      = document.getElementById("bg-upload");
 const btnBgLoad          = document.getElementById("btn-bg-load");
 const btnBgRemove        = document.getElementById("btn-bg-remove");
 const btnBgExportToggle  = document.getElementById("btn-bg-export-toggle");
+const bgOpacitySlider    = document.getElementById("bg-opacity-slider");
 
 let bgExportEnabled = false; // false = visual only, true = include in export
 let currentBgBase64 = "";   // Background base64 for the separate output
 let currentBgAsset = null;  // Portable workflow metadata for the background image
+let currentBgImage = null;  // Decoded HTMLImageElement/canvas source for opacity compositing
+let bgOpacity = 1.0;
+
+function applyBackgroundTextureWithOpacity(imageSource = currentBgImage) {
+    if (!imageSource) return;
+    currentBgImage = imageSource;
+    const width = imageSource.naturalWidth || imageSource.width || 1;
+    const height = imageSource.naturalHeight || imageSource.height || 1;
+    const alpha = Math.max(0.1, Math.min(1.0, Number(bgOpacity) || 1.0));
+    if (alpha >= 0.999 && imageSource instanceof THREE.Texture) {
+        scene.background = imageSource;
+    } else {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = `#${SCENE_BG_SOLID.getHexString()}`;
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(imageSource.image || imageSource, 0, 0, width, height);
+        const tex = new THREE.CanvasTexture(canvas);
+        if (scene.background && scene.background !== SCENE_BG_SOLID && scene.background !== currentBgImage) {
+            scene.background.dispose?.();
+        }
+        scene.background = tex;
+    }
+    if (typeof window.Poser3DRequestRender === "function") {
+        window.Poser3DRequestRender("background-opacity");
+    }
+}
+
+function setBackgroundOpacity(value, options = {}) {
+    const clamped = Math.max(0.1, Math.min(1.0, Number(value) || 1.0));
+    bgOpacity = clamped;
+    if (bgOpacitySlider) bgOpacitySlider.value = String(Math.round(clamped * 100));
+    if (currentBgImage) applyBackgroundTextureWithOpacity(currentBgImage);
+    if (options.markDirty !== false) markSceneDirty();
+    return bgOpacity;
+}
+
+window.Poser3DBackground = {
+    getOpacity: () => bgOpacity,
+    setOpacity: setBackgroundOpacity
+};
+
+if (bgOpacitySlider) {
+    bgOpacitySlider.addEventListener("input", () => {
+        setBackgroundOpacity(Number(bgOpacitySlider.value) / 100, { markDirty: false });
+    });
+    bgOpacitySlider.addEventListener("change", () => {
+        setBackgroundOpacity(Number(bgOpacitySlider.value) / 100, { markDirty: true });
+    });
+}
 
 if (btnBgLoad && bgUploadInput) {
     btnBgLoad.addEventListener("click", () => bgUploadInput.click());
@@ -1835,9 +1889,14 @@ if (btnBgLoad && bgUploadInput) {
                 currentBgAsset.width = texture.image?.naturalWidth || texture.image?.width || null;
                 currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
             }
-            scene.background = texture;
-            if (typeof window.Poser3DRequestRender === "function") {
-                window.Poser3DRequestRender("background-texture");
+            if (bgOpacity >= 0.999) {
+                currentBgImage = texture.image || texture;
+                scene.background = texture;
+                if (typeof window.Poser3DRequestRender === "function") {
+                    window.Poser3DRequestRender("background-texture");
+                }
+            } else {
+                applyBackgroundTextureWithOpacity(texture.image || texture);
             }
             if (btnBgRemove)       btnBgRemove.style.display       = "";
             if (btnBgExportToggle) btnBgExportToggle.style.display = "";
@@ -1873,6 +1932,7 @@ if (btnBgRemove) {
     btnBgRemove.addEventListener("click", () => {
         scene.background = SCENE_BG_SOLID;
         currentBgBase64 = ""; // Clear the background reference
+        currentBgImage = null;
         if (currentBgAsset) retainOrphanedAsset(currentBgAsset.id);
         currentBgAsset = null;
         syncBgWithBackend(); // Synchronize the removal (sends an empty string)

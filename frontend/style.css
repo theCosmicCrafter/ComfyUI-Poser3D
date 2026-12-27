@@ -1121,6 +1121,40 @@ canvas {
     gap: 8px;
 }
 
+.bg-opacity-slider {
+    width: 64px;
+    vertical-align: middle;
+}
+
+.photo-drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+.photo-drop-overlay.active {
+    opacity: 1;
+    pointer-events: all;
+}
+
+.photo-drop-card {
+    padding: 20px 28px;
+    border-radius: 14px;
+    border: 2px dashed var(--cyan);
+    background: var(--panel-bg);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 600;
+}
+
 /* ============================================================
    QUICK START
    ============================================================ */

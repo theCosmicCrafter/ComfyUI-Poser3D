@@ -19,6 +19,7 @@ from .companions import (
     Poser3DMaskSelector,
     Poser3DRegionComposer,
     Poser3DSceneData,
+    Poser3DTurntableBatch,
 )
 from .pose_control import (
     Poser3DPoseControlApply,
@@ -45,13 +46,92 @@ class Poser3D(io.ComfyNode):
     poses = {}
     scene_metadata = {}
     control_bundles = {}
+    turntable_packs = {}
 
     latest_pose_b64 = ""
     latest_bg_b64 = ""
     latest_scene_metadata = {}
     latest_control_bundle = {}
+    latest_turntable_pack = None
 
     MAX_POSE_CACHE_BYTES = 128 * 1024 * 1024
+
+    @classmethod
+    def turntable_pack_bytes(cls, pack):
+        if not isinstance(pack, dict):
+            return 0
+        total = 0
+        for frame in pack.get("frames", []) or []:
+            if not isinstance(frame, dict):
+                continue
+            passes = frame.get("passes")
+            if isinstance(passes, dict):
+                total += sum(len(v) for v in passes.values() if isinstance(v, str))
+        return total
+
+    @classmethod
+    def store_turntable_pack(cls, node_id, pack):
+        if not isinstance(pack, dict):
+            return None
+        raw_frames = pack.get("frames")
+        if not isinstance(raw_frames, list) or not raw_frames:
+            return None
+        clean_frames = []
+        for idx, frame in enumerate(raw_frames[:64]):
+            if not isinstance(frame, dict):
+                continue
+            passes = frame.get("passes")
+            if not isinstance(passes, dict) or not passes:
+                continue
+            clean_passes = {
+                str(k): v
+                for k, v in passes.items()
+                if isinstance(v, str) and v.strip()
+            }
+            if not clean_passes:
+                continue
+            clean_frames.append({
+                "id": str(frame.get("id") or f"frame_{idx}"),
+                "label": str(frame.get("label") or f"Angle {idx + 1}"),
+                "angle_deg": float(frame.get("angle_deg") or 0.0),
+                "passes": clean_passes,
+            })
+        if not clean_frames:
+            return None
+        normalized = {
+            "schema": str(pack.get("schema") or "poser3d-turntable-pack/v1"),
+            "preset": str(pack.get("preset") or "custom"),
+            "width": int(pack.get("width") or 0),
+            "height": int(pack.get("height") or 0),
+            "frames": clean_frames,
+        }
+        key = str(node_id or "").strip()
+        if key:
+            cls.turntable_packs.pop(key, None)
+            cls.turntable_packs[key] = normalized
+            while len(cls.turntable_packs) > 1 and sum(cls.turntable_pack_bytes(p) for p in cls.turntable_packs.values()) > cls.MAX_POSE_CACHE_BYTES:
+                oldest = next(iter(cls.turntable_packs))
+                if oldest == key:
+                    break
+                cls.turntable_packs.pop(oldest, None)
+        else:
+            cls.latest_turntable_pack = normalized
+        return normalized
+
+    @classmethod
+    def get_turntable_pack(cls, node_id=""):
+        key = str(node_id or "").strip()
+        if key and key in cls.turntable_packs:
+            return cls.turntable_packs[key]
+        return cls.latest_turntable_pack
+
+    @classmethod
+    def clear_turntable_pack(cls, node_id=""):
+        key = str(node_id or "").strip()
+        if key:
+            cls.turntable_packs.pop(key, None)
+        else:
+            cls.latest_turntable_pack = None
 
     @classmethod
     def control_bundle_bytes(cls, bundle):
@@ -585,6 +665,7 @@ class Poser3DExtension(ComfyExtension):
             Poser3DRegionComposer,
             Poser3DControlPackInfo,
             Poser3DSceneData,
+            Poser3DTurntableBatch,
             Poser3DPoseControlLoader,
             Poser3DPoseControlEncode,
             Poser3DPoseControlApply,
