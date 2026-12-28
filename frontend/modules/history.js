@@ -11,6 +11,7 @@ let historyCurrent = null;
 let historyTimer = null;
 let historyApplying = false;
 let historyStartupBaselinePending = true;
+let historyBatchDepth = 0;
 
 function cloneHistoryState(state) {
     return JSON.parse(JSON.stringify(state));
@@ -100,8 +101,21 @@ function commitHistory() {
     return true;
 }
 
+function beginHistoryBatch() {
+    historyBatchDepth += 1;
+    clearTimeout(historyTimer);
+    return true;
+}
+
+function endHistoryBatch() {
+    if (historyBatchDepth === 0) return false;
+    historyBatchDepth -= 1;
+    if (historyBatchDepth === 0) commitHistory();
+    return true;
+}
+
 function scheduleHistoryCommit() {
-    if (historyApplying) return;
+    if (historyApplying || historyBatchDepth > 0) return;
     clearTimeout(historyTimer);
     historyTimer = setTimeout(commitHistory, HISTORY_COMMIT_DELAY);
 }
@@ -179,6 +193,8 @@ window.Poser3DHistory = {
     undo: undoHistory,
     redo: redoHistory,
     commit: commitHistory,
+    beginBatch: beginHistoryBatch,
+    endBatch: endHistoryBatch,
     reset: resetHistoryBaseline,
     canUndo: () => historyPast.length > 0,
     canRedo: () => historyFuture.length > 0,

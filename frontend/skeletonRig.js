@@ -30,6 +30,9 @@
     var skeletonMouse = new THREE.Vector2();
     var jointSelectionDown = null;
     var skinPickCycle = null;
+    var directPress = null;
+    var directPlanePoint = new THREE.Vector3();
+    var directTargetWorld = new THREE.Vector3();
 
     var selectedBone = null;           // Primary bone (for single-bone gizmo/UI)
     var selectedBoneB = null;          // Second selected bone (for pair linking)
@@ -958,15 +961,18 @@
         }).join("|");
     }
 
-    function handleSkinSelection(event) {
-        if (!window.Poser3DSkinSelection) return false;
+    function skinResultsForEvent(event) {
+        if (!window.Poser3DSkinSelection) return [];
 
         var rect = renderer.domElement.getBoundingClientRect();
         skeletonMouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         skeletonMouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
         skeletonRaycaster.setFromCamera(skeletonMouse, camera);
+        return window.Poser3DSkinSelection.pickAllBonesBySkinWeights(skeletonRaycaster, skinSelectionTargets());
+    }
 
-        var results = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(skeletonRaycaster, skinSelectionTargets());
+    function handleSkinSelection(event) {
+        var results = skinResultsForEvent(event);
         if (!results.length) {
             skinPickCycle = null;
             return false;
@@ -1001,6 +1007,133 @@
             selectBone(bone, null);
         }
         return true;
+    }
+
+
+    function ikTargetBlocksDirectPress() {
+        if (!isIKEnabled || !ikTargets.length) return false;
+        return skeletonRaycaster.intersectObjects(ikTargets, false).length > 0;
+    }
+
+    function transformGizmoBlocksDirectPress() {
+        if (!transformCtrl || !transformCtrl.enabled || !transformCtrl.visible || !transformCtrl.object) return false;
+        var picker = transformCtrl._gizmo && transformCtrl._gizmo.picker && transformCtrl._gizmo.picker[transformCtrl.mode];
+        if (!picker) return false;
+        return skeletonRaycaster.intersectObject(picker, true).some(function (hit) {
+            return hit.object.visible;
+        });
+    }
+
+    function beginDirectPress(event) {
+        if (!window.Poser3DDirectPose || event.shiftKey) return null;
+        if ((isDraggingGizmo || (transformCtrl && transformCtrl.dragging)) || ikDragTarget) return null;
+
+        var results = skinResultsForEvent(event);
+        if (!results.length || ikTargetBlocksDirectPress() || transformGizmoBlocksDirectPress()) return null;
+        var chosen = results[0];
+        var bone = chosen.bone;
+        var item = chosen.target.item;
+        var rig = chosen.target.humanoidRig;
+        if (!bone || !bone.isBone || !item || item.locked === true || !rig) return null;
+
+        var descriptor = window.Poser3DDirectPose.resolveChain(rig, bone);
+        if (!descriptor) return null;
+        var startTargetWorld = new THREE.Vector3();
+        var anchorWorld = new THREE.Vector3();
+        if (!window.Poser3DDirectPose.computeTargetAndAnchor(rig, descriptor, startTargetWorld, anchorWorld)) {
+            return null;
+        }
+
+        var dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+            camera.getWorldDirection(new THREE.Vector3()).normalize(),
+            startTargetWorld
+        );
+        var grabOffsetWorld = new THREE.Vector3();
+        if (skeletonRaycaster.ray.intersectPlane(dragPlane, directPlanePoint)) {
+            grabOffsetWorld.copy(startTargetWorld).sub(directPlanePoint);
+        }
+
+        var poseSnapshot = window.Poser3DDirectPose.capturePose(item.root);
+        var historyBatching = false;
+        if (window.Poser3DHistory && typeof window.Poser3DHistory.beginBatch === "function") {
+            historyBatching = window.Poser3DHistory.beginBatch() === true;
+        }
+        if (item !== activeItem && typeof setActiveItem === "function") setActiveItem(item);
+        if (bone !== selectedBone) selectBone(bone, null);
+        var transformWasEnabled = transformCtrl ? transformCtrl.enabled : false;
+        if (transformCtrl) transformCtrl.enabled = false;
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture?.(event.pointerId);
+        return {
+            pointerId: event.pointerId,
+            startClientX: event.clientX,
+            startClientY: event.clientY,
+            active: false,
+            changed: false,
+            item,
+            root: item.root,
+            humanoidRig: rig,
+            descriptor,
+            poseSnapshot,
+            startTargetWorld,
+            anchorWorld,
+            dragPlane,
+            grabOffsetWorld,
+            historyBatching,
+            transformWasEnabled
+        };
+    }
+
+    function updateDirectPress(event) {
+        if (!directPress || directPress.pointerId !== event.pointerId) return;
+        if (!directPress.active &&
+                Math.hypot(event.clientX - directPress.startClientX, event.clientY - directPress.startClientY) <= 4) {
+            return;
+        }
+        directPress.active = true;
+        skinPickCycle = null;
+
+        var rect = renderer.domElement.getBoundingClientRect();
+        skeletonMouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        skeletonMouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        skeletonRaycaster.setFromCamera(skeletonMouse, camera);
+        if (!skeletonRaycaster.ray.intersectPlane(directPress.dragPlane, directPlanePoint)) return;
+
+        directTargetWorld.copy(directPlanePoint).add(directPress.grabOffsetWorld);
+        var solved = window.Poser3DDirectPose.solveFrame(directPress, directTargetWorld, {
+            mirrorMode: isMirrorEnabled
+        });
+        if (!solved) return;
+
+        if (window.Poser3DConstraints && typeof window.Poser3DConstraints.apply === "function") {
+            window.Poser3DConstraints.apply();
+        }
+        propagateBoneChange();
+        updateSlidersFromBone();
+        syncIKTargets();
+        directPress.changed = true;
+        event.preventDefault();
+    }
+
+    function finishDirectPress(event, cancelled) {
+        if (!directPress) return false;
+        var wasActive = directPress.active;
+        if (cancelled && wasActive) {
+            window.Poser3DDirectPose.restorePose(directPress.poseSnapshot);
+            propagateBoneChange();
+        }
+        if (directPress.historyBatching && window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
+            window.Poser3DHistory.endBatch();
+        }
+        try {
+            renderer.domElement.releasePointerCapture?.(directPress.pointerId);
+        } catch (error) {
+            // Pointer capture may already be released by the browser.
+        }
+        if (transformCtrl && directPress.transformWasEnabled) transformCtrl.enabled = true;
+        directPress = null;
+        controls.enabled = true;
+        return wasActive;
     }
 
     // ============================================================
@@ -1232,24 +1365,37 @@
             if (event.button !== 0) return;
             if (!isSkelVisualEnabled) {
                 jointSelectionDown = null;
+                directPress = null;
                 return;
             }
+            if (directPress) return;
             jointSelectionDown = {
                 pointerId: event.pointerId,
                 x: event.clientX,
                 y: event.clientY
             };
+            directPress = beginDirectPress(event);
+        });
+
+        renderer.domElement.addEventListener("pointermove", function (event) {
+            updateDirectPress(event);
         });
 
         renderer.domElement.addEventListener("pointerup", function (event) {
             if (event.button !== 0) return;
+            var directWasActive = finishDirectPress(event, false);
             var down = jointSelectionDown;
             jointSelectionDown = null;
+            if (directWasActive) return;
             if (!down || down.pointerId !== event.pointerId) return;
             if (!isSkelVisualEnabled) return;
             if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) return;
             if ((isDraggingGizmo && gizmoDragChanged) || ikDragTarget) return;
             onSkeletonMouseDown(event);
+        });
+
+        renderer.domElement.addEventListener("pointercancel", function (event) {
+            finishDirectPress(event, true);
         });
 
         // Reset safeguard so the gizmo does not block selection
