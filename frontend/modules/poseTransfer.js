@@ -288,9 +288,11 @@
     function computeRigSignature(humanoidRig) {
         if (!humanoidRig || !humanoidRig.restPoseByUuid) return null;
         const entries = [];
-        const slots = humanoidRig.slots ? Array.from(humanoidRig.slots.entries()) : [];
-        slots.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-        slots.forEach(([slot, bone]) => {
+        const slotNames = Object.keys(humanoidRig.slots || humanoidRig.frames || {}).sort();
+        slotNames.forEach((slot) => {
+            const bone = typeof humanoidRig.getBone === "function"
+                ? humanoidRig.getBone(slot)
+                : humanoidRig.slots?.[slot];
             const rest = bone && humanoidRig.restPoseByUuid[bone.uuid];
             if (!rest) return;
             const q = rest.localQuaternion;
