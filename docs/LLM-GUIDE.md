@@ -125,6 +125,8 @@ For most SD1.5/SDXL/Flux-style workflows:
 
 Use `normal_image` as a third cue only for difficult occlusion, overlap, twisting, or foreshortening. More controls are not automatically better.
 
+Use `line_art_image` only for line-art/edge-aware adapters or deliberate silhouette guidance; it is not a replacement for `openpose_image`.
+
 ### Direct mesh/body adapters
 
 Use `shaded_mesh_image` only for adapters trained on shaded 3D body or mesh input, such as compatible Anima 3D-pose adapters. Do not feed it into an OpenPose or depth ControlNet.

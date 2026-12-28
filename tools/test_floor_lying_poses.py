@@ -239,7 +239,7 @@ def main():
             assert pack["spatial"]["in_frame"] is True, {"pose": pose, "pack": pack}
             assert pack["spatial"]["screen_bbox"]["width"] > 20, {"pose": pose, "pack": pack}
             assert pack["spatial"]["screen_bbox"]["height"] > 20, {"pose": pose, "pack": pack}
-            for pass_name in ["shaded_mesh", "openpose", "depth", "normal", "label_id"]:
+            for pass_name in ["shaded_mesh", "openpose", "depth", "normal", "line_art", "label_id"]:
                 assert pack["pass_lengths"][pass_name] > 1000, {"pose": pose, "pass": pass_name, "pack": pack}
         result["control_packs"] = control_packs
 
