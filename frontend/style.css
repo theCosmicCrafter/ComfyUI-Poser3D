@@ -1153,6 +1153,98 @@ canvas {
     font-variant-numeric: tabular-nums;
 }
 
+.proportion-section {
+    min-width: 0;
+    margin: 6px 0 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.03);
+}
+
+.proportion-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.proportion-header .scene-metadata-label {
+    margin-top: 0;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#proportion-count {
+    font-size: 9px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+#btn-reset-proportions {
+    padding: 2px 7px;
+    font-size: 9.5px;
+    font-weight: 650;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    background: var(--surface-bg, rgba(255,255,255,0.08));
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+#btn-reset-proportions:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.proportion-rows {
+    display: grid;
+    gap: 4px;
+    max-height: 168px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding-right: 4px;
+}
+
+.proportion-row {
+    display: grid;
+    grid-template-columns: minmax(46px, 0.95fr) minmax(42px, 1.1fr) 32px;
+    align-items: center;
+    gap: 3px;
+}
+
+.proportion-row label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 9.5px;
+    color: var(--text-primary);
+}
+
+.proportion-row input {
+    min-width: 0;
+    width: 100%;
+    height: 14px;
+    accent-color: var(--cyan);
+}
+
+.proportion-row input:disabled {
+    opacity: 0.4;
+}
+
+.proportion-value {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 9px;
+    color: var(--cyan);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 .bone-map-card {
     width: min(520px, 100%);
     padding: 20px 22px;

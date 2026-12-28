@@ -2452,6 +2452,7 @@
      * Reset bone B to the saved original pose.
      */
     function resetBoneB() {
+        const alignMeshToFloor = shouldAlignMeshAfterReset(selectedBoneB);
         if (!selectedBoneB) {
             if (typeof showStatus === "function") showStatus("No bone B selected", "error");
             return;
@@ -2466,6 +2467,7 @@
             selectedBoneB.rotation.set(0, 0, 0);
             selectedBoneB.scale.set(1, 1, 1);
         }
+        reapplyActiveProportions(selectedBoneB, alignMeshToFloor);
         selectedBoneB.updateMatrixWorld(true);
         propagateBoneChange();
         if (typeof showStatus === "function") showStatus("Bone B reset");
@@ -2521,7 +2523,45 @@
     // RESET — Restore original pose
     // ============================================================
 
+    const GROUNDING_CANONICAL_SLOTS = new Set([
+        "Hips",
+        "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
+        "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"
+    ]);
+
+    function resetAffectsGrounding(bones) {
+        const rig = activeItem?.humanoidRig;
+        if (!rig) return false;
+        const groundingChain = new Set();
+        ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"].forEach((slot) => {
+            let bone = rig.getBone(slot);
+            while (bone?.isBone) {
+                groundingChain.add(bone.uuid);
+                bone = bone.parent;
+            }
+        });
+        const resetBones = Array.isArray(bones) ? bones : [bones];
+        return resetBones.filter(Boolean).some((bone) => {
+            const slot = rig.boneToSlot?.get(bone);
+            return GROUNDING_CANONICAL_SLOTS.has(slot) || groundingChain.has(bone.uuid);
+        });
+    }
+
+    function shouldAlignMeshAfterReset(bones) {
+        return window.Poser3DProportions?.isGrounded?.(activeItem) === true && resetAffectsGrounding(bones);
+    }
+
+    function reapplyActiveProportions(resetBone = null, alignMeshToFloor = false) {
+        if (typeof activeItem === "undefined" || !activeItem) return;
+        if (!window.Poser3DProportions?.isCustomized?.(activeItem)) return;
+        const options = { force: true, markDirty: false, preserveManualPositions: resetBone !== null, groundFeet: false, alignMeshToFloor };
+        const resetSlot = resetBone ? activeItem.humanoidRig?.boneToSlot?.get(resetBone) : null;
+        if (resetSlot) options.excludeManualSlots = [resetSlot];
+        window.Poser3DProportions.apply(activeItem, {}, options);
+    }
+
     function resetSelectedBone() {
+        const alignMeshToFloor = shouldAlignMeshAfterReset(selectedBone);
         if (!selectedBone) return;
         var orig = originalTransforms[selectedBone.uuid];
         if (orig) {
@@ -2534,12 +2574,14 @@
             selectedBone.scale.set(1, 1, 1);
         }
         if (isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
+        reapplyActiveProportions(selectedBone, alignMeshToFloor);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("Bone reset");
     }
 
     function resetAllBones() {
+        const alignMeshToFloor = shouldAlignMeshAfterReset(skeletonBones);
         skeletonBones.forEach(function (bone) {
             var orig = originalTransforms[bone.uuid];
             if (orig) {
@@ -2549,6 +2591,7 @@
             }
         });
         invalidateAdvancedHandBaselines();
+        reapplyActiveProportions(null, alignMeshToFloor);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("All bones reset");
