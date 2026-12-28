@@ -151,6 +151,8 @@ Use **3D Poser | Krea Pose Renderer** for the native Krea pose-control route. It
 
 Scene objects have stable additive metadata: `object_id`, `semantic_tag`, `role`, `description`, `locked`, and optional `primitive_type`. Use these fields for automation, ordering, regional logic, and reproducibility. Do not assume they directly influence a diffusion model.
 
+Objects with morph targets also carry `morph_target_weights`: normalized shape-key weights in the inclusive 0–1 range. Additive `morph_target_mesh_weights` entries preserve exact finite per-mesh weights for scene/history restore when animation or imported state leaves same-named keys non-uniform or outside the normalized UI range; automation should normally read and write the grouped `morph_target_weights` instead. The editor exposes them as **Shape keys** sliders and provides `window.Poser3DMorphTargets.discover(item)`, `apply(item, weights)`, `reset(item)`, and `serialize(item)` for deterministic automation. Treat missing names as unsupported for that object rather than inventing fallback keys.
+
 Projected spatial metadata lives in scene metadata and control manifests. It uses output-pixel coordinates with a top-left origin and continuous bounding-box edges. Use it for spatially aware workflow logic, crop/mask decisions, object ordering, or external orchestration. It is metadata, not a diffusion control image.
 
 Use **3D Poser | Scene Data** when automation needs typed dimensions, aspect ratio, object/person/rig/character counts, validation summary, or spatial JSON without manually parsing full `scene_json`.

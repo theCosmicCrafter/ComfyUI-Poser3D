@@ -48,6 +48,7 @@ function renderCameraMetadata() {
 function objectMetadata() {
     return sceneRegistry.map((item) => {
         const bonePose = captureBonePose(item.root);
+        const morphTargetState = window.Poser3DMorphTargets?.serializeState?.(item);
         return {
             object_id: String(item.id),
             name: item.name,
@@ -72,6 +73,8 @@ function objectMetadata() {
             asset_report: item.assetReport || undefined,
             animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
             bone_map: item.boneMap && Object.keys(item.boneMap).length ? { ...item.boneMap } : undefined,
+            morph_target_weights: morphTargetState?.weights,
+            morph_target_mesh_weights: morphTargetState?.mesh_weights,
             position: vectorMetadata(item.root.position),
             quaternion: quaternionMetadata(item.root.quaternion),
             scale: vectorMetadata(item.root.scale),
@@ -224,7 +227,7 @@ function disposeObject3D(root) {
         materialList(object.userData?.poser3dOriginalMaterial).forEach((material) => materials.add(material));
     });
     materials.forEach((material) => {
-        if (material !== neutralClayMaterial) disposeMaterial(material);
+        if (![...neutralClayMaterials.values()].includes(material)) disposeMaterial(material);
     });
 }
 
@@ -516,6 +519,16 @@ function restoreSceneState(sceneData) {
             if (typeof objectState.pose_label === "string" || objectState.pose_label === null) item.poseLabel = objectState.pose_label || null;
             if (typeof objectState.visible === "boolean") item.root.visible = objectState.visible;
             item.boneMap = normalizeBoneMapValue(objectState.bone_map);
+            let morphWeightsRestored = false;
+            if (Array.isArray(objectState.morph_target_mesh_weights) && objectState.morph_target_mesh_weights.length) {
+                morphWeightsRestored = window.Poser3DMorphTargets?.applyExact?.(item, objectState.morph_target_mesh_weights, { markDirty: false }) === true;
+            }
+            if (!morphWeightsRestored && "morph_target_weights" in objectState && objectState.morph_target_weights && typeof objectState.morph_target_weights === "object") {
+                morphWeightsRestored = window.Poser3DMorphTargets?.apply?.(item, objectState.morph_target_weights, { markDirty: false }) === true;
+            }
+            if (!morphWeightsRestored) {
+                window.Poser3DMorphTargets?.reset?.(item, { markDirty: false });
+            }
             refreshItemAssetReport(item);
             if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
         });
@@ -527,6 +540,7 @@ function restoreSceneState(sceneData) {
         const item = sceneRegistry.find((entry) => objectMatchesState(entry, activeState));
         if (item) setActiveItem(item);
     }
+    window.Poser3DMorphTargets?.refresh?.(activeItem);
 
     const rig = sceneData.rig || {};
     const rigNeeded = rig.active && Array.isArray(rig.bones) && rig.bones.length > 0;

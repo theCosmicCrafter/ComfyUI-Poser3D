@@ -54,6 +54,8 @@ Bounded safe-for-work tests established these routing recommendations:
 - `pose_keypoints_json`: useful for structured tooling, but round-tripping is less faithful than direct OpenPose raster control.
 - `control_pack_json`: metadata only; never feed it to diffusion control inputs.
 
+Morph-target/shape-key weights affect the shaded, depth, normal, label, and line-art passes, serialize as normalized object metadata plus exact per-mesh weights, and restore through scene/history state. Control-pass spatial bounds and depth normalization replicate the renderer-selected morph slots for the current weights, including the lower four-slot limit only on meshes actively using authored morph normals.
+
 ## Krea pose-control regression
 
 The native Krea path was regression-tested end to end using the thin-line PoseBridge raster. A bounded validation generation completed in about 17 seconds after the native loader/encoder/apply path was wired. This validated correctness of the integration, not steady-state throughput.
