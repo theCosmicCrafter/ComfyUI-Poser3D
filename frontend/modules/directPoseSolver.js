@@ -176,6 +176,97 @@
         return quaternion;
     }
 
+    function quaternionLog(quaternion) {
+        const q = quaternion.clone().normalize();
+        if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+        const sinHalf = Math.hypot(q.x, q.y, q.z);
+        if (sinHalf < 1e-10) return new THREE.Vector3();
+        const angle = 2 * Math.atan2(sinHalf, q.w);
+        return new THREE.Vector3(q.x / sinHalf, q.y / sinHalf, q.z / sinHalf).multiplyScalar(angle);
+    }
+
+    function worldQuatErrorVector(desiredWorldQuat, currentWorldQuat) {
+        return quaternionLog(desiredWorldQuat.clone().multiply(currentWorldQuat.clone().invert()));
+    }
+
+    function refineBoneWorldQuatScaleSafe(bone, desiredWorldQuat) {
+        const axes = [
+            new THREE.Vector3(1, 0, 0),
+            new THREE.Vector3(0, 1, 0),
+            new THREE.Vector3(0, 0, 1)
+        ];
+        const epsilon = 1e-4;
+
+        function measureWorldQuat() {
+            bone.updateWorldMatrix(true, false);
+            return extractWorldRotationQuat(bone, new THREE.Quaternion());
+        }
+
+        let bestQuaternion = bone.quaternion.clone();
+        let bestError = worldQuatErrorVector(desiredWorldQuat, measureWorldQuat()).length();
+        for (let iteration = 0; iteration < 6; iteration += 1) {
+            const currentWorld = measureWorldQuat();
+            const errorVector = worldQuatErrorVector(desiredWorldQuat, currentWorld);
+            const errorLength = errorVector.length();
+            if (errorLength < bestError) {
+                bestError = errorLength;
+                bestQuaternion = bone.quaternion.clone();
+            }
+            if (errorLength < 1e-5) break;
+
+            const baseQuaternion = bone.quaternion.clone();
+            const columns = [];
+            axes.forEach((axis) => {
+                bone.quaternion.copy(baseQuaternion)
+                    .multiply(new THREE.Quaternion().setFromAxisAngle(axis, epsilon))
+                    .normalize();
+                const perturbedWorld = measureWorldQuat();
+                columns.push(quaternionLog(perturbedWorld.multiply(currentWorld.clone().invert())).divideScalar(epsilon));
+            });
+            bone.quaternion.copy(baseQuaternion);
+
+            const normalMatrix = [[1e-8, 0, 0], [0, 1e-8, 0], [0, 0, 1e-8]];
+            const normalTarget = [0, 0, 0];
+            columns.forEach((column) => {
+                for (let row = 0; row < 3; row += 1) {
+                    normalTarget[row] += column.getComponent(row) * errorVector.getComponent(row);
+                    for (let columnIndex = 0; columnIndex < 3; columnIndex += 1) {
+                        normalMatrix[row][columnIndex] += column.getComponent(row) * column.getComponent(columnIndex);
+                    }
+                }
+            });
+            const deltas = solve3x3(normalMatrix, normalTarget);
+            if (!deltas) break;
+
+            let accepted = false;
+            [1, 0.5, 0.25, 0.1].forEach((stepScale) => {
+                if (accepted) return;
+                bone.quaternion.copy(baseQuaternion);
+                axes.forEach((axis, axisIndex) => {
+                    const angle = deltas[axisIndex] * stepScale;
+                    if (Math.abs(angle) > 1e-12) {
+                        bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+                    }
+                });
+                bone.quaternion.normalize();
+                const nextError = worldQuatErrorVector(desiredWorldQuat, measureWorldQuat()).length();
+                if (nextError < errorLength) {
+                    accepted = true;
+                    if (nextError < bestError) {
+                        bestError = nextError;
+                        bestQuaternion = bone.quaternion.clone();
+                    }
+                }
+            });
+            if (!accepted) {
+                bone.quaternion.copy(baseQuaternion);
+                break;
+            }
+        }
+        bone.quaternion.copy(bestQuaternion);
+        bone.updateWorldMatrix(true, false);
+    }
+
     function setBoneWorldQuatScaleSafe(bone, desiredWorldQuat) {
         const previous = bone.quaternion.clone();
         if (bone.parent) {
@@ -186,6 +277,12 @@
             bone.quaternion.copy(desiredWorldQuat).normalize();
         }
         ensureQuaternionHemisphere(bone.quaternion, previous);
+        bone.updateWorldMatrix(true, false);
+        const initialError = worldQuatErrorVector(
+            desiredWorldQuat,
+            extractWorldRotationQuat(bone, new THREE.Quaternion())
+        ).length();
+        if (initialError > 1e-4) refineBoneWorldQuatScaleSafe(bone, desiredWorldQuat);
     }
 
     function perpendicularVector(axis) {
@@ -241,7 +338,21 @@
         return pole.normalize();
     }
 
-    function solveTwoBoneIK(upperBone, lowerBone, effectorBone, targetPosition, poleDirection) {
+    function solveTwoBoneIK(upperBone, lowerBone, effectorBone, targetPosition, poleDirection, solveOptions = null) {
+        if (window.Poser3DIKHardening?.solveTwoBoneIK && solveOptions?.useHardened !== false) {
+            return window.Poser3DIKHardening.solveTwoBoneIK(
+                upperBone,
+                lowerBone,
+                effectorBone,
+                targetPosition,
+                poleDirection,
+                {
+                    humanoidRig: solveOptions?.humanoidRig || null,
+                    updateRoot: solveOptions?.updateRoot || upperBone,
+                    effectorWorldQuat: solveOptions?.effectorWorldQuat || null
+                }
+            ).ok;
+        }
         if (!upperBone || !lowerBone || !effectorBone) return false;
         upperBone.updateMatrixWorld(true);
         lowerBone.updateMatrixWorld(true);
@@ -450,7 +561,10 @@
         const midPos = boneWorldPosition(midBone);
         const endPos = boneWorldPosition(endBone);
         const pole = currentPoleDirection(rootPos, midPos, endPos);
-        solveTwoBoneIK(rootBone, midBone, endBone, targetWorld, pole);
+        solveTwoBoneIK(rootBone, midBone, endBone, targetWorld, pole, {
+            humanoidRig: rig,
+            updateRoot: session.root
+        });
 
         if (!mirror) return;
         const oppositeLimb = session.descriptor.limb === "leftArm" ? "rightArm"
@@ -466,7 +580,11 @@
             oppMid,
             oppEnd,
             mirrorWorldPoint(session.root, targetWorld),
-            mirrorWorldVector(session.root, currentPoleDirection(oppRootPos, oppMidPos, oppEndPos))
+            mirrorWorldVector(session.root, currentPoleDirection(oppRootPos, oppMidPos, oppEndPos)),
+            {
+                humanoidRig: rig,
+                updateRoot: session.root
+            }
         );
     }
 
@@ -478,6 +596,7 @@
         function solveFixedEnd(root, mid, end, poleTarget) {
             const rootPos = boneWorldPosition(root);
             const endPos = boneWorldPosition(end);
+            const endWorldQuat = extractWorldRotationQuat(end, new THREE.Quaternion());
             const axis = endPos.clone().sub(rootPos);
             if (axis.lengthSq() < 1e-10) return;
             axis.normalize();
@@ -487,8 +606,14 @@
             const desiredPole = pole.normalize().clone();
             const poleDotTolerance = Math.cos(THREE.MathUtils.degToRad(1));
             for (let iteration = 0; iteration < 5; iteration += 1) {
-                if (!solveTwoBoneIK(root, mid, end, endPos, desiredPole)) return;
+                if (!solveTwoBoneIK(root, mid, end, endPos, desiredPole, {
+                    humanoidRig: rig,
+                    updateRoot: session.root,
+                    effectorWorldQuat: endWorldQuat,
+                    useHardened: false
+                })) return;
                 correctFixedEndEffector(root, mid, end, endPos, session.root);
+                setBoneWorldQuatScaleSafe(end, endWorldQuat);
                 session.root?.updateMatrixWorld?.(true);
                 const endError = endPos.distanceTo(boneWorldPosition(end));
                 const actualPole = currentPoleDirection(rootPos, boneWorldPosition(mid), endPos);

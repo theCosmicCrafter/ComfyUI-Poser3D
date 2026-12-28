@@ -232,13 +232,15 @@ def main():
             const upper = rig.getBone('LeftArm');
             const mid = rig.getBone('LeftForeArm');
             const end = rig.getBone('LeftHand');
-            const solveCase = (scale) => {
+            const solveCase = (scale, endScale = [1, 1, 1]) => {
                 window.SkeletonRig.resetAll();
                 upper.scale.set(scale[0], scale[1], scale[2]);
+                end.scale.set(endScale[0], endScale[1], endScale[2]);
                 item.root.updateMatrixWorld(true);
                 const descriptor = window.Poser3DDirectPose.resolveChain(rig, 'LeftForeArm');
                 const startMid = mid.getWorldPosition(new THREE.Vector3());
                 const startEnd = end.getWorldPosition(new THREE.Vector3());
+                const startEndQuat = window.Poser3DHumanoidRig.extractWorldRotationQuat(end, new THREE.Quaternion());
                 const session = {
                     root: item.root,
                     humanoidRig: rig,
@@ -257,17 +259,23 @@ def main():
                     return direction.normalize();
                 };
                 const finalMid = mid.getWorldPosition(new THREE.Vector3());
+                const finalEndQuat = window.Poser3DHumanoidRig.extractWorldRotationQuat(end, new THREE.Quaternion());
+                const quatDot = startEndQuat.x * finalEndQuat.x + startEndQuat.y * finalEndQuat.y
+                    + startEndQuat.z * finalEndQuat.z + startEndQuat.w * finalEndQuat.w;
                 return {
                     handError: end.getWorldPosition(new THREE.Vector3()).distanceTo(startEnd),
                     elbowMotion: finalMid.distanceTo(startMid),
-                    poleDot: poleDirection(finalMid).dot(poleDirection(target))
+                    poleDot: poleDirection(finalMid).dot(poleDirection(target)),
+                    orientationDeg: 2 * Math.acos(Math.min(1, Math.abs(quatDot))) * 180 / Math.PI
                 };
             };
             const results = [
                 solveCase([1.5, 1, 1]),
-                solveCase([1.5, 0.65, 1.15])
+                solveCase([1.5, 0.65, 1.15]),
+                solveCase([1.5, 0.65, 1.15], [1.7, 0.5, 0.8])
             ];
             upper.scale.set(1, 1, 1);
+            end.scale.set(1, 1, 1);
             window.SkeletonRig.resetAll();
             item.root.updateMatrixWorld(true);
             return results;
@@ -276,6 +284,7 @@ def main():
             assert case["handError"] < 0.001, scaled_pole
             assert case["elbowMotion"] > 0.008, scaled_pole
             assert case["poleDot"] > 0.99984, scaled_pole  # within about one degree
+            assert case["orientationDeg"] < 0.5, scaled_pole
 
         # A contact-pinned foot stays planted while the hips are dragged.
         page.evaluate("() => window.SkeletonRig.resetAll()")
