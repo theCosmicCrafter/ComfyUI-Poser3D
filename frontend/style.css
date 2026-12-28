@@ -278,10 +278,12 @@ canvas {
 
 #primitive-type,
 #scene-object-select,
+#turntable-preset,
 #constraint-object-select,
 #constraint-bone-select,
 #btn-add-primitive,
 #btn-add-scene-object,
+#btn-capture-turntable,
 #btn-attach-constraint {
     min-height: 24px;
     border: 1px solid var(--button-border);
@@ -295,6 +297,7 @@ canvas {
 
 #primitive-type,
 #scene-object-select,
+#turntable-preset,
 #constraint-object-select,
 #constraint-bone-select {
     width: 100%;
