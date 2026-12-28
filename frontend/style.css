@@ -173,7 +173,10 @@ canvas {
     -webkit-backdrop-filter: blur(20px);
     border: 1px solid var(--border-color);
     border-radius: 12px;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
     z-index: 20;
     box-shadow: 0 8px 32px rgba(0,0,0,0.6);
     display: flex;
@@ -274,7 +277,12 @@ canvas {
 }
 
 #primitive-type,
-#btn-add-primitive {
+#scene-object-select,
+#constraint-object-select,
+#constraint-bone-select,
+#btn-add-primitive,
+#btn-add-scene-object,
+#btn-attach-constraint {
     min-height: 24px;
     border: 1px solid var(--button-border);
     border-radius: 7px;
@@ -285,18 +293,43 @@ canvas {
     font-weight: 700;
 }
 
-#primitive-type {
+#primitive-type,
+#scene-object-select,
+#constraint-object-select,
+#constraint-bone-select {
     width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 0 6px;
 }
 
-#btn-add-primitive {
+.attachment-add-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.attachment-add-row #constraint-object-select {
+    grid-column: 1 / -1;
+}
+
+.scene-object-credit {
+    grid-column: 1 / -1;
+    padding: 0 2px 3px;
+    color: var(--text-secondary);
+    font-size: 8.5px;
+    line-height: 1.25;
+}
+
+#btn-add-primitive,
+#btn-add-scene-object,
+#btn-attach-constraint {
     padding: 0 10px;
     background: var(--button-bg);
     cursor: pointer;
 }
 
-#btn-add-primitive:hover {
+#btn-add-primitive:hover,
+#btn-add-scene-object:hover,
+#btn-attach-constraint:hover {
     background: var(--button-hover);
     color: var(--cyan);
 }
@@ -363,6 +396,7 @@ canvas {
 
 .scene-object-tools {
     padding: 8px 10px 9px;
+    border-top: 1px solid var(--border-color);
     border-bottom: 1px solid var(--border-color);
     background: rgba(255,255,255,0.025);
 }
@@ -523,7 +557,7 @@ canvas {
     max-height: 240px;
     overflow-y: auto;
     flex: 1 1 auto;
-    min-height: 0;
+    min-height: 96px;
 }
 
 .scene-list::-webkit-scrollbar { width: 4px; }
@@ -2932,14 +2966,30 @@ input[type="text"]::placeholder {
         right: 8px;
         width: 190px;
         z-index: 36;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
     }
     .scene-panel.scene-panel-open {
         display: flex;
+    }
+    .scene-list {
+        flex: 0 0 auto;
+        min-height: 96px;
+        max-height: 140px;
     }
     .scene-panel-toggle {
         display: block;
     }
 }
+
+@media (max-height: 560px) {
+    .scene-panel-hint { display: none; }
+    .scene-layout-tools { padding: 5px 8px; gap: 4px; }
+    .scene-object-credit { padding-bottom: 1px; }
+}
+
 /* Pose-library grouping and filtering */
 .plp-pose-list { max-height: 320px; }
 .plp-filter-row { margin-top: -2px; }

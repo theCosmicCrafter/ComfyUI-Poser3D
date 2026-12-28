@@ -1,0 +1,9 @@
+Low Poly Furniture Pack
+Author:  Burak Mescioglu (https://sketchfab.com/burakmescioglu)
+Source:  https://sketchfab.com/3d-models/low-poly-furniture-pack-d7f855c7718744b89ad692364596f073
+License: CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+These files were split out of the original pack into one .glb per model,
+renamed and sorted into folders. MANIFEST.csv maps every new file name to its
+original name. Each model is centered on its own origin, Y-up, real-world scale.
+If you use or redistribute them, keep this credit.

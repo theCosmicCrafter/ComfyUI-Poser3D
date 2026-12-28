@@ -36,6 +36,7 @@ DEFAULT_TESTS = [
     "test_scene_object_semantics.py",
     "test_scene_plan_view.py",
     "test_scene_primitives_assets.py",
+    "test_scene_object_catalog.py",
     "test_spatial_bbox.py",
     "test_editor_diagnostics.py",
     "test_floor_lying_poses.py",
