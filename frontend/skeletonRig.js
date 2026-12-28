@@ -25,6 +25,8 @@
     var originalTransforms = {};     // Original bone pose {boneName: {pos, rot, scl}}
     var originalTransformsByRoot = new WeakMap();
     var isIKEnabled = false;         // Inverse kinematics state
+    var isAnatomicalLimitsEnabled = false;
+    var anatomicalLimitHitBones = new Set();
     var jointToBoneMap = new Map();
     var skeletonRaycaster = new THREE.Raycaster();
     var skeletonMouse = new THREE.Vector2();
@@ -74,6 +76,7 @@
     var COLORS = {
         joint: 0xff8c00,
         jointSelected: 0x00ff88,
+        jointLimit: 0xff3355,
         bone: 0x00e5ff,
         ikTarget: 0x00cfff
     };
@@ -268,6 +271,8 @@
         // Synchronize the visual positions of IK targets
         syncIKTargets();
 
+        refreshJointLimitFeedback();
+
         // Mesh deformation: update the skeleton in the render loop
         // This ensures the GPU receives updated boneMatrices every frame
         forceSkeletonUpdate();
@@ -301,11 +306,67 @@
         });
     }
 
+    function refreshJointLimitFeedback() {
+        jointHelpers.forEach(function (sphere) {
+            var bone = jointToBoneMap.get(sphere);
+            if (!bone) return;
+            if (isAnatomicalLimitsEnabled && anatomicalLimitHitBones.has(bone.uuid)) {
+                sphere.material.color.setHex(COLORS.jointLimit);
+            } else if (selectedBonesGroup.indexOf(bone) !== -1 || bone === selectedBone) {
+                sphere.material.color.setHex(COLORS.jointSelected);
+            } else if (bone === selectedBoneB) {
+                sphere.material.color.setHex(BONE_B_COLOR);
+            } else {
+                sphere.material.color.setHex(COLORS.joint);
+            }
+        });
+    }
+
+    function applyAnatomicalLimits() {
+        anatomicalLimitHitBones.clear();
+        if (!isAnatomicalLimitsEnabled || typeof sceneRegistry === "undefined" || !Array.isArray(sceneRegistry)) {
+            refreshJointLimitFeedback();
+            return anatomicalLimitHitBones;
+        }
+        sceneRegistry.forEach(function (item) {
+            if (!item || item.locked === true) return;
+            var rig = item.humanoidRig;
+            var adapter = rig && rig.adapter;
+            if (!adapter || typeof adapter.clampSlotInCanonicalFrame !== "function") return;
+            Object.keys(rig.frames || {}).forEach(function (slot) {
+                var bone = rig.getBone(slot);
+                if (!bone) return;
+                adapter.clampSlotInCanonicalFrame(slot, bone);
+            });
+            item.root?.updateMatrixWorld?.(true);
+            Object.keys(rig.frames || {}).forEach(function (slot) {
+                var bone = rig.getBone(slot);
+                if (bone && adapter.isSlotAtCanonicalLimit?.(slot, bone)) anatomicalLimitHitBones.add(bone.uuid);
+            });
+        });
+        refreshJointLimitFeedback();
+        return anatomicalLimitHitBones;
+    }
+
+    function setAnatomicalLimitsEnabled(enabled) {
+        isAnatomicalLimitsEnabled = enabled === true;
+        var anatomicalToggle = document.getElementById("anatomical-limits-toggle");
+        if (anatomicalToggle) anatomicalToggle.checked = isAnatomicalLimitsEnabled;
+        applyAnatomicalLimits();
+        if (typeof showStatus === "function") {
+            showStatus(isAnatomicalLimitsEnabled
+                ? "Joint limits on — red joints are at an anatomical limit"
+                : "Joint limits off");
+        }
+        if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
+    }
+
     /**
      * Called after any manual slider/gizmo/reset change.
      * Propagate transformations through the bone hierarchy and deform the mesh.
      */
     function propagateBoneChange() {
+        applyAnatomicalLimits();
         if (selectedBone) {
             // Propagate downward from the changed bone
             selectedBone.updateMatrixWorld(true);
@@ -721,7 +782,9 @@
                         humanoidRig: hardenedOwner?.humanoidRig || null,
                         updateRoot: hardenedOwner?.root || upperBone,
                         poleStabilizer: solveOptions?.poleStabilizer || null,
-                        effectorWorldQuat: solveOptions?.effectorWorldQuat || null
+                        effectorWorldQuat: solveOptions?.effectorWorldQuat || null,
+                        anatomicalLimits: solveOptions?.anatomicalLimits === true,
+                        limitHitBones: solveOptions?.limitHitBones || null
                     }
                 );
                 effectorBone.updateMatrixWorld(true);
@@ -797,8 +860,12 @@
         rotationSnapshot.push([effectorBone, effectorBone.quaternion.clone()]);
         var analyticResult = null;
         if (chain.length >= 2) {
-            analyticResult = solveAnalyticDynamicIK(effectorBone, target, chain[0], chain[1], solveOptions || null);
-            if (analyticResult.ok) return analyticResult;
+            var analyticOptions = Object.assign({}, solveOptions || {}, {
+                anatomicalLimits: isAnatomicalLimitsEnabled,
+                limitHitBones: anatomicalLimitHitBones
+            });
+            analyticResult = solveAnalyticDynamicIK(effectorBone, target, chain[0], chain[1], analyticOptions);
+            if (analyticResult.ok || (analyticOptions.anatomicalLimits && Number.isFinite(analyticResult.error))) return analyticResult;
             rotationSnapshot.forEach(function (entry) {
                 entry[0].quaternion.copy(entry[1]);
                 entry[0].updateMatrixWorld(true);
@@ -821,21 +888,44 @@
                 effectorPos.setFromMatrixPosition(effectorBone.matrixWorld);
                 jointPos.setFromMatrixPosition(joint.matrixWorld);
 
-                vEffector.subVectors(effectorPos, jointPos).normalize();
-                vTarget.subVectors(target, jointPos).normalize();
+                vEffector.subVectors(effectorPos, jointPos);
+                vTarget.subVectors(target, jointPos);
+                if (vEffector.lengthSq() < 1e-12 || vTarget.lengthSq() < 1e-12) continue;
+                vEffector.normalize();
+                vTarget.normalize();
 
                 var angle = vEffector.angleTo(vTarget);
                 if (angle > 0.0001) {
-                    axis.crossVectors(vEffector, vTarget).normalize();
+                    axis.crossVectors(vEffector, vTarget);
+                    if (axis.lengthSq() < 1e-12) continue;
+                    axis.normalize();
                     var invRot = joint.parent
                         ? joint.parent.matrixWorld.clone().extractRotation(joint.parent.matrixWorld).invert()
                         : new THREE.Matrix4();
                     axis.transformDirection(invRot);
+                    if (axis.lengthSq() < 1e-12) continue;
+                    axis.normalize();
                     var step = Math.min(angle, 0.5);
-                    q.setFromAxisAngle(axis, step);
-                    joint.quaternion.multiplyQuaternions(q, joint.quaternion);
+                    q.setFromAxisAngle(axis, step).normalize();
+                    joint.quaternion.multiplyQuaternions(q, joint.quaternion).normalize();
                     joint.updateMatrixWorld(true);
                 }
+            }
+        }
+        if (isAnatomicalLimitsEnabled) {
+            var limitOwner = sceneItemForBone(effectorBone);
+            var limitRig = limitOwner && limitOwner.humanoidRig;
+            var limitAdapter = limitRig && limitRig.adapter;
+            if (limitAdapter && typeof limitAdapter.clampSlotInCanonicalFrame === "function") {
+                var limitSlots = Object.keys(limitRig.frames || {});
+                chain.concat([effectorBone]).forEach(function (bone) {
+                    var slot = limitSlots.find(function (candidate) {
+                        return limitRig.getBone(candidate) === bone;
+                    });
+                    if (!slot) return;
+                    if (limitAdapter.clampSlotInCanonicalFrame(slot, bone)) anatomicalLimitHitBones.add(bone.uuid);
+                });
+                if (limitOwner.root && limitOwner.root.updateMatrixWorld) limitOwner.root.updateMatrixWorld(true);
             }
         }
         effectorBone.updateMatrixWorld(true);
@@ -3738,6 +3828,17 @@
         exportCurrentPoseJSON: exportCurrentPoseJSON,
         exportPoseLibraryJSON: exportPoseLibraryJSON,
         importPoseJSON: importPoseJSON,
+        applyAnatomicalLimits: applyAnatomicalLimits,
+        setAnatomicalLimitsEnabled: setAnatomicalLimitsEnabled,
+        isAnatomicalLimitsEnabled: function () { return isAnatomicalLimitsEnabled; },
+        getAnatomicalLimitHitBoneNames: function () {
+            var names = [];
+            jointHelpers.forEach(function (sphere) {
+                var bone = jointToBoneMap.get(sphere);
+                if (bone && anatomicalLimitHitBones.has(bone.uuid)) names.push(bone.name);
+            });
+            return names;
+        },
         inspectIKChains: function (bones) {
             return detectIKChains(Array.isArray(bones) ? bones : []).map(function (chain) {
                 return {
@@ -3770,6 +3871,12 @@
         initStackingManagement();
         createLayoutControls();
         createPoseLibraryPanel();
+        var anatomicalToggle = document.getElementById("anatomical-limits-toggle");
+        if (anatomicalToggle) {
+            anatomicalToggle.addEventListener("change", function () {
+                setAnatomicalLimitsEnabled(anatomicalToggle.checked);
+            });
+        }
 
         // Keyboard Shortcuts
         window.addEventListener("keydown", function(e) {

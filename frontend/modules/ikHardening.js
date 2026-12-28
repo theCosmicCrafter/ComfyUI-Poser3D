@@ -555,6 +555,18 @@
         }
         effectorBone.updateMatrixWorld(true);
 
+        if (options.anatomicalLimits && adapter && typeof adapter.clampSlotInCanonicalFrame === "function" && slots) {
+            [upperBone, lowerBone, effectorBone].forEach((bone, index) => {
+                if (!adapter.clampSlotInCanonicalFrame(slots[index], bone)) return;
+                if (typeof options.limitHitBones?.add === "function") options.limitHitBones.add(bone.uuid);
+                else if (Array.isArray(options.limitHitBones) && !options.limitHitBones.includes(bone.uuid)) {
+                    options.limitHitBones.push(bone.uuid);
+                }
+            });
+            if (updateRoot?.updateMatrixWorld) updateRoot.updateMatrixWorld(true);
+            endError = clampedTarget.distanceTo(boneWorldPosition(effectorBone));
+        }
+
         return {
             ok: endError < (options.tolerance || 0.006),
             method: canonical ? "canonical-analytic" : "analytic",
