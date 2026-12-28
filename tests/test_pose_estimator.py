@@ -84,6 +84,24 @@ class PoseEstimatorGeometryTests(unittest.TestCase):
         geom = pose_estimator.analyze_pose_geometry(extreme_lean)
         self.assertEqual(geom["torso_lean_deg"], 45.0)
 
+    def test_aspect_ratio_padding_invariance(self):
+        square_kps = {
+            "nose": [0.51, 0.16, 0.95],
+            "left_shoulder": [0.60, 0.28, 0.95],
+            "right_shoulder": [0.40, 0.28, 0.95],
+            "left_hip": [0.56, 0.56, 0.95],
+            "right_hip": [0.44, 0.56, 0.95],
+        }
+        padded_wide_kps = {
+            k: [0.5 + (v[0] - 0.5) * 0.5, v[1], v[2]]
+            for k, v in square_kps.items()
+        }
+        geom_square = pose_estimator.analyze_pose_geometry(square_kps, aspect=1.0)
+        geom_wide = pose_estimator.analyze_pose_geometry(padded_wide_kps, aspect=2.0)
+        self.assertEqual(geom_wide["facing"], geom_square["facing"])
+        self.assertAlmostEqual(geom_wide["yaw_deg"], geom_square["yaw_deg"], places=2)
+        self.assertAlmostEqual(geom_wide["torso_lean_deg"], geom_square["torso_lean_deg"], places=2)
+
     def test_base64_and_rgb_validation(self):
         with self.assertRaises(ValueError):
             pose_estimator.estimate_pose_from_base64("")

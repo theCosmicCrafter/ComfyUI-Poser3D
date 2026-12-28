@@ -48,16 +48,42 @@ def main():
             for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
             const file = new File([arr], 'sample_pose.png', { type: 'image/png' });
             const applied = await window.Poser3DPhotoPose.matchFromFile(file);
+            const handL = new THREE.Vector3();
+            const handR = new THREE.Vector3();
+            const item = builtInCharacters()[0];
+            item?.root?.traverse((o) => {
+                if (o.isBone && o.name === 'hand_l') o.getWorldPosition(handL);
+                if (o.isBone && o.name === 'hand_r') o.getWorldPosition(handR);
+            });
             return {
                 applied,
                 bones: window.SkeletonRig.getPoseMetadata().bones,
-                poseLabel: builtInCharacters()[0]?.poseLabel
+                poseLabel: item?.poseLabel,
+                handL: [handL.x, handL.y, handL.z],
+                handR: [handR.x, handR.y, handR.z]
             };
         }""", png_b64)
         assert res["applied"]["ok"] is True, res
         assert res["applied"]["applied_limbs"] == 4, res
         assert res["poseLabel"] == "Photo pose (three_quarter_right)", res
         assert res["bones"] != before, "Expected estimated pose to deform mannequin bones"
+        assert res["handL"][0] > res["handR"][0], f"Expected hand_l on anatomical left (+X): {res}"
+        assert res["handR"][1] > res["handL"][1], f"Expected raised right_wrist (hand_r.y > hand_l.y): {res}"
+
+        # Unusable keypoints should reject without resetting the posed skeleton
+        rejected = page.evaluate("""() => {
+            const beforeReject = window.SkeletonRig.getPoseMetadata().bones;
+            const res = window.Poser3DPhotoPose.applyEstimate({
+                found: true,
+                facing: 'front',
+                yaw_deg: 0,
+                keypoints: {}
+            });
+            const afterReject = window.SkeletonRig.getPoseMetadata().bones;
+            return { res, preserved: JSON.stringify(beforeReject) === JSON.stringify(afterReject) };
+        }""")
+        assert rejected["res"]["ok"] is False, rejected
+        assert rejected["preserved"] is True, rejected
 
         # Lock rejection
         locked = page.evaluate("""() => {

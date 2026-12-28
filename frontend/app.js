@@ -1067,7 +1067,19 @@ if (btnLoadModel && modelUploadInput) {
             formData.append("file", file);
             fetch("/Poser3D/UploadGLB", { method: "POST", body: formData })
                 .then(r => r.json())
-                .then(d => { if (d.status === "success") showStatus(`${modelName} saved permanently!`); })
+                .then(d => {
+                    if (d.status === "success") {
+                        if (d.url && typeof portableAssets !== "undefined") {
+                            portableAssets.forEach((entry) => {
+                                if (entry && entry.id !== asset.id && entry.source_url === d.url) {
+                                    entry.source_url = "";
+                                    if (!entry.data_url) entry.omitted_reason = "Replaced by a newer uploaded model.";
+                                }
+                            });
+                        }
+                        showStatus(`${modelName} saved permanently!`);
+                    }
+                })
                 .catch(err => console.error("Error saving GLB:", err));
 
         }, (error) => {

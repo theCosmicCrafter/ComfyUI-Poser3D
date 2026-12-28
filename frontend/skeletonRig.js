@@ -4121,9 +4121,10 @@
             var rigCompatible = Boolean(
                 parsed.bones &&
                 rawCoverage >= 0.99 &&
-                parsed.rig_signature &&
-                currentSignature &&
-                parsed.rig_signature === currentSignature
+                (
+                    (parsed.rig_signature && currentSignature && parsed.rig_signature === currentSignature) ||
+                    (!parsed.rig_signature && options.exact === true)
+                )
             );
             if (parsed.canonical && poseRig && !rigCompatible) {
                 var canonicalResult = window.Poser3DPoseTransfer.applyCanonicalPose(poseRig, parsed.canonical);
@@ -4195,16 +4196,61 @@
         if (!estimate || !estimate.keypoints || skeletonBones.length === 0) {
             return { ok: false, reason: "No skeleton or keypoints available" };
         }
-        resetAllBones();
-        var ctx = measurePoseSkeleton();
-        if (!ctx) {
-            return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
-        }
         var kps = estimate.keypoints;
         var hasKp = function (name, minConf) {
             var pt = kps[name];
             return !!(pt && pt.length >= 3 && pt[2] >= (minConf || 0.3));
         };
+        var hasUsableLimb = (
+            (hasKp("left_elbow", 0.25) && hasKp("left_wrist", 0.25)) ||
+            (hasKp("right_elbow", 0.25) && hasKp("right_wrist", 0.25)) ||
+            (hasKp("left_knee", 0.25) && hasKp("left_ankle", 0.25)) ||
+            (hasKp("right_knee", 0.25) && hasKp("right_ankle", 0.25))
+        );
+        if (!hasUsableLimb && !hasKp("left_shoulder", 0.25) && !hasKp("right_shoulder", 0.25)) {
+            return { ok: false, reason: "No usable pose keypoints detected" };
+        }
+        if (
+            !findSkeletonBone("hips") || !findSkeletonBone("neck") ||
+            !findSkeletonBone("shoulder_l") || !findSkeletonBone("shoulder_r") ||
+            !findSkeletonBone("foot_l") || !findSkeletonBone("foot_r")
+        ) {
+            return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
+        }
+
+        var snapshot = skeletonBones.map(function (bone) {
+            return {
+                bone: bone,
+                pos: bone.position.clone(),
+                quat: bone.quaternion.clone(),
+                scl: bone.scale.clone()
+            };
+        });
+        var restoreSnapshot = function () {
+            snapshot.forEach(function (entry) {
+                entry.bone.position.copy(entry.pos);
+                entry.bone.quaternion.copy(entry.quat);
+                entry.bone.scale.copy(entry.scl);
+            });
+            forceSkeletonUpdate();
+        };
+
+        skeletonBones.forEach(function (bone) {
+            var orig = originalTransforms[bone.uuid];
+            if (orig) {
+                bone.position.set(orig.px, orig.py, orig.pz);
+                bone.rotation.set(orig.rx, orig.ry, orig.rz, orig.order || "XYZ");
+                bone.scale.set(orig.sx, orig.sy, orig.sz);
+            }
+        });
+        forceSkeletonUpdate();
+
+        var ctx = measurePoseSkeleton();
+        if (!ctx) {
+            restoreSnapshot();
+            return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
+        }
+
         var ls = hasKp("left_shoulder", 0.25) ? kps.left_shoulder : null;
         var rs = hasKp("right_shoulder", 0.25) ? kps.right_shoulder : null;
         var lh = hasKp("left_hip", 0.25) ? kps.left_hip : null;
@@ -4215,28 +4261,34 @@
         var hMidX = lh && rh ? 0.5 * (lh[0] + rh[0]) : (lh ? lh[0] : (rh ? rh[0] : sMidX));
         var hMidY = lh && rh ? 0.5 * (lh[1] + rh[1]) : (lh ? lh[1] : (rh ? rh[1] : sMidY + 0.28));
 
-        var torsoPx = Math.max(0.08, Math.hypot(hMidX - sMidX, hMidY - sMidY));
+        var aspect = (Number(estimate.width) > 0 && Number(estimate.height) > 0)
+            ? (Number(estimate.width) / Number(estimate.height))
+            : 1;
+        var torsoPx = Math.max(0.08, Math.hypot((hMidX - sMidX) * aspect, hMidY - sMidY));
         var pxToWorld = (0.52 * ctx.scale) / torsoPx;
         var hipWorld = boneWorldPosition(findSkeletonBone("hips")) || poseTargetPoint(ctx, [0, 0.9, 0]);
 
         var toWorldTarget = function (pt, fallbackZ) {
-            var dx = (pt[0] - hMidX) * pxToWorld;
+            var dx = (pt[0] - hMidX) * aspect * pxToWorld;
             var dy = (hMidY - pt[1]) * pxToWorld;
             return hipWorld.clone()
-                .addScaledVector(ctx.left, -dx)
+                .addScaledVector(ctx.left, dx)
                 .addScaledVector(ctx.up, dy)
                 .addScaledVector(ctx.forward, (fallbackZ || 0) * ctx.scale);
         };
 
         var hipsBone = findSkeletonBone("hips");
         var yawRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, Number(estimate.yaw_deg) || 0)));
+        var torsoRotated = false;
         if (hipsBone && Math.abs(yawRad) > 0.03) {
             applyWorldRotationDelta(hipsBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, yawRad * 0.45));
+            torsoRotated = true;
         }
         var spineBone = findSkeletonBone("spine") || findSkeletonBone("chest");
         var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, Number(estimate.torso_lean_deg) || 0)));
         if (spineBone && Math.abs(leanRad) > 0.02) {
             applyWorldRotationDelta(spineBone, new THREE.Quaternion().setFromAxisAngle(ctx.forward, -leanRad * 0.6));
+            torsoRotated = true;
         }
         ctx = measurePoseSkeleton() || ctx;
 
@@ -4262,14 +4314,24 @@
         solveLimb("thigh_l", "shin_l", "foot_l", "left_knee", "left_ankle", poseDirection(ctx, [0.1, 0.0, 1.0]), 0.04);
         solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, 1.0]), 0.04);
 
+        if (appliedLimbs === 0 && !torsoRotated) {
+            restoreSnapshot();
+            return { ok: false, reason: "No limb chains could be solved" };
+        }
+
         var headBone = findSkeletonBone("head");
         if (headBone && hasKp("nose", 0.35)) {
-            var noseOffset = (kps.nose[0] - sMidX) * 2.2;
+            var noseOffset = (kps.nose[0] - sMidX) * aspect * 2.2;
             var headYaw = Math.max(-0.55, Math.min(0.55, -noseOffset));
             if (Math.abs(headYaw) > 0.03) {
                 applyWorldRotationDelta(headBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, headYaw));
             }
         }
+
+        invalidateAdvancedHandBaselines();
+        reapplyActiveProportions();
+        propagateBoneChange();
+        updateSlidersFromBone();
 
         if (typeof activeItem !== "undefined" && activeItem) {
             activeItem.poseLabel = "Photo pose (" + (estimate.facing || "front") + ")";

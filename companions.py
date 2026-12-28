@@ -566,6 +566,16 @@ class Poser3DSceneData(io.ComfyNode):
 
 
 class Poser3DTurntableBatch(io.ComfyNode):
+    MAX_TURNTABLE_PIXELS = 64_000_000
+
+    @classmethod
+    def fingerprint_inputs(cls, pass_name="openpose", node_id=""):
+        from .node import Poser3D
+
+        pack = Poser3D.get_turntable_pack(node_id)
+        rev = int(pack.get("revision", 0)) if isinstance(pack, dict) else 0
+        return (str(pass_name or "openpose"), str(node_id or "").strip(), rev)
+
     @classmethod
     def define_schema(cls):
         return io.Schema(
@@ -605,6 +615,7 @@ class Poser3DTurntableBatch(io.ComfyNode):
         tensors = []
         manifest_frames = []
         target_size = None
+        total_pixels = 0
         for frame in pack["frames"]:
             passes = frame.get("passes") or {}
             b64 = passes.get(pass_name) or passes.get("openpose") or next(iter(passes.values()), "")
@@ -612,6 +623,10 @@ class Poser3DTurntableBatch(io.ComfyNode):
                 continue
             raw_b64 = re.sub(r"^data:image/.+;base64,", "", b64)
             with Image.open(BytesIO(base64.b64decode(raw_b64))) as img:
+                w, h = target_size or img.size
+                total_pixels += w * h
+                if total_pixels > cls.MAX_TURNTABLE_PIXELS:
+                    raise ValueError("Turntable batch exceeds decoded pixel budget.")
                 rgb = img.convert("RGB")
                 if target_size is None:
                     target_size = rgb.size

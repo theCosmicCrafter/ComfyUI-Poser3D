@@ -48,6 +48,8 @@ class Poser3D(io.ComfyNode):
     scene_metadata = {}
     control_bundles = {}
     turntable_packs = {}
+    anonymous_turntable_pack = None
+    _turntable_revision = 0
     _state_lock = threading.RLock()
 
     latest_pose_b64 = ""
@@ -89,7 +91,7 @@ class Poser3D(io.ComfyNode):
             clean_passes = {
                 str(k): v
                 for k, v in passes.items()
-                if isinstance(v, str) and v.strip()
+                if isinstance(v, str) and v.strip() and len(v) <= cls.MAX_BASE64_CHARS
             }
             if not clean_passes:
                 continue
@@ -110,6 +112,8 @@ class Poser3D(io.ComfyNode):
         }
         key = str(node_id or "").strip()
         with cls._state_lock:
+            cls._turntable_revision += 1
+            normalized["revision"] = cls._turntable_revision
             if key:
                 cls.turntable_packs.pop(key, None)
                 cls.turntable_packs[key] = normalized
@@ -119,15 +123,27 @@ class Poser3D(io.ComfyNode):
                         break
                     cls.turntable_packs.pop(oldest, None)
             else:
-                cls.latest_turntable_pack = normalized
+                cls.anonymous_turntable_pack = normalized
+            cls.latest_turntable_pack = normalized
+            cls._refresh_latest_turntable_locked()
         return normalized
+
+    @classmethod
+    def _refresh_latest_turntable_locked(cls):
+        candidates = list(cls.turntable_packs.values())
+        if isinstance(cls.anonymous_turntable_pack, dict):
+            candidates.append(cls.anonymous_turntable_pack)
+        if not candidates:
+            cls.latest_turntable_pack = None
+            return
+        cls.latest_turntable_pack = max(candidates, key=lambda p: int(p.get("revision") or 0))
 
     @classmethod
     def get_turntable_pack(cls, node_id=""):
         key = str(node_id or "").strip()
         with cls._state_lock:
-            if key and key in cls.turntable_packs:
-                return cls.turntable_packs[key]
+            if key:
+                return cls.turntable_packs.get(key)
             return cls.latest_turntable_pack
 
     @classmethod
@@ -137,7 +153,8 @@ class Poser3D(io.ComfyNode):
             if key:
                 cls.turntable_packs.pop(key, None)
             else:
-                cls.latest_turntable_pack = None
+                cls.anonymous_turntable_pack = None
+            cls._refresh_latest_turntable_locked()
 
     @classmethod
     def control_bundle_bytes(cls, bundle):
@@ -333,9 +350,7 @@ class Poser3D(io.ComfyNode):
             bundle = cls.control_bundles.get(node_id)
             if not isinstance(bundle, dict) or not bundle:
                 bundle = cls.latest_control_bundle
-            turntable_raw = cls.turntable_packs.get(node_id)
-            if not isinstance(turntable_raw, dict) or not turntable_raw:
-                turntable_raw = cls.latest_turntable_pack
+            turntable_raw = cls.turntable_packs.get(node_id) if node_id else cls.latest_turntable_pack
         if not pose_b64:
             raise RuntimeError(
                 "3D Poser has no pose to output — open the editor inside "
@@ -370,13 +385,18 @@ class Poser3D(io.ComfyNode):
         render["height"] = height
 
         control = cls.decode_control_bundle(bundle, flip_horizontal, actual_width, actual_height)
-        decoded_turntable = cls.decode_turntable_pack(turntable_raw, flip_horizontal, actual_width, actual_height)
-        if decoded_turntable is not None:
-            control["turntable_pack"] = decoded_turntable
+        if isinstance(turntable_raw, dict) and turntable_raw.get("frames"):
+            pass_names = sorted({
+                pass_name
+                for frame in turntable_raw.get("frames", [])
+                if isinstance(frame, dict) and isinstance(frame.get("passes"), dict)
+                for pass_name in frame["passes"].keys()
+            })
             control["manifest"]["turntable_pack"] = {
-                "preset": decoded_turntable.get("preset", "custom"),
-                "frame_count": len(decoded_turntable.get("frames") or []),
-                "passes": sorted(decoded_turntable.get("passes", {}).keys()),
+                "preset": str(turntable_raw.get("preset") or "custom"),
+                "revision": int(turntable_raw.get("revision") or 0),
+                "frame_count": len(turntable_raw.get("frames") or []),
+                "passes": pass_names,
             }
         metadata["control_pack"] = control["manifest"]
 
