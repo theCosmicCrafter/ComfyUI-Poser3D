@@ -2,7 +2,10 @@ import sys
 import unittest
 from pathlib import Path
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:
+    np = None
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -89,7 +92,10 @@ class PoseEstimatorGeometryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pose_estimator.estimate_pose_from_base64("AAAA", max_chars=2)
         with self.assertRaises(ValueError):
-            pose_estimator.estimate_pose_from_rgb(np.zeros((4, 4, 3), dtype=np.uint8))
+            pose_estimator.estimate_pose_from_rgb(None)
+        if np is not None:
+            with self.assertRaises(ValueError):
+                pose_estimator.estimate_pose_from_rgb(np.zeros((4, 4, 3), dtype=np.uint8))
 
 
 if __name__ == "__main__":

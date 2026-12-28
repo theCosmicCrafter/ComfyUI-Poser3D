@@ -17,7 +17,10 @@ import threading
 from io import BytesIO
 from typing import Any
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - optional in stdlib-only CI
+    np = None  # type: ignore[assignment]
 from PIL import Image
 
 _LOG = logging.getLogger("poser3d.pose_estimator")
@@ -43,6 +46,12 @@ COCO_NAMES = (
 )
 
 _POSE_LOCK = threading.Lock()
+
+
+def _require_numpy():
+    if np is None:
+        raise RuntimeError("numpy is required for image pose estimation")
+    return np
 _POSE_CACHE: dict[str, Any] = {}
 _DEPTH_LOCK = threading.Lock()
 _DEPTH_CACHE: dict[str, Any] = {}
@@ -263,6 +272,7 @@ def estimate_depth_map(rgb_uint8: np.ndarray) -> tuple[np.ndarray | None, str | 
     session, backend_name = _get_depth_session()
     if session is None:
         return None, None
+    _require_numpy()
     with Image.fromarray(rgb_uint8) as im:
         resized = im.resize((518, 518), Image.Resampling.BILINEAR)
         arr = np.asarray(resized, dtype=np.float32) / 255.0
@@ -286,6 +296,7 @@ def sample_keypoint_depths(depth_map: np.ndarray, keypoints: dict[str, list[floa
     """Sample relative forward/back Z offsets from a normalized [0,1] disparity map."""
     if depth_map is None or depth_map.ndim != 2 or not keypoints:
         return {}
+    _require_numpy()
     dh, dw = int(depth_map.shape[0]), int(depth_map.shape[1])
     raw: dict[str, float] = {}
     for name, pt in keypoints.items():
@@ -313,6 +324,7 @@ def estimate_pose_from_rgb(rgb_uint8: np.ndarray, conf: float = 0.25, use_depth:
     """Run local YOLO-pose inference on an RGB uint8 [H,W,3] image."""
     if rgb_uint8 is None or rgb_uint8.ndim != 3 or rgb_uint8.shape[0] < 8 or rgb_uint8.shape[1] < 8:
         raise ValueError("image must be a non-empty RGB array")
+    _require_numpy()
     h, w = int(rgb_uint8.shape[0]), int(rgb_uint8.shape[1])
     model, backend_name = _get_pose_model()
     with _POSE_LOCK:
@@ -392,5 +404,5 @@ def estimate_pose_from_base64(image_b64: str, max_chars: int = 100_000_000) -> d
     except (binascii.Error, ValueError) as exc:
         raise ValueError("invalid base64 image payload") from exc
     with Image.open(BytesIO(image_bytes)) as im:
-        rgb = np.asarray(im.convert("RGB"), dtype=np.uint8)
+        rgb = _require_numpy().asarray(im.convert("RGB"), dtype=_require_numpy().uint8)
     return estimate_pose_from_rgb(rgb)
