@@ -35,6 +35,48 @@
     var directPress = null;
     var directPlanePoint = new THREE.Vector3();
     var directTargetWorld = new THREE.Vector3();
+    var poseHistoryGestureOwner = null;
+    var poseHistoryGestureKind = null;
+
+    function endPoseHistoryGesture(owner) {
+        if (!poseHistoryGestureOwner || owner !== poseHistoryGestureOwner) return;
+        if (window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
+            window.Poser3DHistory.endBatch();
+        }
+        poseHistoryGestureOwner = null;
+        poseHistoryGestureKind = null;
+    }
+
+    function beginPoseHistoryGesture(owner, kind) {
+        if (!owner) return;
+        if (owner === poseHistoryGestureOwner && kind === poseHistoryGestureKind) return;
+        if (poseHistoryGestureOwner) endPoseHistoryGesture(poseHistoryGestureOwner);
+        if (!window.Poser3DHistory || typeof window.Poser3DHistory.beginBatch !== "function") return;
+        if (window.Poser3DHistory.beginBatch() === true) {
+            poseHistoryGestureOwner = owner;
+            poseHistoryGestureKind = kind;
+        }
+    }
+
+    function scheduleEndPoseHistoryGesture(owner) {
+        if (!poseHistoryGestureOwner || owner !== poseHistoryGestureOwner) return;
+        setTimeout(function () { endPoseHistoryGesture(owner); }, 0);
+    }
+
+    function bindPoseHistoryGesture(input) {
+        if (!input) return;
+        input.addEventListener("pointerdown", function () { beginPoseHistoryGesture(input, "pointer"); });
+        input.addEventListener("keydown", function () { beginPoseHistoryGesture(input, "key"); });
+        input.addEventListener("keyup", function () { scheduleEndPoseHistoryGesture(input); });
+        input.addEventListener("blur", function () { scheduleEndPoseHistoryGesture(input); });
+    }
+
+    window.addEventListener("pointerup", function () {
+        if (poseHistoryGestureKind === "pointer") scheduleEndPoseHistoryGesture(poseHistoryGestureOwner);
+    }, true);
+    window.addEventListener("pointercancel", function () {
+        if (poseHistoryGestureKind === "pointer") scheduleEndPoseHistoryGesture(poseHistoryGestureOwner);
+    }, true);
 
     var selectedBone = null;           // Primary bone (for single-bone gizmo/UI)
     var selectedBoneB = null;          // Second selected bone (for pair linking)
@@ -1430,12 +1472,14 @@
             isDraggingGizmo = true;
             gizmoDragChanged = false;
             controls.enabled = false;
+            beginPoseHistoryGesture(transformCtrl, "pointer");
         });
 
         transformCtrl.addEventListener("mouseUp", function () {
             isDraggingGizmo = false;
             controls.enabled = true;
             if (gizmoDragChanged && isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
+            scheduleEndPoseHistoryGesture(transformCtrl);
         });
 
         transformCtrl.addEventListener("change", function () {
@@ -1917,6 +1961,7 @@
         sx.addEventListener("input", makeSliderHandler("bcp-slider-x"));
         sy.addEventListener("input", makeSliderHandler("bcp-slider-y"));
         sz.addEventListener("input", makeSliderHandler("bcp-slider-z"));
+        [sx, sy, sz].forEach(bindPoseHistoryGesture);
 
         // Block orbit/drag while using sliders
         [sx, sy, sz].forEach(function (sl) {
@@ -3756,6 +3801,9 @@
         document.getElementById("hand-state-palm")?.addEventListener("input", function (event) {
             applyAdvancedControlPatch({ palmSpread: Number(event.target.value) / 100 });
         });
+        ["hand-state-curl", "hand-state-spread", "hand-state-palm"].forEach(function (id) {
+            bindPoseHistoryGesture(document.getElementById(id));
+        });
         syncAdvancedHandControls();
         window.addEventListener("poser3d:active-item-changed", syncAdvancedHandControls);
 
@@ -4106,7 +4154,7 @@
 
     function withoutHelpers(draw) {
         var objects = [];
-        [transformCtrl, skeletonGroup, ikTargetGroup].forEach(function(obj) {
+        [transformCtrl, skeletonGroup, ikTargetGroup, window.Poser3DAutoposeLite?.getOverlayGroup?.()].forEach(function(obj) {
             if (obj && objects.indexOf(obj) === -1) objects.push(obj);
         });
         var states = objects.map(function(obj) { return obj.visible; });

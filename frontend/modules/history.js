@@ -148,10 +148,10 @@ function applyHistoryState(state) {
 
     const finish = (completed) => {
         if (token !== historyRestoreToken) return;
-        historyApplying = false;
         historyCurrent = next;
         updateHistoryButtons();
         markSceneDirty();
+        historyApplying = false;
         if (!completed) console.warn("3D Poser history restore timed out waiting for asynchronous scene assets.");
     };
 
@@ -219,6 +219,7 @@ window.Poser3DHistory = {
     debugInfo: () => ({
         entries: historyPast.length,
         redoEntries: historyFuture.length,
+        batchDepth: historyBatchDepth,
         containsPortableAssetData: historyContainsAssetData(historyCurrent) || historyPast.some(historyContainsAssetData) || historyFuture.some(historyContainsAssetData)
     })
 };

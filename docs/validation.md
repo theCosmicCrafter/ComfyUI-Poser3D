@@ -58,6 +58,8 @@ Morph-target/shape-key weights affect the shaded, depth, normal, label, and line
 
 Proportion controls are browser-regressed for controlled arm/leg/torso length ratios, isolated shoulder widening, head/per-limb thickness changes, adult-child effective scaling, manual pose/hips-position/bone-scale preservation, exact limb lengths under bent poses and thickness edits, grounded-foot behavior during leg-length edits, selective single-bone reset preservation, reset persistence after pose resets, workflow serialization/restoration, undo/redo, object-lock disabling, hidden non-humanoid panels, compact layout, spatial skinning response, legacy scenes without proportion metadata, and clean browser consoles.
 
+Autopose-lite is browser-regressed for support-hull/center-of-mass measurement, overlay visibility and capture exclusion, planted feet during pelvis drags, repeated-solve position/rotation determinism at hips and spine, torso body-follow, one-foot balance correction, contact-pin coexistence, planted-knee pole anchoring, mirrored-limb symmetry/determinism, capped-joint single-pass rotation, proportioned-leg coexistence, real pointer-drag undo/redo transaction shape, hidden/locked object opt-out, and clean browser consoles.
+
 ## Krea pose-control regression
 
 The native Krea path was regression-tested end to end using the thin-line PoseBridge raster. A bounded validation generation completed in about 17 seconds after the native loader/encoder/apply path was wired. This validated correctness of the integration, not steady-state throughput.
