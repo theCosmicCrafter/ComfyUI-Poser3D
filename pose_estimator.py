@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
 import math
 import os
 import re
@@ -18,6 +19,8 @@ from typing import Any
 
 import numpy as np
 from PIL import Image
+
+_LOG = logging.getLogger("poser3d.pose_estimator")
 
 COCO_NAMES = (
     "nose",
@@ -41,6 +44,13 @@ COCO_NAMES = (
 
 _POSE_LOCK = threading.Lock()
 _POSE_CACHE: dict[str, Any] = {}
+_DEPTH_LOCK = threading.Lock()
+_DEPTH_CACHE: dict[str, Any] = {}
+_DEPTH_CANDIDATES = (
+    "depth_anything_v2_vits.onnx",
+    "depth_anything_v2_vitb.onnx",
+    "depth_anything_v2_vitl.onnx",
+)
 _WEIGHT_CANDIDATES = (
     "yolo11s-pose.pt",
     "yolo11n-pose.pt",
@@ -191,7 +201,115 @@ def analyze_pose_geometry(keypoints: dict[str, list[float]]) -> dict[str, Any]:
     }
 
 
-def estimate_pose_from_rgb(rgb_uint8: np.ndarray, conf: float = 0.25) -> dict[str, Any]:
+def find_depth_model_path() -> str | None:
+    """Locate a local DepthAnything V2 ONNX file in ComfyUI or D:\\models directories."""
+    roots: list[str] = []
+    try:
+        import folder_paths
+
+        models_dir = getattr(folder_paths, "models_dir", "")
+        if models_dir:
+            roots.append(models_dir)
+    except Exception:
+        pass
+    if os.path.isdir(r"D:\models") and r"D:\models" not in roots:
+        roots.append(r"D:\models")
+
+    subdirs = ("depthanything", "depth", "depth_anything", "onnx", "")
+    for root in roots:
+        for sub in subdirs:
+            folder = os.path.join(root, sub) if sub else root
+            if not os.path.isdir(folder):
+                continue
+            for name in _DEPTH_CANDIDATES:
+                candidate = os.path.join(folder, name)
+                if os.path.isfile(candidate):
+                    return candidate
+            try:
+                for entry in sorted(os.listdir(folder)):
+                    low = entry.lower()
+                    if "depth" in low and "anything" in low and low.endswith(".onnx"):
+                        candidate = os.path.join(folder, entry)
+                        if os.path.isfile(candidate):
+                            return candidate
+            except OSError:
+                continue
+    return None
+
+
+def _get_depth_session() -> tuple[Any, str] | tuple[None, None]:
+    path = find_depth_model_path()
+    if not path:
+        return None, None
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        return None, None
+    with _DEPTH_LOCK:
+        session = _DEPTH_CACHE.get(path)
+        if session is None:
+            avail = ort.get_available_providers()
+            providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if "CUDAExecutionProvider" in avail else ["CPUExecutionProvider"]
+            try:
+                session = ort.InferenceSession(path, providers=providers)
+            except Exception:
+                session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+            _DEPTH_CACHE[path] = session
+        return session, os.path.basename(path)
+
+
+def estimate_depth_map(rgb_uint8: np.ndarray) -> tuple[np.ndarray | None, str | None]:
+    """Run DepthAnything V2 ONNX on an RGB uint8 [H,W,3] image -> normalized [0,1] disparity map."""
+    session, backend_name = _get_depth_session()
+    if session is None:
+        return None, None
+    with Image.fromarray(rgb_uint8) as im:
+        resized = im.resize((518, 518), Image.Resampling.BILINEAR)
+        arr = np.asarray(resized, dtype=np.float32) / 255.0
+    mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+    std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+    normed = ((arr - mean) / std).transpose(2, 0, 1)[None, ...]
+    inp_name = session.get_inputs()[0].name
+    with _DEPTH_LOCK:
+        out = session.run(None, {inp_name: normed})[0]
+    depth = np.squeeze(out).astype(np.float32)
+    d_min = float(np.min(depth))
+    d_max = float(np.max(depth))
+    if d_max - d_min > 1e-6:
+        depth = (depth - d_min) / (d_max - d_min)
+    else:
+        depth = np.zeros_like(depth, dtype=np.float32)
+    return depth, backend_name
+
+
+def sample_keypoint_depths(depth_map: np.ndarray, keypoints: dict[str, list[float]]) -> dict[str, float]:
+    """Sample relative forward/back Z offsets from a normalized [0,1] disparity map."""
+    if depth_map is None or depth_map.ndim != 2 or not keypoints:
+        return {}
+    dh, dw = int(depth_map.shape[0]), int(depth_map.shape[1])
+    raw: dict[str, float] = {}
+    for name, pt in keypoints.items():
+        if not isinstance(pt, (list, tuple)) or len(pt) < 3 or float(pt[2]) < 0.25:
+            continue
+        cx = max(0, min(dw - 1, int(round(float(pt[0]) * (dw - 1)))))
+        cy = max(0, min(dh - 1, int(round(float(pt[1]) * (dh - 1)))))
+        patch = depth_map[max(0, cy - 2):min(dh, cy + 3), max(0, cx - 2):min(dw, cx + 3)]
+        if patch.size:
+            raw[name] = float(np.median(patch))
+    if not raw:
+        return {}
+    hip_vals = [raw[k] for k in ("left_hip", "right_hip") if k in raw]
+    if not hip_vals:
+        hip_vals = [raw[k] for k in ("left_shoulder", "right_shoulder") if k in raw]
+    baseline = float(np.mean(hip_vals)) if hip_vals else float(np.median(list(raw.values())))
+    out: dict[str, float] = {}
+    for name, val in raw.items():
+        rel_z = max(-0.55, min(0.55, (val - baseline) * 1.4))
+        out[name] = round(float(rel_z), 4)
+    return out
+
+
+def estimate_pose_from_rgb(rgb_uint8: np.ndarray, conf: float = 0.25, use_depth: bool = True) -> dict[str, Any]:
     """Run local YOLO-pose inference on an RGB uint8 [H,W,3] image."""
     if rgb_uint8 is None or rgb_uint8.ndim != 3 or rgb_uint8.shape[0] < 8 or rgb_uint8.shape[1] < 8:
         raise ValueError("image must be a non-empty RGB array")
@@ -207,10 +325,12 @@ def estimate_pose_from_rgb(rgb_uint8: np.ndarray, conf: float = 0.25) -> dict[st
             "width": w,
             "height": h,
             "keypoints": {},
+            "keypoints_z": {},
             "yaw_deg": 0.0,
             "torso_lean_deg": 0.0,
             "facing": "unknown",
             "backend": backend_name,
+            "depth_backend": None,
         }
 
     r0 = results[0]
@@ -234,6 +354,18 @@ def estimate_pose_from_rgb(rgb_uint8: np.ndarray, conf: float = 0.25) -> dict[st
         c_val = round(float(sc[idx]), 4)
         keypoints[name] = [x_norm, y_norm, c_val]
 
+    keypoints_z: dict[str, float] = {}
+    depth_backend: str | None = None
+    if use_depth:
+        try:
+            depth_map, depth_backend = estimate_depth_map(rgb_uint8)
+            if depth_map is not None:
+                keypoints_z = sample_keypoint_depths(depth_map, keypoints)
+        except Exception as exc:
+            _LOG.warning("Optional DepthAnything Z estimation failed, continuing with 2D pose: %s", exc)
+            keypoints_z = {}
+            depth_backend = None
+
     geom = analyze_pose_geometry(keypoints)
     return {
         "found": True,
@@ -241,8 +373,10 @@ def estimate_pose_from_rgb(rgb_uint8: np.ndarray, conf: float = 0.25) -> dict[st
         "width": w,
         "height": h,
         "keypoints": keypoints,
+        "keypoints_z": keypoints_z,
         **geom,
         "backend": backend_name,
+        "depth_backend": depth_backend,
     }
 
 

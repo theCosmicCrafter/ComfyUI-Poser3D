@@ -52,10 +52,11 @@ async def poser3d_post(request):
                 Poser3D.store_node_state(node_id, pose, bg, scene_metadata, control_bundle)
             else:
                 # No node identity — global fallback slot (headless pushes).
-                Poser3D.latest_pose_b64 = pose
-                Poser3D.latest_bg_b64 = bg
-                Poser3D.latest_scene_metadata = scene_metadata
-                Poser3D.latest_control_bundle = Poser3D.normalize_control_bundle(control_bundle)
+                with Poser3D._state_lock:
+                    Poser3D.latest_pose_b64 = pose
+                    Poser3D.latest_bg_b64 = bg
+                    Poser3D.latest_scene_metadata = scene_metadata
+                    Poser3D.latest_control_bundle = Poser3D.normalize_control_bundle(control_bundle)
             return web.json_response({"status": "success", "message": "Images and scene metadata synchronized with node memory"})
         else:
             return web.json_response({"status": "error", "message": "Missing image_base64"}, status=400)
