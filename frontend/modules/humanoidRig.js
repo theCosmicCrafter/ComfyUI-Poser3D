@@ -20,6 +20,34 @@
     });
     const CANONICAL_SLOTS = [...CORE_SLOTS, ...FINGER_SLOTS];
 
+    // Canonical swing-twist joint limits in degrees relative to the captured rest pose.
+    // Flexion is measured around the limb-plane hinge where available; side is
+    // abduction/adduction with sign normalized across left/right sides.
+    const CANONICAL_JOINT_LIMITS = {
+        Spine: { minFlex: -35, maxFlex: 45, minAbduct: -28, maxAbduct: 28, minTwist: -35, maxTwist: 35 },
+        Spine1: { minFlex: -30, maxFlex: 40, minAbduct: -25, maxAbduct: 25, minTwist: -35, maxTwist: 35 },
+        Spine2: { minFlex: -25, maxFlex: 35, minAbduct: -22, maxAbduct: 22, minTwist: -30, maxTwist: 30 },
+        Neck: { minFlex: -45, maxFlex: 50, minAbduct: -35, maxAbduct: 35, minTwist: -50, maxTwist: 50 },
+        Head: { minFlex: -45, maxFlex: 50, minAbduct: -35, maxAbduct: 35, minTwist: -70, maxTwist: 70 },
+        LeftShoulder: { minFlex: -30, maxFlex: 30, minAbduct: -20, maxAbduct: 35, minTwist: -25, maxTwist: 25 },
+        RightShoulder: { minFlex: -30, maxFlex: 30, minAbduct: -20, maxAbduct: 35, minTwist: -25, maxTwist: 25 },
+        LeftArm: { minFlex: -65, maxFlex: 145, minAbduct: -105, maxAbduct: 165, minTwist: -100, maxTwist: 100 },
+        RightArm: { minFlex: -65, maxFlex: 145, minAbduct: -105, maxAbduct: 165, minTwist: -100, maxTwist: 100 },
+        LeftForeArm: { minFlex: -6, maxFlex: 150, minAbduct: -1.5, maxAbduct: 1.5, minTwist: -90, maxTwist: 90, isHinge: true },
+        RightForeArm: { minFlex: -6, maxFlex: 150, minAbduct: -1.5, maxAbduct: 1.5, minTwist: -90, maxTwist: 90, isHinge: true },
+        LeftHand: { minFlex: -80, maxFlex: 80, minAbduct: -55, maxAbduct: 55, minTwist: -45, maxTwist: 45 },
+        RightHand: { minFlex: -80, maxFlex: 80, minAbduct: -55, maxAbduct: 55, minTwist: -45, maxTwist: 45 },
+        LeftUpLeg: { minFlex: -55, maxFlex: 135, minAbduct: -38, maxAbduct: 80, minTwist: -60, maxTwist: 60 },
+        RightUpLeg: { minFlex: -55, maxFlex: 135, minAbduct: -38, maxAbduct: 80, minTwist: -60, maxTwist: 60 },
+        LeftLeg: { minFlex: -6, maxFlex: 152, minAbduct: -1.5, maxAbduct: 1.5, minTwist: -25, maxTwist: 25, isHinge: true },
+        RightLeg: { minFlex: -6, maxFlex: 152, minAbduct: -1.5, maxAbduct: 1.5, minTwist: -25, maxTwist: 25, isHinge: true },
+        LeftFoot: { minFlex: -55, maxFlex: 68, minAbduct: -32, maxAbduct: 32, minTwist: -30, maxTwist: 30 },
+        RightFoot: { minFlex: -55, maxFlex: 68, minAbduct: -32, maxAbduct: 32, minTwist: -30, maxTwist: 30 },
+        LeftToeBase: { minFlex: -45, maxFlex: 65, minAbduct: -15, maxAbduct: 15, minTwist: -15, maxTwist: 15 },
+        RightToeBase: { minFlex: -45, maxFlex: 65, minAbduct: -15, maxAbduct: 15, minTwist: -15, maxTwist: 15 }
+    };
+    Object.setPrototypeOf(CANONICAL_JOINT_LIMITS, null);
+
     const OPENPOSE_TO_CANONICAL = {
         hips: "Hips",
         neck: "Neck",
@@ -498,6 +526,55 @@
         return new THREE.Vector3(0, 1, 0);
     }
 
+    function computeLimbPlaneHingeWorld(slot, slots, forwardWorld, root = null) {
+        let rootSlot = null;
+        let midSlot = null;
+        let endSlot = null;
+        let isKnee = false;
+        if (slot === "LeftArm" || slot === "LeftForeArm") {
+            rootSlot = "LeftArm";
+            midSlot = "LeftForeArm";
+            endSlot = "LeftHand";
+        } else if (slot === "RightArm" || slot === "RightForeArm") {
+            rootSlot = "RightArm";
+            midSlot = "RightForeArm";
+            endSlot = "RightHand";
+        } else if (slot === "LeftUpLeg" || slot === "LeftLeg") {
+            rootSlot = "LeftUpLeg";
+            midSlot = "LeftLeg";
+            endSlot = "LeftFoot";
+            isKnee = true;
+        } else if (slot === "RightUpLeg" || slot === "RightLeg") {
+            rootSlot = "RightUpLeg";
+            midSlot = "RightLeg";
+            endSlot = "RightFoot";
+            isKnee = true;
+        }
+        if (!rootSlot || !slots[rootSlot] || !slots[midSlot] || !slots[endSlot]) return null;
+
+        const rootPos = slots[rootSlot].getWorldPosition(new THREE.Vector3());
+        const midPos = slots[midSlot].getWorldPosition(new THREE.Vector3());
+        const endPos = slots[endSlot].getWorldPosition(new THREE.Vector3());
+        const upperDir = scaleCompensatedWorldDirection(root, rootPos, midPos);
+        const lowerDir = scaleCompensatedWorldDirection(root, midPos, endPos);
+        if (upperDir.lengthSq() < 1e-8 || lowerDir.lengthSq() < 1e-8) return null;
+        upperDir.normalize();
+        lowerDir.normalize();
+
+        const flexTargetDir = isKnee ? forwardWorld.clone().negate() : forwardWorld.clone();
+        const anatomicalReference = new THREE.Vector3().crossVectors(upperDir, flexTargetDir);
+        if (anatomicalReference.lengthSq() < 1e-6) anatomicalReference.set(1, 0, 0);
+        else anatomicalReference.normalize();
+
+        const limbCross = new THREE.Vector3().crossVectors(upperDir, lowerDir);
+        if (limbCross.length() > 0.0087) {
+            limbCross.normalize();
+            if (limbCross.dot(anatomicalReference) < 0) limbCross.negate();
+            return limbCross;
+        }
+        return anatomicalReference;
+    }
+
     function captureLocalTransforms(root) {
         const snapshot = {};
         root.traverse((obj) => {
@@ -637,6 +714,13 @@
                 });
             }
             const restOffset = canonicalRestWorldQuat.clone().invert().multiply(boneRestWorldQuat).normalize();
+            const hingeWorld = computeLimbPlaneHingeWorld(slot, slots, forwardWorld, root);
+            const hingeAxisLocal = hingeWorld
+                ? hingeWorld.clone().applyQuaternion(boneRestWorldQuat.clone().invert()).normalize()
+                : null;
+            const hingeAxisCanonical = hingeWorld
+                ? hingeWorld.clone().applyQuaternion(canonicalRestWorldQuat.clone().invert()).normalize()
+                : null;
             frames[slot] = {
                 slot,
                 canonicalRestWorldQuat,
@@ -644,6 +728,8 @@
                 boneRestWorldQuat,
                 parentRestWorldQuat,
                 childDirWorld,
+                hingeAxisLocal,
+                hingeAxisCanonical,
                 hasNonUniformScale: flags.hasNonUniformScale,
                 hasNegativeScale: flags.hasNegativeScale
             };
@@ -651,6 +737,46 @@
             if (rest) rest.worldQuaternion.copy(boneRestWorldQuat);
         });
         return { frames, scaleAnomalies };
+    }
+
+    function decomposeSwingTwistCanonical(deltaQ, twistAxis, flexAxis) {
+        const u = twistAxis.clone().normalize();
+        const e1 = flexAxis.clone().addScaledVector(u, -flexAxis.dot(u));
+        if (e1.lengthSq() < 1e-6) e1.set(1, 0, 0);
+        e1.normalize();
+        const e2 = new THREE.Vector3().crossVectors(u, e1).normalize();
+
+        const q = deltaQ.clone().normalize();
+        if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+        const projection = q.x * u.x + q.y * u.y + q.z * u.z;
+        const qTwist = new THREE.Quaternion(u.x * projection, u.y * projection, u.z * projection, q.w);
+        if (qTwist.lengthSq() < 1e-10) qTwist.identity();
+        else qTwist.normalize();
+        const qSwing = q.clone().multiply(qTwist.clone().invert()).normalize();
+        if (qSwing.w < 0) qSwing.set(-qSwing.x, -qSwing.y, -qSwing.z, -qSwing.w);
+
+        const twistRad = 2 * Math.atan2(
+            qTwist.x * u.x + qTwist.y * u.y + qTwist.z * u.z,
+            qTwist.w
+        );
+        const swingSinHalf = Math.hypot(qSwing.x, qSwing.y, qSwing.z);
+        const swingRad = 2 * Math.atan2(swingSinHalf, qSwing.w);
+        let flexRad = 0;
+        let sideRad = 0;
+        if (swingSinHalf > 1e-6) {
+            const swingAxis = new THREE.Vector3(
+                qSwing.x / swingSinHalf,
+                qSwing.y / swingSinHalf,
+                qSwing.z / swingSinHalf
+            );
+            flexRad = swingRad * swingAxis.dot(e1);
+            sideRad = swingRad * swingAxis.dot(e2);
+        }
+        return {
+            twistAngleDeg: THREE.MathUtils.radToDeg(twistRad),
+            flexAngleDeg: THREE.MathUtils.radToDeg(flexRad),
+            sideAngleDeg: THREE.MathUtils.radToDeg(sideRad)
+        };
     }
 
     function createRigAdapter(slots, frames) {
@@ -675,12 +801,91 @@
             }
         }
 
+        function evaluateOrClampCanonicalLimit(slot, bone, mutate) {
+            const limit = CANONICAL_JOINT_LIMITS[slot];
+            const frame = frames[slot];
+            if (!limit || !frame || !bone) return false;
+
+            bone.parent?.updateWorldMatrix(true, false);
+            bone.updateWorldMatrix(true, false);
+            const boneWorld = extractWorldRotationQuat(bone, new THREE.Quaternion());
+            const parentWorld = bone.parent
+                ? extractWorldRotationQuat(bone.parent, new THREE.Quaternion())
+                : new THREE.Quaternion();
+
+            const parentWorldDelta = parentWorld.clone()
+                .multiply(frame.parentRestWorldQuat.clone().invert())
+                .normalize();
+            const boneWorldDelta = boneWorld.clone()
+                .multiply(frame.boneRestWorldQuat.clone().invert())
+                .normalize();
+            const relativeWorldDelta = parentWorldDelta.clone().invert()
+                .multiply(boneWorldDelta)
+                .normalize();
+            const canonicalDelta = frame.canonicalRestWorldQuat.clone().invert()
+                .multiply(relativeWorldDelta)
+                .multiply(frame.canonicalRestWorldQuat)
+                .normalize();
+
+            const twistAxis = new THREE.Vector3(0, 1, 0);
+            const flexAxis = limit.isHinge && frame.hingeAxisCanonical
+                ? frame.hingeAxisCanonical.clone()
+                : new THREE.Vector3(1, 0, 0);
+            const angles = decomposeSwingTwistCanonical(canonicalDelta, twistAxis, flexAxis);
+            const sideSign = slot.startsWith("Right") ? 1 : -1;
+            const abductionDeg = angles.sideAngleDeg * sideSign;
+            const clampedFlex = THREE.MathUtils.clamp(angles.flexAngleDeg, limit.minFlex, limit.maxFlex);
+            const clampedAbduction = THREE.MathUtils.clamp(abductionDeg, limit.minAbduct, limit.maxAbduct);
+            const clampedSide = clampedAbduction * sideSign;
+            const clampedTwist = THREE.MathUtils.clamp(angles.twistAngleDeg, limit.minTwist, limit.maxTwist);
+            const epsilon = mutate ? 1e-4 : 1.0;
+            const hitLimit = mutate
+                ? (Math.abs(clampedFlex - angles.flexAngleDeg) > epsilon
+                    || Math.abs(clampedSide - angles.sideAngleDeg) > epsilon
+                    || Math.abs(clampedTwist - angles.twistAngleDeg) > epsilon)
+                : (angles.flexAngleDeg <= limit.minFlex + epsilon
+                    || angles.flexAngleDeg >= limit.maxFlex - epsilon
+                    || abductionDeg <= limit.minAbduct + epsilon
+                    || abductionDeg >= limit.maxAbduct - epsilon
+                    || angles.twistAngleDeg <= limit.minTwist + epsilon
+                    || angles.twistAngleDeg >= limit.maxTwist - epsilon);
+
+            if (mutate && hitLimit) {
+                const u = new THREE.Vector3(0, 1, 0);
+                const e1 = flexAxis.clone().addScaledVector(u, -flexAxis.dot(u));
+                if (e1.lengthSq() < 1e-6) e1.set(1, 0, 0);
+                e1.normalize();
+                const e2 = new THREE.Vector3().crossVectors(u, e1).normalize();
+                const swingVector = new THREE.Vector3()
+                    .addScaledVector(e1, THREE.MathUtils.degToRad(clampedFlex))
+                    .addScaledVector(e2, THREE.MathUtils.degToRad(clampedSide));
+                const swingAngle = swingVector.length();
+                const qSwing = swingAngle > 1e-6
+                    ? new THREE.Quaternion().setFromAxisAngle(swingVector.divideScalar(swingAngle), swingAngle)
+                    : new THREE.Quaternion();
+                const qTwist = new THREE.Quaternion().setFromAxisAngle(u, THREE.MathUtils.degToRad(clampedTwist));
+                const clampedCanonicalDelta = qSwing.multiply(qTwist).normalize();
+                const rebuiltParentDelta = parentWorld.clone()
+                    .multiply(frame.parentRestWorldQuat.clone().invert())
+                    .normalize();
+                const targetCanonicalWorld = rebuiltParentDelta
+                    .multiply(frame.canonicalRestWorldQuat)
+                    .multiply(clampedCanonicalDelta)
+                    .normalize();
+                setBoneFromCanonicalWorldQuaternion(slot, bone, targetCanonicalWorld);
+                bone.updateMatrixWorld(true);
+            }
+            return hitLimit;
+        }
+
         return {
             frames,
             getFrame: (slot) => frames[slot] || null,
             extractWorldRotationQuat,
             getCanonicalWorldQuaternion,
-            setBoneFromCanonicalWorldQuaternion
+            setBoneFromCanonicalWorldQuaternion,
+            clampSlotInCanonicalFrame: (slot, bone) => evaluateOrClampCanonicalLimit(slot, bone, true),
+            isSlotAtCanonicalLimit: (slot, bone) => evaluateOrClampCanonicalLimit(slot, bone, false)
         };
     }
 
@@ -773,6 +978,7 @@
         return {
             root,
             rootRestTransform: captureObjectTransform(root),
+            rootRestMatrixWorld: root.matrixWorld.clone(),
             slots,
             boneToSlot,
             validation,
@@ -804,6 +1010,7 @@
         FINGER_SLOTS,
         CANONICAL_SLOTS,
         OPENPOSE_TO_CANONICAL,
+        CANONICAL_JOINT_LIMITS,
         normalizeBoneName,
         resolveAliasSlot,
         validateRigBones,

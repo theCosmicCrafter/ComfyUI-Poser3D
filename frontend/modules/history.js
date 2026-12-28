@@ -11,6 +11,7 @@ let historyCurrent = null;
 let historyTimer = null;
 let historyApplying = false;
 let historyStartupBaselinePending = true;
+let historyBatchDepth = 0;
 
 function cloneHistoryState(state) {
     return JSON.parse(JSON.stringify(state));
@@ -54,8 +55,26 @@ function captureHistoryState() {
     return cloneHistoryState(state);
 }
 
-function historyStateKey(state) {
-    return JSON.stringify(state);
+function historyStatesEqual(a, b) {
+    if (Object.is(a, b)) return true;
+    if (typeof a === "number" && typeof b === "number") {
+        return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-9;
+    }
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+        for (let index = 0; index < a.length; index++) {
+            if (!historyStatesEqual(a[index], b[index])) return false;
+        }
+        return true;
+    }
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    if (aKeys.length !== bKeys.length) return false;
+    for (const key of aKeys) {
+        if (!Object.prototype.hasOwnProperty.call(b, key) || !historyStatesEqual(a[key], b[key])) return false;
+    }
+    return true;
 }
 
 function updateHistoryButtons() {
@@ -91,7 +110,7 @@ function commitHistory() {
         updateHistoryButtons();
         return false;
     }
-    if (historyStateKey(next) === historyStateKey(historyCurrent)) return false;
+    if (historyStatesEqual(next, historyCurrent)) return false;
     historyPast.push(historyCurrent);
     while (historyPast.length > HISTORY_LIMIT) historyPast.shift();
     historyFuture = [];
@@ -100,8 +119,21 @@ function commitHistory() {
     return true;
 }
 
+function beginHistoryBatch() {
+    historyBatchDepth += 1;
+    clearTimeout(historyTimer);
+    return true;
+}
+
+function endHistoryBatch() {
+    if (historyBatchDepth === 0) return false;
+    historyBatchDepth -= 1;
+    if (historyBatchDepth === 0) commitHistory();
+    return true;
+}
+
 function scheduleHistoryCommit() {
-    if (historyApplying) return;
+    if (historyApplying || historyBatchDepth > 0) return;
     clearTimeout(historyTimer);
     historyTimer = setTimeout(commitHistory, HISTORY_COMMIT_DELAY);
 }
@@ -189,12 +221,15 @@ window.Poser3DHistory = {
     undo: undoHistory,
     redo: redoHistory,
     commit: commitHistory,
+    beginBatch: beginHistoryBatch,
+    endBatch: endHistoryBatch,
     reset: resetHistoryBaseline,
     canUndo: () => historyPast.length > 0,
     canRedo: () => historyFuture.length > 0,
     debugInfo: () => ({
         entries: historyPast.length,
         redoEntries: historyFuture.length,
+        batchDepth: historyBatchDepth,
         containsPortableAssetData: historyContainsAssetData(historyCurrent) || historyPast.some(historyContainsAssetData) || historyFuture.some(historyContainsAssetData)
     })
 };

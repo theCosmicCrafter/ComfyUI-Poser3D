@@ -48,10 +48,17 @@ Bounded safe-for-work tests established these routing recommendations:
 - `openpose_image`: best general-purpose pose control.
 - `depth_image`: valid but weak alone; use as a secondary control.
 - `normal_image`: optional body-volume cue.
+- `line_art_image`: optional edge/line-art cue derived from aligned normals, depth silhouettes, object occlusion boundaries, and depth discontinuities.
 - `color_id_image`: useful silhouette/segment cue for compatible region workflows.
 - `object_masks` and `alpha_mask`: structurally correct for regional prompting and inpainting.
 - `pose_keypoints_json`: useful for structured tooling, but round-tripping is less faithful than direct OpenPose raster control.
 - `control_pack_json`: metadata only; never feed it to diffusion control inputs.
+
+Morph-target/shape-key weights affect the shaded, depth, normal, label, and line-art passes, serialize as normalized object metadata plus exact per-mesh weights, and restore through scene/history state. Control-pass spatial bounds and depth normalization replicate the renderer-selected morph slots for the current weights, including the lower four-slot limit only on meshes actively using authored morph normals.
+
+Proportion controls are browser-regressed for controlled arm/leg/torso length ratios, isolated shoulder widening, head/per-limb thickness changes, adult-child effective scaling, manual pose/hips-position/bone-scale preservation, exact limb lengths under bent poses and thickness edits, grounded-foot behavior during leg-length edits, selective single-bone reset preservation, reset persistence after pose resets, workflow serialization/restoration, undo/redo, object-lock disabling, hidden non-humanoid panels, compact layout, spatial skinning response, legacy scenes without proportion metadata, and clean browser consoles.
+
+Autopose-lite is browser-regressed for support-hull/center-of-mass measurement, overlay visibility and capture exclusion, planted feet during pelvis drags, repeated-solve position/rotation determinism at hips and spine, torso body-follow, one-foot balance correction, contact-pin coexistence, planted-knee pole anchoring, mirrored-limb symmetry/determinism, capped-joint single-pass rotation, proportioned-leg coexistence, real pointer-drag undo/redo transaction shape, hidden/locked object opt-out, and clean browser consoles.
 
 ## Krea pose-control regression
 

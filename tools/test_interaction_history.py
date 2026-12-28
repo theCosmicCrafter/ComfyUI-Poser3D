@@ -1,7 +1,10 @@
 import argparse
 import json
+import math
 
 from playwright.sync_api import sync_playwright
+
+from test_skin_selection import PROBE_HELPER
 
 
 def main():
@@ -18,6 +21,7 @@ def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(base_url + "/poser3d_ui/index.html?interaction-history=1", timeout=90000)
         page.wait_for_load_state("networkidle", timeout=90000)
+        page.evaluate(PROBE_HELPER + "\n0;")
         page.evaluate("""() => {
             const toggle = document.getElementById('autosync-toggle');
             if (toggle?.checked) toggle.click();
@@ -89,9 +93,122 @@ def main():
         assert result["redone_pose"]["object"]["bone_pose"] == result["posed"]["object"]["bone_pose"], result["redone_pose"]
         assert result["redone_pose"]["object"]["pose_label"] == "Walking", result["redone_pose"]
 
-        # Undo the redo back to the neutral baseline, then test object-drag coalescing.
+        # Undo the redo back to the neutral baseline. A slow bone-slider drag then
+        # remains one coherent pose transaction even though input events are sparse.
         page.keyboard.press("Control+z")
         page.wait_for_timeout(200)
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        chest_probe = page.evaluate("() => window.__skinProbe(builtInCharacters()[0], 'Spine2')")
+        assert chest_probe.get("ok"), chest_probe
+        page.mouse.click(chest_probe["x"], chest_probe["y"])
+        page.wait_for_timeout(120)
+        assert page.evaluate("() => window.SkeletonRig.getSelectedBoneName()") == chest_probe["boneName"], chest_probe
+        slider = page.locator("#bcp-slider-x")
+        slider_box = slider.bounding_box()
+        assert slider_box, "bone rotation slider is not visible"
+        start_x = slider_box["x"] + slider_box["width"] / 2
+        start_y = slider_box["y"] + slider_box["height"] / 2
+        rotation_before = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        page.mouse.move(start_x, start_y)
+        page.mouse.down()
+        for step in range(1, 6):
+            page.mouse.move(start_x + slider_box["width"] * 0.18 * step / 5, start_y)
+            page.wait_for_timeout(70)
+        page.mouse.up()
+        page.wait_for_timeout(130)
+        rotation_after = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        assert abs(rotation_after[0] - rotation_before[0]) > 0.15, {"before": rotation_before, "after": rotation_after}
+        page.click("#btn-undo")
+        page.wait_for_timeout(250)
+        rotation_undone = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        slider_undo_error = max(abs(a - b) for a, b in zip(rotation_before, rotation_undone))
+        assert slider_undo_error < 0.015, {
+            "error": slider_undo_error,
+            "before": rotation_before,
+            "after": rotation_after,
+            "undone": rotation_undone,
+        }
+
+        # Switching sliders closes the old gesture but cannot close the new slider's batch.
+        def set_range_value(input_id, value, include_change=False):
+            page.evaluate("""([inputId, value, includeChange]) => {
+                const input = document.getElementById(inputId);
+                input.value = String(value);
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                if (includeChange) input.dispatchEvent(new Event('change', { bubbles: true }));
+            }""", [input_id, value, include_change])
+
+        def fire_input_event(input_id, event_type):
+            page.evaluate("""([inputId, eventType]) => {
+                document.getElementById(inputId).dispatchEvent(new Event(eventType, { bubbles: true }));
+            }""", [input_id, event_type])
+
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        fire_input_event("bcp-slider-x", "pointerdown")
+        set_range_value("bcp-slider-x", 20)
+        page.wait_for_timeout(50)
+        fire_input_event("bcp-slider-y", "pointerdown")
+        fire_input_event("bcp-slider-x", "blur")
+        set_range_value("bcp-slider-y", 20)
+        page.wait_for_timeout(55)
+        set_range_value("bcp-slider-y", 40)
+        page.wait_for_timeout(55)
+        page.evaluate("() => window.dispatchEvent(new Event('pointerup'))")
+        page.wait_for_timeout(60)
+        overlap_debug = page.evaluate("() => window.Poser3DHistory.debugInfo()")
+        assert overlap_debug["entries"] == 2, overlap_debug
+        overlap_rotation = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        assert abs(overlap_rotation[0] - math.radians(20)) < 0.02, overlap_rotation
+        assert abs(overlap_rotation[1] - math.radians(40)) < 0.02, overlap_rotation
+        page.click("#btn-undo")
+        page.wait_for_timeout(250)
+        overlap_undone = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return [bone.rotation.x, bone.rotation.y, bone.rotation.z];
+        }""")
+        assert abs(overlap_undone[0] - math.radians(20)) < 0.02, overlap_undone
+        assert abs(overlap_undone[1]) < 0.015, {"undone": overlap_undone, "before": overlap_rotation}
+
+        # Held keyboard repeats stay in one batch even when change events fire per repeat.
+        page.evaluate("""() => {
+            window.SkeletonRig.resetAll();
+            window.Poser3DHistory.reset();
+        }""")
+        page.wait_for_timeout(80)
+        fire_input_event("bcp-slider-x", "keydown")
+        for value in [10, 20, 30]:
+            set_range_value("bcp-slider-x", value, include_change=True)
+            page.wait_for_timeout(55)
+        fire_input_event("bcp-slider-x", "keyup")
+        page.wait_for_timeout(60)
+        key_debug = page.evaluate("() => window.Poser3DHistory.debugInfo()")
+        assert key_debug["entries"] == 1, key_debug
+        page.click("#btn-undo")
+        page.wait_for_timeout(250)
+        key_undone = page.evaluate("""() => {
+            const bone = builtInCharacters()[0].humanoidRig.getBone('Spine2');
+            return Math.abs(bone.rotation.x);
+        }""")
+        assert key_undone < 0.015, key_undone
+
+        page.evaluate("""() => {
+            window.SkeletonRig.resetAll();
+            window.Poser3DHistory.reset();
+        }""")
+        page.wait_for_timeout(80)
+
         page.evaluate("""() => {
             if (window.SkeletonRig?.isActive() && window.SkeletonRig.isVisible()) window.SkeletonRig.toggle();
         }""")
@@ -121,6 +238,34 @@ def main():
         assert all(abs(a - b) < 0.02 for a, b in zip(undone_position, point["position"])), {
             "expected": point["position"], "actual": undone_position, "drag": result["drag"]
         }
+
+        # Additional touch pointers neither restart nor close the active object-drag batch.
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        multitouch = page.evaluate("""(point) => {
+            const canvas = renderer.domElement;
+            const firePointer = (target, type, pointerId, x, y) => {
+                target.dispatchEvent(new PointerEvent(type, {
+                    bubbles: true,
+                    pointerId,
+                    clientX: x,
+                    clientY: y,
+                    button: 0,
+                    buttons: type === 'pointerup' ? 0 : 1,
+                    isPrimary: pointerId === 1
+                }));
+            };
+            const depth = () => window.Poser3DHistory.debugInfo().batchDepth;
+            firePointer(canvas, 'pointerdown', 1, point.x, point.y);
+            const firstDown = depth();
+            firePointer(canvas, 'pointerdown', 2, point.x + 3, point.y + 2);
+            const secondDown = depth();
+            firePointer(window, 'pointerup', 2, point.x + 3, point.y + 2);
+            const secondUp = depth();
+            firePointer(window, 'pointerup', 1, point.x, point.y);
+            const firstUp = depth();
+            return { firstDown, secondDown, secondUp, firstUp };
+        }""", point)
+        assert multitouch == {"firstDown": 1, "secondDown": 1, "secondUp": 1, "firstUp": 0}, multitouch
 
         # Primitive addition/removal are scene operations and should participate in history.
         primitive_count = page.evaluate("sceneRegistry.filter((item) => item.primitiveType).length")

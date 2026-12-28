@@ -627,7 +627,7 @@ window.Poser3DPrimitives = {
 // ============================================================
 // INSERT GLTF INTO SCENE
 // ============================================================
-function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, storageName = modelName, assetId = null, sourceFileName = null) {
+function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, storageName = modelName, assetId = null, sourceFileName = null, options = {}) {
     const model = gltf.scene;
 
     const box = new THREE.Box3().setFromObject(model);
@@ -669,13 +669,15 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     item.boneMap = item.boneMap || {};
     item.sourceFileName = sourceFileName;
     item.humanoidRig = window.Poser3DHumanoidRig?.build?.(rootGroup, item.boneMap) || null;
+    window.dispatchEvent(new CustomEvent("poser3d:humanoid-rig-changed"));
+    if (item === activeItem) window.Poser3DProportions?.refresh?.(item);
     item.assetReport = inspectLoadedAsset(gltf, rootGroup, assetId, storageName, item.boneMap, sourceFileName);
     applyMaterialModeToItem(item, currentMaterialMode());
     window.Poser3DAnimation?.refreshUI?.();
     window.Poser3DBoneMappingUI?.refreshButton?.();
 
     if (!isFallback) showStatus(`${modelName} loaded!`);
-    markSceneDirty();
+    if (options.markDirty !== false) markSceneDirty();
     return item;
 }
 
@@ -717,12 +719,17 @@ function childSizeTarget() {
     return activeItem?.isPoserCharacter && activeItem.bodyVariant === 'child' ? activeItem : null;
 }
 
+function proportionHeightFactor(item) {
+    const factor = window.Poser3DProportions?.effectiveHeight?.(item?.proportions);
+    return Number.isFinite(factor) && factor > 0 ? factor : 1;
+}
+
 function updateChildSizeControls() {
     if (!childSizeGroup || !childSizeSlider || !childSizeValue) return;
     const target = childSizeTarget();
     childSizeGroup.hidden = !target;
     if (!target) return;
-    const percent = Math.round((target.root.scale.y || 1) * 100);
+    const percent = Math.round(((target.root.scale.y || 1) / proportionHeightFactor(target)) * 100);
     childSizeSlider.value = String(percent);
     childSizeValue.textContent = `${percent}%`;
 }
@@ -735,10 +742,12 @@ function setCharacterUniformScale(item, scale, options = {}) {
     }
     const variant = BODY_VARIANTS[item.bodyVariant] || {};
     const clamped = Math.max(variant.minScale || 0.25, Math.min(variant.maxScale || 2.0, scale));
+    const heightFactor = proportionHeightFactor(item);
+    const nextScale = clamped * heightFactor;
     const baseHalfHeight = item.baseHalfHeight || 0.875;
     const bottomY = item.root.position.y - baseHalfHeight * (item.root.scale.y || 1);
-    item.root.scale.setScalar(clamped);
-    item.root.position.y = bottomY + baseHalfHeight * clamped;
+    item.root.scale.setScalar(nextScale);
+    item.root.position.y = bottomY + baseHalfHeight * nextScale;
     item.root.updateMatrixWorld(true);
     updateChildSizeControls();
     markSceneDirty();
@@ -812,6 +821,11 @@ function applyBonePose(root, bones) {
         if (arrayIsVector(data.scale)) bone.scale.fromArray(data.scale.slice(0, 3));
         applied += 1;
     });
+    const ownerItem = sceneRegistry.find((entry) => entry.root === root);
+    if (ownerItem) {
+        ownerItem.proportionPositionBase = null;
+        ownerItem.proportionScaleBase = null;
+    }
     if (applied) {
         root.updateMatrixWorld(true);
         markSceneDirty();
@@ -854,6 +868,9 @@ function loadBodyVariant(key, pose, options = {}) {
         item.isPoserCharacter = true;
         item.bodyVariant = key;
         item.characterIndex = characterIndex;
+        if (options.proportions && typeof options.proportions === "object") {
+            item.proportions = window.Poser3DProportions?.normalize?.(options.proportions) || { ...options.proportions };
+        }
         currentBodyKey = key;
         if (bodySelector) bodySelector.value = key;
         if (!bodyItem || characterIndex < (bodyItem.characterIndex || 1)) bodyItem = item;
@@ -943,11 +960,12 @@ function replaceCharacterBody(item, key, options = {}) {
         return;
     }
     const pose = captureBonePose(item.root);
+    const proportions = item.proportions ? { ...item.proportions } : null;
     const position = vectorMetadata(item.root.position);
     const scale = vectorMetadata(item.root.scale);
     const crossingChildBoundary = (item.bodyVariant === 'child') !== (key === 'child');
     if (crossingChildBoundary) {
-        const nextScale = BODY_VARIANTS[key].defaultScale || 1;
+        const nextScale = (BODY_VARIANTS[key].defaultScale || 1) * proportionHeightFactor(item);
         const baseHalfHeight = item.baseHalfHeight || 0.875;
         const bottomY = position[1] - baseHalfHeight * (item.root.scale.y || 1);
         position[1] = bottomY + baseHalfHeight * nextScale;
@@ -960,6 +978,7 @@ function replaceCharacterBody(item, key, options = {}) {
         characterIndex: item.characterIndex,
         replaceItem: item,
         existingObjectId: item.id,
+        proportions,
         transform: {
             position,
             quaternion: quaternionMetadata(item.root.quaternion),
@@ -1082,6 +1101,8 @@ let isDragging = false;
 let dragTarget = null;
 let dragVertical = false;
 let verticalGrabOffsetY = 0;
+let dragHistoryBatching = false;
+let dragPointerId = null;
 
 function setMouseFromEvent(e) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -1090,7 +1111,7 @@ function setMouseFromEvent(e) {
 }
 
 window.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || isDragging) return;
 
     // Pose editing owns the pointer while the rig is visible. Use the rig badge's
     // Move object button first; it hides the rig and enables whole-object placement.
@@ -1110,6 +1131,10 @@ window.addEventListener("pointerdown", (e) => {
         dragVertical = e.shiftKey;
         controls.enabled = false;
         dragStartPosition.copy(dragTarget.position);
+        if (window.Poser3DHistory && typeof window.Poser3DHistory.beginBatch === "function") {
+            dragHistoryBatching = window.Poser3DHistory.beginBatch() === true;
+        }
+        dragPointerId = e.pointerId;
 
         if (dragVertical) {
             // Height adjustment uses a vertical plane facing the camera, but only
@@ -1137,17 +1162,26 @@ window.addEventListener("pointerdown", (e) => {
     }
 });
 
-window.addEventListener("pointerup", () => {
+function finishObjectDrag(e) {
     if (!isDragging) return;
+    if (e && typeof e.pointerId !== "undefined" && e.pointerId !== dragPointerId) return;
     isDragging = false;
     dragTarget = null;
     dragVertical = false;
+    dragPointerId = null;
     controls.enabled = true;
     markSceneDirty();
-});
+    if (dragHistoryBatching && window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
+        window.Poser3DHistory.endBatch();
+    }
+    dragHistoryBatching = false;
+}
+
+window.addEventListener("pointerup", finishObjectDrag);
+window.addEventListener("pointercancel", finishObjectDrag);
 
 window.addEventListener("pointermove", (e) => {
-    if (!isDragging || !dragTarget) return;
+    if (!isDragging || !dragTarget || e.pointerId !== dragPointerId) return;
 
     setMouseFromEvent(e);
 

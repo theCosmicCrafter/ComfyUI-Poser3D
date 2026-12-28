@@ -23,13 +23,60 @@
     var gizmoDragChanged = false;
     var skinnedMeshes = [];          // SkinnedMesh objects found in the model
     var originalTransforms = {};     // Original bone pose {boneName: {pos, rot, scl}}
-    var restTransformsByModel = new WeakMap();
+    var originalTransformsByRoot = new WeakMap();
     var isIKEnabled = false;         // Inverse kinematics state
+    var isAnatomicalLimitsEnabled = false;
+    var anatomicalLimitHitBones = new Set();
     var jointToBoneMap = new Map();
     var skeletonRaycaster = new THREE.Raycaster();
     var skeletonMouse = new THREE.Vector2();
     var jointSelectionDown = null;
     var skinPickCycle = null;
+    var directPress = null;
+    var directPlanePoint = new THREE.Vector3();
+    var directTargetWorld = new THREE.Vector3();
+    var poseHistoryGestureOwner = null;
+    var poseHistoryGestureKind = null;
+
+    function endPoseHistoryGesture(owner) {
+        if (!poseHistoryGestureOwner || owner !== poseHistoryGestureOwner) return;
+        if (window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
+            window.Poser3DHistory.endBatch();
+        }
+        poseHistoryGestureOwner = null;
+        poseHistoryGestureKind = null;
+    }
+
+    function beginPoseHistoryGesture(owner, kind) {
+        if (!owner) return;
+        if (owner === poseHistoryGestureOwner && kind === poseHistoryGestureKind) return;
+        if (poseHistoryGestureOwner) endPoseHistoryGesture(poseHistoryGestureOwner);
+        if (!window.Poser3DHistory || typeof window.Poser3DHistory.beginBatch !== "function") return;
+        if (window.Poser3DHistory.beginBatch() === true) {
+            poseHistoryGestureOwner = owner;
+            poseHistoryGestureKind = kind;
+        }
+    }
+
+    function scheduleEndPoseHistoryGesture(owner) {
+        if (!poseHistoryGestureOwner || owner !== poseHistoryGestureOwner) return;
+        setTimeout(function () { endPoseHistoryGesture(owner); }, 0);
+    }
+
+    function bindPoseHistoryGesture(input) {
+        if (!input) return;
+        input.addEventListener("pointerdown", function () { beginPoseHistoryGesture(input, "pointer"); });
+        input.addEventListener("keydown", function () { beginPoseHistoryGesture(input, "key"); });
+        input.addEventListener("keyup", function () { scheduleEndPoseHistoryGesture(input); });
+        input.addEventListener("blur", function () { scheduleEndPoseHistoryGesture(input); });
+    }
+
+    window.addEventListener("pointerup", function () {
+        if (poseHistoryGestureKind === "pointer") scheduleEndPoseHistoryGesture(poseHistoryGestureOwner);
+    }, true);
+    window.addEventListener("pointercancel", function () {
+        if (poseHistoryGestureKind === "pointer") scheduleEndPoseHistoryGesture(poseHistoryGestureOwner);
+    }, true);
 
     var selectedBone = null;           // Primary bone (for single-bone gizmo/UI)
     var selectedBoneB = null;          // Second selected bone (for pair linking)
@@ -71,6 +118,7 @@
     var COLORS = {
         joint: 0xff8c00,
         jointSelected: 0x00ff88,
+        jointLimit: 0xff3355,
         bone: 0x00e5ff,
         ikTarget: 0x00cfff
     };
@@ -105,24 +153,21 @@
      * Also save boneInverse to ensure the skinning rest pose is correct.
      */
     function saveOriginalTransforms(bones, object3D) {
-        if (object3D && restTransformsByModel.has(object3D)) {
-            originalTransforms = restTransformsByModel.get(object3D);
-            skinnedMeshes.forEach(function (mesh) {
-                if (mesh.skeleton) mesh.skeleton.update();
+        var cached = object3D ? originalTransformsByRoot.get(object3D) : null;
+        if (cached) {
+            originalTransforms = cached;
+        } else {
+            originalTransforms = {};
+            bones.forEach(function (bone) {
+                originalTransforms[bone.uuid] = {
+                    px: bone.position.x, py: bone.position.y, pz: bone.position.z,
+                    rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
+                    order: bone.rotation.order || "XYZ",
+                    sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
+                };
             });
-            return;
+            if (object3D) originalTransformsByRoot.set(object3D, originalTransforms);
         }
-        originalTransforms = {};
-        bones.forEach(function (bone) {
-            originalTransforms[bone.uuid] = {
-                px: bone.position.x, py: bone.position.y, pz: bone.position.z,
-                rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
-                order: bone.rotation.order || "XYZ",
-                sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
-            };
-        });
-        if (object3D) restTransformsByModel.set(object3D, originalTransforms);
-
         // GLB inverse-bind matrices are authoritative; only refresh GPU matrices.
         skinnedMeshes.forEach(function (mesh) {
             if (mesh.skeleton) mesh.skeleton.update();
@@ -270,6 +315,8 @@
         // Synchronize the visual positions of IK targets
         syncIKTargets();
 
+        refreshJointLimitFeedback();
+
         // Mesh deformation: update the skeleton in the render loop
         // This ensures the GPU receives updated boneMatrices every frame
         forceSkeletonUpdate();
@@ -303,11 +350,67 @@
         });
     }
 
+    function refreshJointLimitFeedback() {
+        jointHelpers.forEach(function (sphere) {
+            var bone = jointToBoneMap.get(sphere);
+            if (!bone) return;
+            if (isAnatomicalLimitsEnabled && anatomicalLimitHitBones.has(bone.uuid)) {
+                sphere.material.color.setHex(COLORS.jointLimit);
+            } else if (selectedBonesGroup.indexOf(bone) !== -1 || bone === selectedBone) {
+                sphere.material.color.setHex(COLORS.jointSelected);
+            } else if (bone === selectedBoneB) {
+                sphere.material.color.setHex(BONE_B_COLOR);
+            } else {
+                sphere.material.color.setHex(COLORS.joint);
+            }
+        });
+    }
+
+    function applyAnatomicalLimits() {
+        anatomicalLimitHitBones.clear();
+        if (!isAnatomicalLimitsEnabled || typeof sceneRegistry === "undefined" || !Array.isArray(sceneRegistry)) {
+            refreshJointLimitFeedback();
+            return anatomicalLimitHitBones;
+        }
+        sceneRegistry.forEach(function (item) {
+            if (!item || item.locked === true) return;
+            var rig = item.humanoidRig;
+            var adapter = rig && rig.adapter;
+            if (!adapter || typeof adapter.clampSlotInCanonicalFrame !== "function") return;
+            Object.keys(rig.frames || {}).forEach(function (slot) {
+                var bone = rig.getBone(slot);
+                if (!bone) return;
+                adapter.clampSlotInCanonicalFrame(slot, bone);
+            });
+            item.root?.updateMatrixWorld?.(true);
+            Object.keys(rig.frames || {}).forEach(function (slot) {
+                var bone = rig.getBone(slot);
+                if (bone && adapter.isSlotAtCanonicalLimit?.(slot, bone)) anatomicalLimitHitBones.add(bone.uuid);
+            });
+        });
+        refreshJointLimitFeedback();
+        return anatomicalLimitHitBones;
+    }
+
+    function setAnatomicalLimitsEnabled(enabled) {
+        isAnatomicalLimitsEnabled = enabled === true;
+        var anatomicalToggle = document.getElementById("anatomical-limits-toggle");
+        if (anatomicalToggle) anatomicalToggle.checked = isAnatomicalLimitsEnabled;
+        applyAnatomicalLimits();
+        if (typeof showStatus === "function") {
+            showStatus(isAnatomicalLimitsEnabled
+                ? "Joint limits on — red joints are at an anatomical limit"
+                : "Joint limits off");
+        }
+        if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
+    }
+
     /**
      * Called after any manual slider/gizmo/reset change.
      * Propagate transformations through the bone hierarchy and deform the mesh.
      */
     function propagateBoneChange() {
+        applyAnatomicalLimits();
         if (selectedBone) {
             // Propagate downward from the changed bone
             selectedBone.updateMatrixWorld(true);
@@ -613,6 +716,10 @@
             if (hits.length > 0) {
                 ikDragTarget = hits[0].object;
                 isDragging = true;
+                var dragChain = ikChains[ikDragTarget.userData.ikChainIdx];
+                if (dragChain && window.Poser3DIKHardening?.createPolePlaneStabilizer) {
+                    dragChain.poleStabilizer = window.Poser3DIKHardening.createPolePlaneStabilizer();
+                }
                 isDraggingGizmo = true; // Disable orbit controls
                 controls.enabled = false;
 
@@ -639,7 +746,9 @@
                 // Solve IK for the corresponding chain
                 var ci = ikDragTarget.userData.ikChainIdx;
                 if (ci !== undefined && ikChains[ci]) {
-                    solveDynamicIK(ikChains[ci].effector, pt, ikChains[ci].links.length, 12);
+                    solveDynamicIK(ikChains[ci].effector, pt, ikChains[ci].links.length, 12, {
+                        poleStabilizer: ikChains[ci].poleStabilizer || null
+                    });
                     propagateBoneChange();
                     updateSlidersFromBone();
                 }
@@ -694,8 +803,52 @@
         }
     }
 
-    function solveAnalyticDynamicIK(effectorBone, target, lowerBone, upperBone) {
+    function solveAnalyticDynamicIK(effectorBone, target, lowerBone, upperBone, solveOptions) {
         if (!effectorBone || !target || !lowerBone || !upperBone) return { ok: false, method: "analytic", error: Infinity };
+        if (window.Poser3DIKHardening?.solveTwoBoneIK) {
+            var hardenedOwner = sceneItemForBone(effectorBone);
+            var hardenedRootPos = upperBone.getWorldPosition(new THREE.Vector3());
+            var hardenedMidPos = lowerBone.getWorldPosition(new THREE.Vector3());
+            var hardenedEndPos = effectorBone.getWorldPosition(new THREE.Vector3());
+            var hardenedUpperLength = hardenedRootPos.distanceTo(hardenedMidPos);
+            var hardenedLowerLength = hardenedMidPos.distanceTo(hardenedEndPos);
+            var hardenedToTarget = target.clone().sub(hardenedRootPos);
+            var hardenedRequestedDistance = hardenedToTarget.length();
+            if (hardenedUpperLength >= 1e-7 && hardenedLowerLength >= 1e-7 && hardenedRequestedDistance >= 1e-8) {
+                var dynamicPole = window.Poser3DIKHardening.currentPoleDirection(hardenedRootPos, hardenedMidPos, hardenedEndPos);
+                var hardenedResult = window.Poser3DIKHardening.solveTwoBoneIK(
+                    upperBone,
+                    lowerBone,
+                    effectorBone,
+                    target,
+                    dynamicPole,
+                    {
+                        humanoidRig: hardenedOwner?.humanoidRig || null,
+                        updateRoot: hardenedOwner?.root || upperBone,
+                        poleStabilizer: solveOptions?.poleStabilizer || null,
+                        effectorWorldQuat: solveOptions?.effectorWorldQuat || null,
+                        anatomicalLimits: solveOptions?.anatomicalLimits === true,
+                        limitHitBones: solveOptions?.limitHitBones || null
+                    }
+                );
+                effectorBone.updateMatrixWorld(true);
+                hardenedEndPos = effectorBone.getWorldPosition(new THREE.Vector3());
+                var hardenedSolvedDistance = THREE.MathUtils.clamp(
+                    hardenedRequestedDistance,
+                    Math.abs(hardenedUpperLength - hardenedLowerLength) + 1e-5,
+                    hardenedUpperLength + hardenedLowerLength - 1e-5
+                );
+                return {
+                    ok: hardenedResult.ok && hardenedResult.error < Math.max(0.002, hardenedSolvedDistance * 0.002),
+                    method: "analytic",
+                    error: hardenedResult.error,
+                    target_error: hardenedEndPos.distanceTo(target),
+                    clamped: Math.abs(hardenedSolvedDistance - hardenedRequestedDistance) > 1e-6,
+                    reach: hardenedSolvedDistance,
+                    canonical: hardenedResult.canonical
+                };
+            }
+        }
         var rootPos = upperBone.getWorldPosition(new THREE.Vector3());
         var midPos = lowerBone.getWorldPosition(new THREE.Vector3());
         var endPos = effectorBone.getWorldPosition(new THREE.Vector3());
@@ -731,7 +884,7 @@
         };
     }
 
-    function solveDynamicIK(effectorBone, targetPosition, chainLength, iterations) {
+    function solveDynamicIK(effectorBone, targetPosition, chainLength, iterations, solveOptions) {
         if (!effectorBone || !effectorBone.parent) return { ok: false, method: "none", error: Infinity };
         
         chainLength = chainLength || 2;
@@ -751,8 +904,12 @@
         rotationSnapshot.push([effectorBone, effectorBone.quaternion.clone()]);
         var analyticResult = null;
         if (chain.length >= 2) {
-            analyticResult = solveAnalyticDynamicIK(effectorBone, target, chain[0], chain[1]);
-            if (analyticResult.ok) return analyticResult;
+            var analyticOptions = Object.assign({}, solveOptions || {}, {
+                anatomicalLimits: isAnatomicalLimitsEnabled,
+                limitHitBones: anatomicalLimitHitBones
+            });
+            analyticResult = solveAnalyticDynamicIK(effectorBone, target, chain[0], chain[1], analyticOptions);
+            if (analyticResult.ok || (analyticOptions.anatomicalLimits && Number.isFinite(analyticResult.error))) return analyticResult;
             rotationSnapshot.forEach(function (entry) {
                 entry[0].quaternion.copy(entry[1]);
                 entry[0].updateMatrixWorld(true);
@@ -775,21 +932,44 @@
                 effectorPos.setFromMatrixPosition(effectorBone.matrixWorld);
                 jointPos.setFromMatrixPosition(joint.matrixWorld);
 
-                vEffector.subVectors(effectorPos, jointPos).normalize();
-                vTarget.subVectors(target, jointPos).normalize();
+                vEffector.subVectors(effectorPos, jointPos);
+                vTarget.subVectors(target, jointPos);
+                if (vEffector.lengthSq() < 1e-12 || vTarget.lengthSq() < 1e-12) continue;
+                vEffector.normalize();
+                vTarget.normalize();
 
                 var angle = vEffector.angleTo(vTarget);
                 if (angle > 0.0001) {
-                    axis.crossVectors(vEffector, vTarget).normalize();
+                    axis.crossVectors(vEffector, vTarget);
+                    if (axis.lengthSq() < 1e-12) continue;
+                    axis.normalize();
                     var invRot = joint.parent
                         ? joint.parent.matrixWorld.clone().extractRotation(joint.parent.matrixWorld).invert()
                         : new THREE.Matrix4();
                     axis.transformDirection(invRot);
+                    if (axis.lengthSq() < 1e-12) continue;
+                    axis.normalize();
                     var step = Math.min(angle, 0.5);
-                    q.setFromAxisAngle(axis, step);
-                    joint.quaternion.multiplyQuaternions(q, joint.quaternion);
+                    q.setFromAxisAngle(axis, step).normalize();
+                    joint.quaternion.multiplyQuaternions(q, joint.quaternion).normalize();
                     joint.updateMatrixWorld(true);
                 }
+            }
+        }
+        if (isAnatomicalLimitsEnabled) {
+            var limitOwner = sceneItemForBone(effectorBone);
+            var limitRig = limitOwner && limitOwner.humanoidRig;
+            var limitAdapter = limitRig && limitRig.adapter;
+            if (limitAdapter && typeof limitAdapter.clampSlotInCanonicalFrame === "function") {
+                var limitSlots = Object.keys(limitRig.frames || {});
+                chain.concat([effectorBone]).forEach(function (bone) {
+                    var slot = limitSlots.find(function (candidate) {
+                        return limitRig.getBone(candidate) === bone;
+                    });
+                    if (!slot) return;
+                    if (limitAdapter.clampSlotInCanonicalFrame(slot, bone)) anatomicalLimitHitBones.add(bone.uuid);
+                });
+                if (limitOwner.root && limitOwner.root.updateMatrixWorld) limitOwner.root.updateMatrixWorld(true);
             }
         }
         effectorBone.updateMatrixWorld(true);
@@ -963,15 +1143,18 @@
         }).join("|");
     }
 
-    function handleSkinSelection(event) {
-        if (!window.Poser3DSkinSelection) return false;
+    function skinResultsForEvent(event) {
+        if (!window.Poser3DSkinSelection) return [];
 
         var rect = renderer.domElement.getBoundingClientRect();
         skeletonMouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         skeletonMouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
         skeletonRaycaster.setFromCamera(skeletonMouse, camera);
+        return window.Poser3DSkinSelection.pickAllBonesBySkinWeights(skeletonRaycaster, skinSelectionTargets());
+    }
 
-        var results = window.Poser3DSkinSelection.pickAllBonesBySkinWeights(skeletonRaycaster, skinSelectionTargets());
+    function handleSkinSelection(event) {
+        var results = skinResultsForEvent(event);
         if (!results.length) {
             skinPickCycle = null;
             return false;
@@ -1006,6 +1189,136 @@
             selectBone(bone, null);
         }
         return true;
+    }
+
+
+    function ikTargetBlocksDirectPress() {
+        if (!isIKEnabled || !ikTargets.length) return false;
+        return skeletonRaycaster.intersectObjects(ikTargets, false).length > 0;
+    }
+
+    function transformGizmoBlocksDirectPress() {
+        if (!transformCtrl || !transformCtrl.enabled || !transformCtrl.visible || !transformCtrl.object) return false;
+        var picker = transformCtrl._gizmo && transformCtrl._gizmo.picker && transformCtrl._gizmo.picker[transformCtrl.mode];
+        if (!picker) return false;
+        return skeletonRaycaster.intersectObject(picker, true).some(function (hit) {
+            return hit.object.visible;
+        });
+    }
+
+    function beginDirectPress(event) {
+        if (!window.Poser3DDirectPose || event.shiftKey) return null;
+        if ((isDraggingGizmo || (transformCtrl && transformCtrl.dragging)) || ikDragTarget) return null;
+
+        var results = skinResultsForEvent(event);
+        if (!results.length || ikTargetBlocksDirectPress() || transformGizmoBlocksDirectPress()) return null;
+        var chosen = results[0];
+        var bone = chosen.bone;
+        var item = chosen.target.item;
+        var rig = chosen.target.humanoidRig;
+        if (!bone || !bone.isBone || !item || item.locked === true || !rig) return null;
+
+        var descriptor = window.Poser3DDirectPose.resolveChain(rig, bone);
+        if (!descriptor) return null;
+        var startTargetWorld = new THREE.Vector3();
+        var anchorWorld = new THREE.Vector3();
+        if (!window.Poser3DDirectPose.computeTargetAndAnchor(rig, descriptor, startTargetWorld, anchorWorld)) {
+            return null;
+        }
+
+        var dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+            camera.getWorldDirection(new THREE.Vector3()).normalize(),
+            startTargetWorld
+        );
+        var grabOffsetWorld = new THREE.Vector3();
+        if (skeletonRaycaster.ray.intersectPlane(dragPlane, directPlanePoint)) {
+            grabOffsetWorld.copy(startTargetWorld).sub(directPlanePoint);
+        }
+
+        var poseSnapshot = window.Poser3DDirectPose.capturePose(item.root);
+        var historyBatching = false;
+        if (window.Poser3DHistory && typeof window.Poser3DHistory.beginBatch === "function") {
+            historyBatching = window.Poser3DHistory.beginBatch() === true;
+        }
+        if (item !== activeItem && typeof setActiveItem === "function") setActiveItem(item);
+        if (bone !== selectedBone) selectBone(bone, null);
+        var transformWasEnabled = transformCtrl ? transformCtrl.enabled : false;
+        if (transformCtrl) transformCtrl.enabled = false;
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture?.(event.pointerId);
+        return {
+            pointerId: event.pointerId,
+            startClientX: event.clientX,
+            startClientY: event.clientY,
+            active: false,
+            changed: false,
+            item,
+            root: item.root,
+            humanoidRig: rig,
+            descriptor,
+            poseSnapshot,
+            startTargetWorld,
+            anchorWorld,
+            dragPlane,
+            grabOffsetWorld,
+            historyBatching,
+            transformWasEnabled
+        };
+    }
+
+    function updateDirectPress(event) {
+        if (!directPress || directPress.pointerId !== event.pointerId) return;
+        if (!directPress.active &&
+                Math.hypot(event.clientX - directPress.startClientX, event.clientY - directPress.startClientY) <= 4) {
+            return;
+        }
+        directPress.active = true;
+        skinPickCycle = null;
+
+        var rect = renderer.domElement.getBoundingClientRect();
+        skeletonMouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        skeletonMouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        skeletonRaycaster.setFromCamera(skeletonMouse, camera);
+        if (!skeletonRaycaster.ray.intersectPlane(directPress.dragPlane, directPlanePoint)) return;
+
+        directTargetWorld.copy(directPlanePoint).add(directPress.grabOffsetWorld);
+        var solved = window.Poser3DDirectPose.solveFrame(directPress, directTargetWorld, {
+            mirrorMode: isMirrorEnabled
+        });
+        if (!solved) return;
+
+        if (window.Poser3DConstraints && typeof window.Poser3DConstraints.apply === "function") {
+            window.Poser3DConstraints.apply();
+        }
+        propagateBoneChange();
+        updateSlidersFromBone();
+        syncIKTargets();
+        directPress.changed = true;
+        event.preventDefault();
+    }
+
+    function finishDirectPress(event, cancelled) {
+        if (!directPress) return false;
+        var wasActive = directPress.active;
+        if (cancelled && wasActive) {
+            window.Poser3DDirectPose.restorePose(directPress.poseSnapshot);
+            propagateBoneChange();
+        }
+        if (directPress.historyBatching && window.Poser3DHistory && typeof window.Poser3DHistory.endBatch === "function") {
+            window.Poser3DHistory.endBatch();
+        }
+        try {
+            renderer.domElement.releasePointerCapture?.(directPress.pointerId);
+        } catch (error) {
+            // Pointer capture may already be released by the browser.
+        }
+        if (!cancelled && directPress.changed && directPress.descriptor && directPress.descriptor.kind === "finger") {
+            invalidateAdvancedHandBaselines();
+        }
+        if (transformCtrl && directPress.transformWasEnabled) transformCtrl.enabled = true;
+        directPress = null;
+        controls.enabled = true;
+        return wasActive;
     }
 
     // ============================================================
@@ -1161,11 +1474,14 @@
             isDraggingGizmo = true;
             gizmoDragChanged = false;
             controls.enabled = false;
+            beginPoseHistoryGesture(transformCtrl, "pointer");
         });
 
         transformCtrl.addEventListener("mouseUp", function () {
             isDraggingGizmo = false;
             controls.enabled = true;
+            if (gizmoDragChanged && isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
+            scheduleEndPoseHistoryGesture(transformCtrl);
         });
 
         transformCtrl.addEventListener("change", function () {
@@ -1237,24 +1553,37 @@
             if (event.button !== 0) return;
             if (!isSkelVisualEnabled) {
                 jointSelectionDown = null;
+                directPress = null;
                 return;
             }
+            if (directPress) return;
             jointSelectionDown = {
                 pointerId: event.pointerId,
                 x: event.clientX,
                 y: event.clientY
             };
+            directPress = beginDirectPress(event);
+        });
+
+        renderer.domElement.addEventListener("pointermove", function (event) {
+            updateDirectPress(event);
         });
 
         renderer.domElement.addEventListener("pointerup", function (event) {
             if (event.button !== 0) return;
+            var directWasActive = finishDirectPress(event, false);
             var down = jointSelectionDown;
             jointSelectionDown = null;
+            if (directWasActive) return;
             if (!down || down.pointerId !== event.pointerId) return;
             if (!isSkelVisualEnabled) return;
             if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) return;
             if ((isDraggingGizmo && gizmoDragChanged) || ikDragTarget) return;
             onSkeletonMouseDown(event);
+        });
+
+        renderer.domElement.addEventListener("pointercancel", function (event) {
+            finishDirectPress(event, true);
         });
 
         // Reset safeguard so the gizmo does not block selection
@@ -1634,6 +1963,7 @@
         sx.addEventListener("input", makeSliderHandler("bcp-slider-x"));
         sy.addEventListener("input", makeSliderHandler("bcp-slider-y"));
         sz.addEventListener("input", makeSliderHandler("bcp-slider-z"));
+        [sx, sy, sz].forEach(bindPoseHistoryGesture);
 
         // Block orbit/drag while using sliders
         [sx, sy, sz].forEach(function (sl) {
@@ -1906,6 +2236,7 @@
             applyToSecondaryBone(vx, vy, vz);
         }
 
+        if (isAdvancedHandBone(selectedBone) || (isBoneLinkEnabled && isAdvancedHandBone(selectedBoneB))) invalidateAdvancedHandBaselines();
         propagateBoneChange();
     }
 
@@ -2168,6 +2499,7 @@
      * Reset bone B to the saved original pose.
      */
     function resetBoneB() {
+        const alignMeshToFloor = shouldAlignMeshAfterReset(selectedBoneB);
         if (!selectedBoneB) {
             if (typeof showStatus === "function") showStatus("No bone B selected", "error");
             return;
@@ -2182,6 +2514,7 @@
             selectedBoneB.rotation.set(0, 0, 0);
             selectedBoneB.scale.set(1, 1, 1);
         }
+        reapplyActiveProportions(selectedBoneB, alignMeshToFloor);
         selectedBoneB.updateMatrixWorld(true);
         propagateBoneChange();
         if (typeof showStatus === "function") showStatus("Bone B reset");
@@ -2237,7 +2570,45 @@
     // RESET — Restore original pose
     // ============================================================
 
+    const GROUNDING_CANONICAL_SLOTS = new Set([
+        "Hips",
+        "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
+        "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"
+    ]);
+
+    function resetAffectsGrounding(bones) {
+        const rig = activeItem?.humanoidRig;
+        if (!rig) return false;
+        const groundingChain = new Set();
+        ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"].forEach((slot) => {
+            let bone = rig.getBone(slot);
+            while (bone?.isBone) {
+                groundingChain.add(bone.uuid);
+                bone = bone.parent;
+            }
+        });
+        const resetBones = Array.isArray(bones) ? bones : [bones];
+        return resetBones.filter(Boolean).some((bone) => {
+            const slot = rig.boneToSlot?.get(bone);
+            return GROUNDING_CANONICAL_SLOTS.has(slot) || groundingChain.has(bone.uuid);
+        });
+    }
+
+    function shouldAlignMeshAfterReset(bones) {
+        return window.Poser3DProportions?.isGrounded?.(activeItem) === true && resetAffectsGrounding(bones);
+    }
+
+    function reapplyActiveProportions(resetBone = null, alignMeshToFloor = false) {
+        if (typeof activeItem === "undefined" || !activeItem) return;
+        if (!window.Poser3DProportions?.isCustomized?.(activeItem)) return;
+        const options = { force: true, markDirty: false, preserveManualPositions: resetBone !== null, groundFeet: false, alignMeshToFloor };
+        const resetSlot = resetBone ? activeItem.humanoidRig?.boneToSlot?.get(resetBone) : null;
+        if (resetSlot) options.excludeManualSlots = [resetSlot];
+        window.Poser3DProportions.apply(activeItem, {}, options);
+    }
+
     function resetSelectedBone() {
+        const alignMeshToFloor = shouldAlignMeshAfterReset(selectedBone);
         if (!selectedBone) return;
         var orig = originalTransforms[selectedBone.uuid];
         if (orig) {
@@ -2249,12 +2620,15 @@
             selectedBone.rotation.set(0, 0, 0);
             selectedBone.scale.set(1, 1, 1);
         }
+        if (isAdvancedHandBone(selectedBone)) invalidateAdvancedHandBaselines();
+        reapplyActiveProportions(selectedBone, alignMeshToFloor);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("Bone reset");
     }
 
     function resetAllBones() {
+        const alignMeshToFloor = shouldAlignMeshAfterReset(skeletonBones);
         skeletonBones.forEach(function (bone) {
             var orig = originalTransforms[bone.uuid];
             if (orig) {
@@ -2263,6 +2637,8 @@
                 bone.scale.set(orig.sx, orig.sy, orig.sz);
             }
         });
+        invalidateAdvancedHandBaselines();
+        reapplyActiveProportions(null, alignMeshToFloor);
         propagateBoneChange();
         updateSlidersFromBone();
         if (typeof showStatus === "function") showStatus("All bones reset");
@@ -2494,6 +2870,21 @@
     }
 
     function solveTwoBoneIK(upperBone, lowerBone, effectorBone, targetPosition, poleDirection) {
+        if (window.Poser3DIKHardening?.solveTwoBoneIK) {
+            var ownerItem = sceneItemForBone(effectorBone);
+            var hardenedResult = window.Poser3DIKHardening.solveTwoBoneIK(
+                upperBone,
+                lowerBone,
+                effectorBone,
+                targetPosition,
+                poleDirection,
+                {
+                    humanoidRig: ownerItem?.humanoidRig || null,
+                    updateRoot: ownerItem?.root || upperBone
+                }
+            );
+            return hardenedResult.ok;
+        }
         if (!upperBone || !lowerBone || !effectorBone) return false;
         upperBone.updateMatrixWorld(true);
         lowerBone.updateMatrixWorld(true);
@@ -2865,9 +3256,189 @@
             return false;
         }
         if (currentModel) currentModel.updateMatrixWorld(true);
+        invalidateAdvancedHandBaselines();
         propagateBoneChange();
         if (typeof showStatus === "function") showStatus("Hand preset '" + presetName + "' applied");
         return true;
+    }
+
+    var advancedHandStatesByRoot = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    var fallbackAdvancedHandStates = null;
+
+    function freshAdvancedHandStates() {
+        var controller = window.Poser3DHandRigController;
+        return {
+            left: controller ? controller.createDefaultHandState() : { curl: {}, spread: {}, palmSpread: 0 },
+            right: controller ? controller.createDefaultHandState() : { curl: {}, spread: {}, palmSpread: 0 }
+        };
+    }
+
+    function advancedHandStates() {
+        var key = (typeof activeItem !== "undefined" && activeItem && (activeItem.root || activeItem.object)) || currentModel;
+        if (!key || !advancedHandStatesByRoot) {
+            if (!fallbackAdvancedHandStates) fallbackAdvancedHandStates = freshAdvancedHandStates();
+            return fallbackAdvancedHandStates;
+        }
+        var states = advancedHandStatesByRoot.get(key);
+        if (!states) {
+            states = freshAdvancedHandStates();
+            advancedHandStatesByRoot.set(key, states);
+        }
+        return states;
+    }
+
+    var advancedHandBaselinesByRoot = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    var fallbackAdvancedHandBaselines = null;
+
+    function advancedHandRootKey() {
+        return (typeof activeItem !== "undefined" && activeItem && (activeItem.root || activeItem.object)) || currentModel || null;
+    }
+
+    function advancedHandBaselineStore(create) {
+        var key = advancedHandRootKey();
+        if (!key || !advancedHandBaselinesByRoot) {
+            if (!fallbackAdvancedHandBaselines && create) fallbackAdvancedHandBaselines = { left: null, right: null };
+            return fallbackAdvancedHandBaselines;
+        }
+        var store = advancedHandBaselinesByRoot.get(key);
+        if (!store && create) {
+            store = { left: null, right: null };
+            advancedHandBaselinesByRoot.set(key, store);
+        }
+        return store || null;
+    }
+
+    function resetAdvancedHandStateValues() {
+        var states = advancedHandStates();
+        var fresh = freshAdvancedHandStates();
+        ["left", "right"].forEach(function (handSide) {
+            states[handSide].palmSpread = 0;
+            Object.keys(fresh[handSide].curl).forEach(function (finger) {
+                states[handSide].curl[finger] = fresh[handSide].curl[finger];
+                states[handSide].spread[finger] = fresh[handSide].spread[finger];
+            });
+        });
+        ["hand-state-curl", "hand-state-spread", "hand-state-palm"].forEach(function (id) {
+            var input = document.getElementById(id);
+            if (input) input.value = "0";
+        });
+    }
+
+    function invalidateAdvancedHandBaselines() {
+        var key = advancedHandRootKey();
+        if (key && advancedHandBaselinesByRoot) advancedHandBaselinesByRoot.delete(key);
+        fallbackAdvancedHandBaselines = null;
+        resetAdvancedHandStateValues();
+    }
+
+    function isAdvancedHandBone(bone) {
+        var rig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
+        var slot = bone && rig && rig.boneToSlot ? rig.boneToSlot.get(bone) : null;
+        if (slot) return /^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)[123]$/.test(slot);
+        return /^(left|right)hand(thumb|index|middle|ring|pinky)[123]$/i.test(bone && bone.name || "");
+    }
+
+    function captureAdvancedHandBaseline(rig, side) {
+        var controller = window.Poser3DHandRigController;
+        var prefix = side === "left" ? "LeftHand" : "RightHand";
+        var fingerPattern = new RegExp("^" + prefix + "(Thumb|Index|Middle|Ring|Pinky)[123]$");
+        var baselines = new Map();
+        Object.keys(rig.slots || {}).forEach(function (slot) {
+            if (!fingerPattern.test(slot)) return;
+            var bone = rig.getBone(slot);
+            if (bone) baselines.set(bone.uuid, bone.quaternion.clone());
+        });
+        if (controller && controller.resolvePalmRayBones) {
+            var palmRays = controller.resolvePalmRayBones(rig, side).bones;
+            Object.keys(palmRays).forEach(function (ray) {
+                var bone = palmRays[ray];
+                if (bone) baselines.set(bone.uuid, bone.quaternion.clone());
+            });
+        }
+        return { quats: baselines, startPalmSpread: 0 };
+    }
+
+    function advancedFingerStateActive(state) {
+        var controller = window.Poser3DHandRigController;
+        var fingers = controller ? controller.FINGER_NAMES : HAND_FINGERS;
+        return fingers.some(function (finger) {
+            return Math.abs((state.curl && state.curl[finger]) || 0) > 1e-8
+                || Math.abs((state.spread && state.spread[finger]) || 0) > 1e-8;
+        });
+    }
+
+    function mergeAdvancedHandState(state, update) {
+        if (!state || !update) return state;
+        var controller = window.Poser3DHandRigController;
+        var fingers = controller ? controller.FINGER_NAMES : HAND_FINGERS;
+        if (update.curl && typeof update.curl === "object") {
+            fingers.forEach(function (finger) {
+                if (Number.isFinite(Number(update.curl[finger]))) {
+                    state.curl[finger] = THREE.MathUtils.clamp(Number(update.curl[finger]), 0, 1);
+                }
+            });
+        }
+        if (update.spread && typeof update.spread === "object") {
+            fingers.forEach(function (finger) {
+                if (Number.isFinite(Number(update.spread[finger]))) {
+                    state.spread[finger] = THREE.MathUtils.clamp(Number(update.spread[finger]), -1, 1);
+                }
+            });
+        }
+        if (Number.isFinite(Number(update.palmSpread))) {
+            state.palmSpread = THREE.MathUtils.clamp(Number(update.palmSpread), -1, 1);
+        }
+        return state;
+    }
+
+    function applyAdvancedHandState(side, update) {
+        if (lockedObjectBlocked()) return { ok: false, applied: 0, reason: "object-locked" };
+        var controller = window.Poser3DHandRigController;
+        var rig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
+        if (!controller || !rig || !rig.hasFingers) {
+            if (typeof showStatus === "function") showStatus("No compatible canonical finger rig found", "error");
+            return { ok: false, applied: 0, reason: "no-finger-rig" };
+        }
+        var states = advancedHandStates();
+        var baselineStore = advancedHandBaselineStore(true);
+        var sides = side === "left" || side === "right" ? [side] : ["left", "right"];
+        var applied = 0;
+        sides.forEach(function (handSide) {
+            var inactivePalmState = Math.abs(states[handSide].palmSpread || 0) < 1e-8
+                && !advancedFingerStateActive(states[handSide]);
+            if (!baselineStore[handSide] || inactivePalmState) {
+                baselineStore[handSide] = captureAdvancedHandBaseline(rig, handSide);
+                baselineStore[handSide].startPalmSpread = states[handSide].palmSpread || 0;
+            }
+            mergeAdvancedHandState(states[handSide], update || {});
+            var result;
+            if (!advancedFingerStateActive(states[handSide]) && controller.applyIncrementalPalmSpreadDelta) {
+                result = controller.applyIncrementalPalmSpreadDelta(
+                    rig,
+                    handSide,
+                    baselineStore[handSide].quats,
+                    (states[handSide].palmSpread || 0) - (baselineStore[handSide].startPalmSpread || 0)
+                );
+            } else {
+                result = controller.applyHandPoseWithPalmSpread(rig, handSide, states[handSide]);
+            }
+            if (result && result.ok) applied += result.applied;
+        });
+        if (!applied) {
+            if (typeof showStatus === "function") showStatus("No compatible finger bones found", "error");
+            return { ok: false, applied: 0, reason: "no-matching-finger-bones" };
+        }
+        if (currentModel) currentModel.updateMatrixWorld(true);
+        propagateBoneChange();
+        if (typeof showStatus === "function") showStatus("Advanced hand state applied");
+        return { ok: true, applied: applied };
+    }
+
+    function getAdvancedHandState(side) {
+        var states = advancedHandStates();
+        var controller = window.Poser3DHandRigController;
+        var state = states[side === "right" ? "right" : "left"];
+        return controller ? controller.cloneHandState(state) : JSON.parse(JSON.stringify(state));
     }
 
     function mirrorBoneName(name) {
@@ -2917,6 +3488,7 @@
 
         skeletonBones.forEach(function (bone) { bone.updateMatrixWorld(true); });
         if (currentModel) currentModel.updateMatrixWorld(true);
+        invalidateAdvancedHandBaselines();
         propagateBoneChange();
         syncIKTargets();
         updateSlidersFromBone();
@@ -3035,6 +3607,7 @@
             }
         });
 
+        invalidateAdvancedHandBaselines();
         propagateBoneChange();
         syncIKTargets();
         updateSlidersFromBone();
@@ -3115,6 +3688,22 @@
                     '</select>' +
                     '<button id="btn-apply-hand-preset" title="Apply the selected hand shape">Apply</button>' +
                 '</div>' +
+                '<div class="plp-title" style="margin-top:6px;">Procedural hand state</div>' +
+                '<div class="plp-input-row" title="Choose a finger, then adjust its curl">' +
+                    '<select id="hand-state-finger" title="Finger to adjust">' +
+                        '<option value="all">All fingers</option><option value="thumb">Thumb</option><option value="index">Index</option><option value="middle">Middle</option><option value="ring">Ring</option><option value="pinky">Pinky</option>' +
+                    '</select>' +
+                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);">Curl</span>' +
+                    '<input type="range" id="hand-state-curl" min="0" max="100" value="0" title="Finger curl" />' +
+                '</div>' +
+                '<div class="plp-input-row" title="Per-finger lateral spread">' +
+                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Spread</span>' +
+                    '<input type="range" id="hand-state-spread" min="-100" max="100" value="0" title="Selected finger spread" />' +
+                '</div>' +
+                '<div class="plp-input-row" title="Negative cups the palm; positive fans it open">' +
+                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Palm</span>' +
+                    '<input type="range" id="hand-state-palm" min="-100" max="100" value="0" title="Palm cup/spread" />' +
+                '</div>' +
                 '<div class="plp-input-row">' +
                     '<button id="btn-mirror-pose" title="Mirror the current pose left/right" style="flex:1;">Mirror pose</button>' +
                 '</div>' +
@@ -3162,6 +3751,63 @@
                 document.getElementById("hand-preset-side")?.value || "both"
             );
         });
+        function advancedFingerValue(finger, key) {
+            var sideValue = document.getElementById("hand-preset-side")?.value || "both";
+            var displaySide = sideValue === "right" ? "right" : "left";
+            var state = getAdvancedHandState(displaySide);
+            if (finger !== "all") return (state[key] && state[key][finger]) || 0;
+            var total = 0;
+            HAND_FINGERS.forEach(function (entry) { total += (state[key] && state[key][entry]) || 0; });
+            return total / HAND_FINGERS.length;
+        }
+
+        function syncAdvancedHandControls() {
+            var finger = document.getElementById("hand-state-finger")?.value || "all";
+            var curl = document.getElementById("hand-state-curl");
+            var spread = document.getElementById("hand-state-spread");
+            var palm = document.getElementById("hand-state-palm");
+            var sideValue = document.getElementById("hand-preset-side")?.value || "both";
+            var displaySide = sideValue === "right" ? "right" : "left";
+            var state = getAdvancedHandState(displaySide);
+            if (curl) curl.value = Math.round(advancedFingerValue(finger, "curl") * 100);
+            if (spread) spread.value = Math.round(advancedFingerValue(finger, "spread") * 100);
+            if (palm) palm.value = Math.round((state.palmSpread || 0) * 100);
+        }
+
+        function applyAdvancedControlPatch(patch) {
+            var result = applyAdvancedHandState(document.getElementById("hand-preset-side")?.value || "both", patch);
+            syncAdvancedHandControls();
+            return result;
+        }
+
+        ["hand-state-finger", "hand-preset-side"].forEach(function (id) {
+            document.getElementById(id)?.addEventListener("change", syncAdvancedHandControls);
+        });
+        document.getElementById("hand-state-curl")?.addEventListener("input", function (event) {
+            var finger = document.getElementById("hand-state-finger")?.value || "all";
+            var patch = { curl: {} };
+            var value = Number(event.target.value) / 100;
+            if (finger === "all") HAND_FINGERS.forEach(function (entry) { patch.curl[entry] = value; });
+            else patch.curl[finger] = value;
+            applyAdvancedControlPatch(patch);
+        });
+        document.getElementById("hand-state-spread")?.addEventListener("input", function (event) {
+            var finger = document.getElementById("hand-state-finger")?.value || "all";
+            var patch = { spread: {} };
+            var value = Number(event.target.value) / 100;
+            if (finger === "all") HAND_FINGERS.forEach(function (entry) { patch.spread[entry] = value; });
+            else patch.spread[finger] = value;
+            applyAdvancedControlPatch(patch);
+        });
+        document.getElementById("hand-state-palm")?.addEventListener("input", function (event) {
+            applyAdvancedControlPatch({ palmSpread: Number(event.target.value) / 100 });
+        });
+        ["hand-state-curl", "hand-state-spread", "hand-state-palm"].forEach(function (id) {
+            bindPoseHistoryGesture(document.getElementById(id));
+        });
+        syncAdvancedHandControls();
+        window.addEventListener("poser3d:active-item-changed", syncAdvancedHandControls);
+
         document.getElementById("btn-mirror-pose").addEventListener("click", mirrorPose);
         var exportJsonBtn = document.getElementById("btn-export-pose-json");
         var importJsonBtn = document.getElementById("btn-import-pose-json");
@@ -3412,6 +4058,7 @@
         if (currentModel) currentModel.updateMatrixWorld(true);
         skeletonBones.forEach(function (bone) { bone.updateMatrixWorld(true); });
         forceSkeletonUpdate();
+        invalidateAdvancedHandBaselines();
         if (selectedBone) updateSlidersFromBone();
         return true;
     }
@@ -3426,7 +4073,8 @@
                 scl: [bone.scale.x, bone.scale.y, bone.scale.z]
             };
         });
-        return window.Poser3DPoseTransfer.buildSinglePosePayload(name || currentModelName || "Custom pose", bones);
+        var poseRig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
+        return window.Poser3DPoseTransfer.buildSinglePosePayload(name || currentModelName || "Custom pose", bones, poseRig);
     }
 
     function exportPoseLibraryJSON() {
@@ -3462,25 +4110,41 @@
             if (skeletonBones.length === 0) return { ok: false, reason: "no-skeleton", error: "No active skeleton." };
             var byName = new Map(skeletonBones.map(function (bone) { return [bone.name || bone.uuid, bone]; }));
             var applied = 0;
-            Object.keys(parsed.bones).forEach(function (boneName) {
-                var bone = byName.get(boneName);
-                var data = parsed.bones[boneName];
-                if (!bone || !data) return;
-                bone.position.set(data.pos[0], data.pos[1], data.pos[2]);
-                bone.rotation.set(data.rot[0], data.rot[1], data.rot[2], data.rot[3] || "XYZ");
-                bone.scale.set(data.scl[0], data.scl[1], data.scl[2]);
-                bone.updateMatrixWorld(true);
-                applied++;
-            });
-            if (!applied) return { ok: false, reason: "no-matching-bones", error: "No bone names matched the active skeleton." };
+            var transferMethod = "exact";
+            var rawNames = parsed.bones ? Object.keys(parsed.bones) : [];
+            var rawMatches = rawNames.filter(function (boneName) { return byName.has(boneName); }).length;
+            var rawCoverage = rawNames.length ? rawMatches / rawNames.length : 0;
+            var poseRig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
+            if (parsed.canonical && poseRig && (!parsed.bones || rawCoverage < 0.5)) {
+                var canonicalResult = window.Poser3DPoseTransfer.applyCanonicalPose(poseRig, parsed.canonical);
+                if (canonicalResult.ok) {
+                    applied = canonicalResult.applied;
+                    transferMethod = "canonical";
+                }
+            }
+            if (!applied && parsed.bones) {
+                rawNames.forEach(function (boneName) {
+                    var bone = byName.get(boneName);
+                    var data = parsed.bones[boneName];
+                    if (!bone || !data) return;
+                    bone.position.set(data.pos[0], data.pos[1], data.pos[2]);
+                    bone.rotation.set(data.rot[0], data.rot[1], data.rot[2], data.rot[3] || "XYZ");
+                    bone.scale.set(data.scl[0], data.scl[1], data.scl[2]);
+                    bone.updateMatrixWorld(true);
+                    applied++;
+                });
+                transferMethod = "exact";
+            }
+            if (!applied) return { ok: false, reason: "no-matching-bones", error: "No bone names or canonical slots matched the active skeleton." };
             if (options.saveAs && currentModelName) {
                 saveCurrentPose(String(options.saveAs));
             }
+            invalidateAdvancedHandBaselines();
             propagateBoneChange();
             syncIKTargets();
             updateSlidersFromBone();
             if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
-            return { ok: true, kind: "pose", name: parsed.name, applied_bones: applied };
+            return { ok: true, kind: "pose", name: parsed.name, applied_bones: applied, method: transferMethod };
         }
 
         if (parsed.kind === "library") {
@@ -3618,7 +4282,7 @@
 
     function withoutHelpers(draw) {
         var objects = [];
-        [transformCtrl, skeletonGroup, ikTargetGroup].forEach(function(obj) {
+        [transformCtrl, skeletonGroup, ikTargetGroup, window.Poser3DAutoposeLite?.getOverlayGroup?.()].forEach(function(obj) {
             if (obj && objects.indexOf(obj) === -1) objects.push(obj);
         });
         var states = objects.map(function(obj) { return obj.visible; });
@@ -3645,6 +4309,8 @@
         applyBuiltinPose: applyBuiltinPose,
         applyEstimatedPose: applyEstimatedPose,
         applyHandPreset: applyHandPreset,
+        applyAdvancedHandState: applyAdvancedHandState,
+        getAdvancedHandState: getAdvancedHandState,
         solveIKTarget: solveIKTarget,
         solveDynamicIK: solveDynamicIK,
         setIKEnabled: setIKEnabled,
@@ -3661,6 +4327,17 @@
         exportCurrentPoseJSON: exportCurrentPoseJSON,
         exportPoseLibraryJSON: exportPoseLibraryJSON,
         importPoseJSON: importPoseJSON,
+        applyAnatomicalLimits: applyAnatomicalLimits,
+        setAnatomicalLimitsEnabled: setAnatomicalLimitsEnabled,
+        isAnatomicalLimitsEnabled: function () { return isAnatomicalLimitsEnabled; },
+        getAnatomicalLimitHitBoneNames: function () {
+            var names = [];
+            jointHelpers.forEach(function (sphere) {
+                var bone = jointToBoneMap.get(sphere);
+                if (bone && anatomicalLimitHitBones.has(bone.uuid)) names.push(bone.name);
+            });
+            return names;
+        },
         inspectIKChains: function (bones) {
             return detectIKChains(Array.isArray(bones) ? bones : []).map(function (chain) {
                 return {
@@ -3693,6 +4370,12 @@
         initStackingManagement();
         createLayoutControls();
         createPoseLibraryPanel();
+        var anatomicalToggle = document.getElementById("anatomical-limits-toggle");
+        if (anatomicalToggle) {
+            anatomicalToggle.addEventListener("change", function () {
+                setAnatomicalLimitsEnabled(anatomicalToggle.checked);
+            });
+        }
 
         // Keyboard Shortcuts
         window.addEventListener("keydown", function(e) {

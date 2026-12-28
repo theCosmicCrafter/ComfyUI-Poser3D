@@ -48,6 +48,8 @@ function renderCameraMetadata() {
 function objectMetadata() {
     return sceneRegistry.map((item) => {
         const bonePose = captureBonePose(item.root);
+        const morphTargetState = window.Poser3DMorphTargets?.serializeState?.(item);
+        const proportions = window.Poser3DProportions?.serialize?.(item);
         return {
             object_id: String(item.id),
             name: item.name,
@@ -57,6 +59,8 @@ function objectMetadata() {
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             character_index: item.isPoserCharacter ? item.characterIndex : null,
             primitive_type: item.primitiveType || null,
+            catalog_asset_id: item.catalogAssetId || undefined,
+            catalog_kind: item.catalogKind || undefined,
             semantic_tag: objectSemanticTag(item),
             role: cleanObjectText(item.role, 80) || null,
             description: cleanObjectText(item.description, 240) || null,
@@ -70,6 +74,9 @@ function objectMetadata() {
             asset_report: item.assetReport || undefined,
             animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
             bone_map: item.boneMap && Object.keys(item.boneMap).length ? { ...item.boneMap } : undefined,
+            morph_target_weights: morphTargetState?.weights,
+            morph_target_mesh_weights: morphTargetState?.mesh_weights,
+            proportions,
             position: vectorMetadata(item.root.position),
             quaternion: quaternionMetadata(item.root.quaternion),
             scale: vectorMetadata(item.root.scale),
@@ -199,10 +206,12 @@ function objectMatchesState(item, objectState) {
     if ((item.primitiveType || objectState.primitive_type) && objectState.object_id && String(item.id) !== String(objectState.object_id)) {
         return false;
     }
+    if (objectState.object_id && objectState.catalog_asset_id) return false;
     const characterIndex = characterIndexFromState(objectState);
     if (characterIndex !== null || item.isPoserCharacter) {
         return item.isPoserCharacter === true && item.characterIndex === characterIndex;
     }
+    if (objectState.catalog_asset_id) return item.catalogAssetId === objectState.catalog_asset_id;
     if (objectState.asset_id) return item.assetId === objectState.asset_id;
     return item.name === objectState.name ||
         item.root.name === objectState.root_name ||
@@ -224,7 +233,7 @@ function disposeObject3D(root) {
         materialList(object.userData?.poser3dOriginalMaterial).forEach((material) => materials.add(material));
     });
     materials.forEach((material) => {
-        if (material !== neutralClayMaterial) disposeMaterial(material);
+        if (![...neutralClayMaterials.values()].includes(material)) disposeMaterial(material);
     });
 }
 
@@ -306,6 +315,41 @@ function ensureWorkflowAssets(sceneData) {
             }, (error) => {
                 pendingAssetLoads.delete(assetId);
                 console.warn("3D Poser workflow model restore failed:", error);
+            });
+        }
+        waiting = true;
+    });
+    return !waiting;
+}
+
+const pendingCatalogObjectLoads = new Set();
+
+function ensureCatalogObjectsForScene(sceneData) {
+    if (!window.Poser3DSceneObjects?.spawn) return true;
+    const objectStates = Array.isArray(sceneData.objects) ? sceneData.objects : [];
+    let waiting = false;
+    objectStates.forEach((objectState) => {
+        const catalogAssetId = String(objectState?.catalog_asset_id || "");
+        if (!catalogAssetId) return;
+        if (sceneRegistry.some((item) => objectMatchesState(item, objectState))) return;
+        const loadKey = String(objectState.object_id || `${catalogAssetId}:${objectState.name || "object"}`);
+        if (!pendingCatalogObjectLoads.has(loadKey)) {
+            pendingCatalogObjectLoads.add(loadKey);
+            window.Poser3DSceneObjects.spawn(catalogAssetId, {
+                objectId: objectState.object_id,
+                position: objectState.position,
+                quaternion: objectState.quaternion,
+                scale: objectState.scale,
+                markDirty: false
+            }).then((item) => {
+                pendingCatalogObjectLoads.delete(loadKey);
+                if (!item) {
+                    warnAssetRestoreOnce(
+                        `catalog-${loadKey}`,
+                        `${objectState.name || catalogAssetId} cannot be restored because the bundled catalog asset failed to load`,
+                        { object_name: objectState.name || catalogAssetId, catalog_asset_id: catalogAssetId }
+                    );
+                }
             });
         }
         waiting = true;
@@ -504,8 +548,10 @@ function restoreSceneState(sceneData) {
     restoreBackgroundState(sceneData);
 
     if (!ensureWorkflowAssets(sceneData)) return false;
+    const catalogObjectsReady = ensureCatalogObjectsForScene(sceneData);
     ensurePrimitivesForScene(sceneData);
     reconcileSceneObjects(sceneData);
+    if (!catalogObjectsReady) return false;
     if (!ensureCharactersForScene(sceneData)) return false;
 
     if (Array.isArray(sceneData.objects)) {
@@ -520,6 +566,8 @@ function restoreSceneState(sceneData) {
             item.description = cleanObjectText(objectState.description, 240);
             item.locked = objectState.locked === true;
             if (typeof objectState.primitive_type === "string" && PRIMITIVE_TYPES.has(objectState.primitive_type)) item.primitiveType = objectState.primitive_type;
+            if (typeof objectState.catalog_asset_id === "string" && objectState.catalog_asset_id) item.catalogAssetId = objectState.catalog_asset_id;
+            if (typeof objectState.catalog_kind === "string" && objectState.catalog_kind) item.catalogKind = objectState.catalog_kind;
             objectLockChanged = objectLockChanged || wasLocked !== item.locked;
             if (arrayIsVector(objectState.position)) item.root.position.fromArray(objectState.position.slice(0, 3));
             if (arrayIsVector(objectState.quaternion, 4)) item.root.quaternion.fromArray(objectState.quaternion.slice(0, 4));
@@ -527,8 +575,32 @@ function restoreSceneState(sceneData) {
             if (typeof objectState.pose_label === "string" || objectState.pose_label === null) item.poseLabel = objectState.pose_label || null;
             if (typeof objectState.visible === "boolean") item.root.visible = objectState.visible;
             item.boneMap = normalizeBoneMapValue(objectState.bone_map);
+            let morphWeightsRestored = false;
+            if (Array.isArray(objectState.morph_target_mesh_weights) && objectState.morph_target_mesh_weights.length) {
+                morphWeightsRestored = window.Poser3DMorphTargets?.applyExact?.(item, objectState.morph_target_mesh_weights, { markDirty: false }) === true;
+            }
+            if (!morphWeightsRestored && "morph_target_weights" in objectState && objectState.morph_target_weights && typeof objectState.morph_target_weights === "object") {
+                morphWeightsRestored = window.Poser3DMorphTargets?.apply?.(item, objectState.morph_target_weights, { markDirty: false }) === true;
+            }
+            if (!morphWeightsRestored) {
+                window.Poser3DMorphTargets?.reset?.(item, { markDirty: false });
+            }
             refreshItemAssetReport(item);
             if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
+            if (objectState.proportions && typeof objectState.proportions === "object") {
+                item.proportions = window.Poser3DProportions?.normalize?.(objectState.proportions) || objectState.proportions;
+                window.Poser3DProportions?.apply?.(item, objectState.proportions, {
+                    force: true,
+                    replace: true,
+                    markDirty: false,
+                    rootScaleIncludesHeight: true,
+                    groundFeet: false
+                });
+            } else {
+                item.proportions = null;
+                item.proportionPositionBase = null;
+                item.proportionScaleBase = null;
+            }
         });
         if (objectLockChanged) window.dispatchEvent(new CustomEvent("poser3d:object-lock-changed"));
     }
@@ -538,6 +610,8 @@ function restoreSceneState(sceneData) {
         const item = sceneRegistry.find((entry) => objectMatchesState(entry, activeState));
         if (item) setActiveItem(item);
     }
+    window.Poser3DMorphTargets?.refresh?.(activeItem);
+    window.Poser3DProportions?.refresh?.(activeItem);
 
     const rig = sceneData.rig || {};
     const rigNeeded = rig.active && Array.isArray(rig.bones) && rig.bones.length > 0;

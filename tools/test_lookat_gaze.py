@@ -161,6 +161,36 @@ def main():
         assert cleared["res"]["ok"] is True and cleared["count"] == 0, cleared
         assert all(abs(a - b) < 1e-4 for a, b in zip(cleared["quat"], setup["initialHeadQuat"])), cleared
 
+        # A head contact created after camera gaze pins position, but dynamic gaze
+        # still owns the final head orientation as the camera moves.
+        pinned_gaze = page.evaluate("""async () => {
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const originalCameraPos = camera.position.clone();
+            window.Poser3DConstraints.setLookAt('camera');
+            const pin = window.Poser3DConstraints.pinContact('head');
+            const contact = window.Poser3DConstraints.list().find((entry) => entry.type === 'contact');
+            const stored = new THREE.Quaternion().fromArray(contact.target_quaternion);
+            camera.position.set(4.5, 1.7, 2.2);
+            window.Poser3DConstraints.apply();
+            await sleep(180);
+            const item = builtInCharacters()[0];
+            let headBone = null;
+            item.root.traverse((obj) => { if (!headBone && obj.isBone && /^head$/i.test(obj.name)) headBone = obj; });
+            item.root.updateMatrixWorld(true);
+            const world = window.Poser3DHumanoidRig.extractWorldRotationQuat(headBone, new THREE.Quaternion());
+            const dot = world.x * stored.x + world.y * stored.y + world.z * stored.z + world.w * stored.w;
+            const output = {
+                pin,
+                storedAngleDeg: 2 * Math.acos(Math.min(1, Math.abs(dot))) * 180 / Math.PI
+            };
+            camera.position.copy(originalCameraPos);
+            window.Poser3DConstraints.clear({ silent: true });
+            window.SkeletonRig.resetAll();
+            return output;
+        }""")
+        assert pinned_gaze["pin"]["ok"] is True, pinned_gaze
+        assert pinned_gaze["storedAngleDeg"] > 5.0, pinned_gaze
+
         assert not errors, f"Console/page errors: {errors}"
         browser.close()
     print("test_lookat_gaze OK")

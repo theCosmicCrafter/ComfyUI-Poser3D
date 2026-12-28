@@ -125,6 +125,8 @@ For most SD1.5/SDXL/Flux-style workflows:
 
 Use `normal_image` as a third cue only for difficult occlusion, overlap, twisting, or foreshortening. More controls are not automatically better.
 
+Use `line_art_image` only for line-art/edge-aware adapters or deliberate silhouette guidance; it is not a replacement for `openpose_image`.
+
 ### Direct mesh/body adapters
 
 Use `shaded_mesh_image` only for adapters trained on shaded 3D body or mesh input, such as compatible Anima 3D-pose adapters. Do not feed it into an OpenPose or depth ControlNet.
@@ -148,6 +150,12 @@ Use **3D Poser | Krea Pose Renderer** for the native Krea pose-control route. It
 ### Scene/object metadata
 
 Scene objects have stable additive metadata: `object_id`, `semantic_tag`, `role`, `description`, `locked`, and optional `primitive_type`. Use these fields for automation, ordering, regional logic, and reproducibility. Do not assume they directly influence a diffusion model.
+
+Objects with morph targets also carry `morph_target_weights`: normalized shape-key weights in the inclusive 0–1 range. Additive `morph_target_mesh_weights` entries preserve exact finite per-mesh weights for scene/history restore when animation or imported state leaves same-named keys non-uniform or outside the normalized UI range; automation should normally read and write the grouped `morph_target_weights` instead. The editor exposes them as **Shape keys** sliders and provides `window.Poser3DMorphTargets.discover(item)`, `apply(item, weights)`, `reset(item)`, and `serialize(item)` for deterministic automation. Treat missing names as unsupported for that object rather than inventing fallback keys.
+
+Canonical humanoid objects can carry `proportions`: normalized rest-relative body-shaping values for `height`, `headSize`, `shoulderWidth`, `armLength`, `legLength`, `torsoLength`, `adultChild`, per-limb thickness fields, and `handScale`; `limbThickness` is a compatibility fallback when per-limb thickness values are absent. The editor exposes compact **Proportions** sliders and `window.Poser3DProportions.apply(item, values)`, `reset(item)`, `normalize(values)`, `effective(values)`, and `serialize(item)`. Use `force: true` only for workflow/history restore of locked objects. Leg-length edits preserve grounded foot contact by adjusting root height; exact workflow/history restore passes `groundFeet: false` so serialized object placement remains authoritative. Missing `proportions` means a legacy scene: restore exact bone transforms and do not invent or rewrite proportion state.
+
+Autopose-lite is an editor interaction layer rather than serialized scene state. `window.Poser3DAutoposeLite.measure(item)` returns an approximate joint-weighted center of mass, grounded-foot support hull, closest supported X/Z point, and balance classification; `settings.enabled`, `plantFeet`, `showOverlay`, and `bodyFollow` are runtime editor controls only. Do not write autopose toggles into workflows or assume they alter existing poses: enabling them affects subsequent direct mesh drags through deterministic planted-foot, torso-follow, and balance correction passes.
 
 Projected spatial metadata lives in scene metadata and control manifests. It uses output-pixel coordinates with a top-left origin and continuous bounding-box edges. Use it for spatially aware workflow logic, crop/mask decisions, object ordering, or external orchestration. It is metadata, not a diffusion control image.
 

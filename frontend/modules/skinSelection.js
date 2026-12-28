@@ -8,6 +8,8 @@
     const _inverseMatrix = new THREE.Matrix4();
     const _bary = new THREE.Vector3();
     const _morph = new THREE.Vector3();
+    const _uv = new THREE.Vector2();
+    const alphaTextureCache = new WeakMap();
 
     function slotForBone(humanoidRig, bone) {
         if (!humanoidRig || !bone) return null;
@@ -47,6 +49,37 @@
         return { bone: rawBone, slot: slotForBone(humanoidRig, rawBone) };
     }
 
+    function attributeComponent(attribute, index, component) {
+        return component === 0 ? attribute.getX(index)
+            : component === 1 ? attribute.getY(index)
+                : component === 2 ? attribute.getZ(index)
+                    : attribute.getW(index);
+    }
+
+    function normalizedIntegerScale(array) {
+        if (array instanceof Uint8Array) return 1 / 255;
+        if (array instanceof Uint16Array) return 1 / 65535;
+        if (array instanceof Int8Array) return 1 / 127;
+        if (array instanceof Int16Array) return 1 / 32767;
+        return null;
+    }
+
+    function denormalizeSkinWeights(mesh) {
+        const skinWeight = mesh.geometry?.getAttribute?.("skinWeight");
+        if (!skinWeight || !skinWeight.normalized) return;
+        const scale = normalizedIntegerScale(skinWeight.array);
+        if (!scale) return;
+
+        const values = new Float32Array(skinWeight.count * skinWeight.itemSize);
+        for (let index = 0; index < skinWeight.count; index += 1) {
+            for (let component = 0; component < skinWeight.itemSize; component += 1) {
+                values[index * skinWeight.itemSize + component] =
+                    Math.max(0, attributeComponent(skinWeight, index, component)) * scale;
+            }
+        }
+        mesh.geometry.setAttribute("skinWeight", new THREE.BufferAttribute(values, skinWeight.itemSize));
+    }
+
     function visibleInHierarchy(object) {
         let cursor = object;
         while (cursor) {
@@ -56,10 +89,103 @@
         return true;
     }
 
+    function wrappedTextureCoordinate(value, wrapping) {
+        if (wrapping === THREE.RepeatWrapping) return value - Math.floor(value);
+        if (wrapping === THREE.MirroredRepeatWrapping) {
+            const wrapped = Math.abs(value) % 2;
+            return wrapped > 1 ? 2 - wrapped : wrapped;
+        }
+        return Math.min(1, Math.max(0, value));
+    }
+
+    function textureSampleState(texture) {
+        const image = texture?.image;
+        const width = image?.width || image?.videoWidth || 0;
+        const height = image?.height || image?.videoHeight || 0;
+        if (!image || !width || !height || typeof document === "undefined") return null;
+
+        const cached = alphaTextureCache.get(texture);
+        if (cached && cached.image === image && cached.version === texture.version) return cached;
+
+        const state = { image, version: texture.version, width, height, context: null };
+        try {
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const context = canvas.getContext("2d", { willReadFrequently: true });
+            context.drawImage(image, 0, 0);
+            context.getImageData(0, 0, 1, 1);
+            state.context = context;
+        } catch (error) {
+            state.context = null;
+        }
+        alphaTextureCache.set(texture, state);
+        return state;
+    }
+
+    function wrappedTexelIndex(value, size, wrapping) {
+        if (wrapping === THREE.RepeatWrapping) return ((value % size) + size) % size;
+        if (wrapping === THREE.MirroredRepeatWrapping) {
+            const period = size * 2;
+            const wrapped = ((value % period) + period) % period;
+            return wrapped >= size ? period - wrapped - 1 : wrapped;
+        }
+        return Math.min(size - 1, Math.max(0, value));
+    }
+
+    function sampleTexel(state, x, y, channel) {
+        return state.context.getImageData(x, y, 1, 1).data[channel] / 255;
+    }
+
+    function sampleTextureChannel(texture, uv, channel) {
+        const state = textureSampleState(texture);
+        if (!state?.context) return 1;
+        _uv.copy(uv);
+        if (texture.matrix) _uv.applyMatrix3(texture.matrix);
+        const u = wrappedTextureCoordinate(_uv.x, texture.wrapS);
+        const v = wrappedTextureCoordinate(_uv.y, texture.wrapT);
+        const sampledV = texture.flipY === false ? v : 1 - v;
+        const x = u * state.width - 0.5;
+        const y = sampledV * state.height - 0.5;
+        const usesNearest = texture.magFilter === THREE.NearestFilter && texture.minFilter === THREE.NearestFilter;
+
+        if (usesNearest) {
+            const nearestX = wrappedTexelIndex(Math.floor(x + 0.5), state.width, texture.wrapS);
+            const nearestY = wrappedTexelIndex(Math.floor(y + 0.5), state.height, texture.wrapT);
+            return sampleTexel(state, nearestX, nearestY, channel);
+        }
+
+        const x0 = Math.floor(x);
+        const y0 = Math.floor(y);
+        const x1 = x0 + 1;
+        const y1 = y0 + 1;
+        const xFraction = x - x0;
+        const yFraction = y - y0;
+        const x0Wrapped = wrappedTexelIndex(x0, state.width, texture.wrapS);
+        const x1Wrapped = wrappedTexelIndex(x1, state.width, texture.wrapS);
+        const y0Wrapped = wrappedTexelIndex(y0, state.height, texture.wrapT);
+        const y1Wrapped = wrappedTexelIndex(y1, state.height, texture.wrapT);
+        const top = sampleTexel(state, x0Wrapped, y0Wrapped, channel) * (1 - xFraction) +
+            sampleTexel(state, x1Wrapped, y0Wrapped, channel) * xFraction;
+        const bottom = sampleTexel(state, x0Wrapped, y1Wrapped, channel) * (1 - xFraction) +
+            sampleTexel(state, x1Wrapped, y1Wrapped, channel) * xFraction;
+        return top * (1 - yFraction) + bottom * yFraction;
+    }
+
+    function materialAlphaAtHit(material, hit) {
+        let alpha = material.opacity ?? 1;
+        if (!hit.uv) return alpha;
+        if (material.map?.isTexture) alpha *= sampleTextureChannel(material.map, hit.uv, 3);
+        if (material.alphaMap?.isTexture) alpha *= sampleTextureChannel(material.alphaMap, hit.uv, 1);
+        return alpha;
+    }
+
     function hitIsEffectivelyInvisible(mesh, hit) {
         if (!visibleInHierarchy(mesh)) return true;
         const material = materialForHit(mesh, hit);
-        return Boolean(material && material.transparent && material.opacity <= 0.01);
+        if (!material) return false;
+        if (material.transparent && material.opacity <= 0.01) return true;
+        return material.alphaTest > 0 && materialAlphaAtHit(material, hit) < material.alphaTest;
     }
 
     function materialForHit(mesh, hit) {
@@ -234,6 +360,7 @@
         const states = [];
         meshes.forEach((mesh) => {
             if (!mesh.isSkinnedMesh || !mesh.geometry) return;
+            denormalizeSkinWeights(mesh);
             mesh.skeleton?.update?.();
             states.push({
                 geometry: mesh.geometry,
