@@ -586,7 +586,6 @@ function restoreSceneState(sceneData) {
                 window.Poser3DMorphTargets?.reset?.(item, { markDirty: false });
             }
             refreshItemAssetReport(item);
-            if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
             if (objectState.proportions && typeof objectState.proportions === "object") {
                 item.proportions = window.Poser3DProportions?.normalize?.(objectState.proportions) || objectState.proportions;
                 window.Poser3DProportions?.apply?.(item, objectState.proportions, {
@@ -601,6 +600,7 @@ function restoreSceneState(sceneData) {
                 item.proportionPositionBase = null;
                 item.proportionScaleBase = null;
             }
+            if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
         });
         if (objectLockChanged) window.dispatchEvent(new CustomEvent("poser3d:object-lock-changed"));
     }

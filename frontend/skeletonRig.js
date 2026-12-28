@@ -4115,7 +4115,17 @@
             var rawMatches = rawNames.filter(function (boneName) { return byName.has(boneName); }).length;
             var rawCoverage = rawNames.length ? rawMatches / rawNames.length : 0;
             var poseRig = typeof activeItem !== "undefined" && activeItem ? activeItem.humanoidRig : null;
-            if (parsed.canonical && poseRig && (!parsed.bones || rawCoverage < 0.5)) {
+            var currentSignature = (poseRig && window.Poser3DPoseTransfer?.computeRigSignature)
+                ? window.Poser3DPoseTransfer.computeRigSignature(poseRig)
+                : null;
+            var rigCompatible = Boolean(
+                parsed.bones &&
+                rawCoverage >= 0.99 &&
+                parsed.rig_signature &&
+                currentSignature &&
+                parsed.rig_signature === currentSignature
+            );
+            if (parsed.canonical && poseRig && !rigCompatible) {
                 var canonicalResult = window.Poser3DPoseTransfer.applyCanonicalPose(poseRig, parsed.canonical);
                 if (canonicalResult.ok) {
                     applied = canonicalResult.applied;

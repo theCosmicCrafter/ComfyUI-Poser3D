@@ -156,6 +156,20 @@ function writeBoneProportions(item, next, manualOffsets = new Map(), manualScale
         return (fallbackSlot ? applied.get(fallbackSlot) : null) || ONE;
     };
 
+    const inheritedScaleInBoneAxes = (bone, parentScale) => {
+        if (!bone || !parentScale) return ONE.clone();
+        const q = bone.quaternion;
+        const sx = parentScale.x;
+        const sy = parentScale.y;
+        const sz = parentScale.z;
+        const axisScale = (ex, ey, ez) => {
+            const v = new THREE.Vector3(ex, ey, ez).applyQuaternion(q);
+            v.set(v.x * sx, v.y * sy, v.z * sz);
+            return Math.max(v.length(), 0.2);
+        };
+        return new THREE.Vector3(axisScale(1, 0, 0), axisScale(0, 1, 0), axisScale(0, 0, 1));
+    };
+
     const applySegmentScale = (slot, childSlot, parentSlot, lengthFactor, radialFactor, positionLengthFactor = null) => {
         const bone = rig.getBone(slot);
         const rest = restFor(bone);
@@ -165,6 +179,7 @@ function writeBoneProportions(item, next, manualOffsets = new Map(), manualScale
             return parentScale.clone();
         }
         proportionedPosition(slot, bone, rest, parentScale, positionLengthFactor ?? lengthFactor);
+        const inheritedScale = inheritedScaleInBoneAxes(bone, parentScale);
         const axis = getLongitudinalAxis(bone, childSlot);
         const desired = new THREE.Vector3(
             axis === 0 ? lengthFactor : radialFactor,
@@ -172,9 +187,9 @@ function writeBoneProportions(item, next, manualOffsets = new Map(), manualScale
             axis === 2 ? lengthFactor : radialFactor
         );
         writeScale(slot, bone, new THREE.Vector3(
-            (rest.localScale.x * desired.x) / Math.max(parentScale.x, 0.2),
-            (rest.localScale.y * desired.y) / Math.max(parentScale.y, 0.2),
-            (rest.localScale.z * desired.z) / Math.max(parentScale.z, 0.2)
+            (rest.localScale.x * desired.x) / inheritedScale.x,
+            (rest.localScale.y * desired.y) / inheritedScale.y,
+            (rest.localScale.z * desired.z) / inheritedScale.z
         ));
         applied.set(slot, desired);
         return desired;
@@ -186,10 +201,11 @@ function writeBoneProportions(item, next, manualOffsets = new Map(), manualScale
         const parentScale = scaleForBoneParent(bone, parentSlot);
         if (!bone || !rest) return;
         proportionedPosition(slot, bone, rest, parentScale, positionLengthFactor);
+        const inheritedScale = inheritedScaleInBoneAxes(bone, parentScale);
         writeScale(slot, bone, new THREE.Vector3(
-            (rest.localScale.x * uniformFactor) / Math.max(parentScale.x, 0.2),
-            (rest.localScale.y * uniformFactor) / Math.max(parentScale.y, 0.2),
-            (rest.localScale.z * uniformFactor) / Math.max(parentScale.z, 0.2)
+            (rest.localScale.x * uniformFactor) / inheritedScale.x,
+            (rest.localScale.y * uniformFactor) / inheritedScale.y,
+            (rest.localScale.z * uniformFactor) / inheritedScale.z
         ));
         applied.set(slot, new THREE.Vector3(uniformFactor, uniformFactor, uniformFactor));
     };
@@ -429,8 +445,12 @@ function resetProportions(item, options = {}) {
 }
 
 function serializeProportions(item) {
-    if (!proportionsSupported(item)) return undefined;
-    return normalizeProportions(item?.proportions || DEFAULT_PROPORTIONS);
+    if (!proportionsSupported(item) || !item?.proportions) return undefined;
+    const normalized = normalizeProportions(item.proportions);
+    const isDefault = Object.keys(DEFAULT_PROPORTIONS).every(
+        (key) => Math.abs((normalized[key] ?? DEFAULT_PROPORTIONS[key]) - DEFAULT_PROPORTIONS[key]) < 1e-4
+    );
+    return isDefault ? undefined : normalized;
 }
 
 const PROPORTION_SLIDERS = [

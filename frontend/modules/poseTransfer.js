@@ -274,13 +274,39 @@
         const cleanBones = normalizeBonesMap(bones);
         if (!cleanBones) return null;
         const canonical = serializeCanonicalPose(humanoidRig);
+        const rigSignature = computeRigSignature(humanoidRig);
         return {
             schema: POSE_SCHEMA,
             name: String(name || "Exported pose").trim() || "Exported pose",
             exported_at: new Date().toISOString(),
+            rig_signature: rigSignature || undefined,
             bones: cleanBones,
             canonical
         };
+    }
+
+    function computeRigSignature(humanoidRig) {
+        if (!humanoidRig || !humanoidRig.restPoseByUuid) return null;
+        const entries = [];
+        const slots = humanoidRig.slots ? Array.from(humanoidRig.slots.entries()) : [];
+        slots.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+        slots.forEach(([slot, bone]) => {
+            const rest = bone && humanoidRig.restPoseByUuid[bone.uuid];
+            if (!rest) return;
+            const q = rest.localQuaternion;
+            const p = rest.localPosition;
+            entries.push(
+                `${slot}:${bone.name || ""}:${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}:${q.x.toFixed(3)},${q.y.toFixed(3)},${q.z.toFixed(3)},${q.w.toFixed(3)}`
+            );
+        });
+        if (!entries.length) return null;
+        let hash = 2166136261;
+        const text = entries.join("|");
+        for (let i = 0; i < text.length; i++) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return `rig-${(hash >>> 0).toString(16)}`;
     }
 
     function buildLibraryPayload(poses, groups) {
@@ -330,6 +356,7 @@
                 kind: "pose",
                 schema: data.schema,
                 name: String(data.name || "Imported pose").trim() || "Imported pose",
+                rig_signature: typeof data.rig_signature === "string" && data.rig_signature.trim() ? data.rig_signature.trim() : null,
                 bones,
                 canonical
             };
@@ -404,6 +431,7 @@
         CANONICAL_FORMAT,
         FIGURESTUDIO_CANONICAL_FORMAT,
         serializeCanonicalPose,
+        computeRigSignature,
         applyCanonicalPose,
         buildSinglePosePayload,
         buildLibraryPayload,
