@@ -136,6 +136,21 @@ class SpatialManifestTests(unittest.TestCase):
         self.assertIn("eye-level camera angle", hint)
         self.assertNotIn("overhead", hint)
 
+    def test_lighting_shadow_decodes_and_prompt_hint_includes_lighting_guidance(self):
+        meta = {
+            "camera": {"elevation": 10.0},
+            "lighting": {
+                "camera_relative": {
+                    "key_side": "front-left",
+                    "light_label": "upper front-left",
+                    "shadow_label": "rear-right",
+                }
+            },
+            "objects": [{"is_character": True, "visible": True, "character_index": 1, "facing_label": "front view"}],
+        }
+        hint = node_module.Poser3D.build_prompt_hint(meta)
+        self.assertIn("directional key light from the upper front-left, casting grounded shadows toward the rear-right", hint)
+
 
 if __name__ == "__main__":
     unittest.main()

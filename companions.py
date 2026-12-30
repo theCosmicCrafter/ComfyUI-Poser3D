@@ -1528,6 +1528,7 @@ class Poser3DControlPreprocessor(io.ComfyNode):
                 io.Image.Output("semantic_seg_image", display_name="semantic_seg_image (ADE20K)"),
                 io.Image.Output("shading_ao_image", display_name="shading_ao_image (relight/tile)"),
                 io.Image.Output("shaped_openpose_image", display_name="shaped_openpose_image"),
+                io.Image.Output("lighting_shadow_image", display_name="lighting_shadow_image (scene lights + cast shadows)"),
             ],
         )
 
@@ -1715,6 +1716,15 @@ class Poser3DControlPreprocessor(io.ComfyNode):
                     foot_tensor = torch.where(visible_prop_hw.unsqueeze(-1), shaped_openpose[0], foot_tensor)
                 shaped_openpose = foot_tensor.unsqueeze(0).expand(b, -1, -1, -1).contiguous()
 
+        # 7. Studio Lighting & Cast Shadows (falls back to shading_ao if absent)
+        ls = control_pack.get("lighting_shadow")
+        if isinstance(ls, torch.Tensor) and float(ls.max().item()) > 0.0:
+            lighting_shadow = ls[..., :3].float().clamp(0.0, 1.0)
+            if lighting_shadow.shape[0] == 1 and b > 1:
+                lighting_shadow = lighting_shadow.expand(b, -1, -1, -1).contiguous()
+        else:
+            lighting_shadow = shading_ao
+
         return io.NodeOutput(
             soft_edge,
             shaped_depth.clamp(0.0, 1.0),
@@ -1722,6 +1732,7 @@ class Poser3DControlPreprocessor(io.ComfyNode):
             seg.clamp(0.0, 1.0),
             shading_ao,
             shaped_openpose.clamp(0.0, 1.0),
+            lighting_shadow.clamp(0.0, 1.0),
         )
 
 

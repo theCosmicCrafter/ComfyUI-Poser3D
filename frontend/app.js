@@ -136,6 +136,13 @@ dirLight.position.set(4, 10, 6);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.width = 2048;
 dirLight.shadow.mapSize.height = 2048;
+dirLight.shadow.camera.left = -7;
+dirLight.shadow.camera.right = 7;
+dirLight.shadow.camera.top = 7;
+dirLight.shadow.camera.bottom = -7;
+dirLight.shadow.camera.near = 0.5;
+dirLight.shadow.camera.far = 30;
+dirLight.shadow.camera.updateProjectionMatrix();
 dirLight.shadow.bias = -0.001;
 scene.add(dirLight);
 

@@ -1,8 +1,8 @@
 {
   "id": "1f601846-42d1-4dfe-8f09-f2d66b0bf7db",
   "revision": 0,
-  "last_node_id": 26,
-  "last_link_id": 26,
+  "last_node_id": 27,
+  "last_link_id": 27,
   "nodes": [
     {
       "id": 1,
@@ -98,8 +98,8 @@
         318.0
       ],
       "size": [
-        240,
-        240
+        240.0,
+        240.0
       ],
       "flags": {},
       "order": 2,
@@ -128,12 +128,12 @@
       "id": 3,
       "type": "PreviewImage",
       "pos": [
-        1204,
+        1204.0,
         20
       ],
       "size": [
-        240,
-        240
+        240.0,
+        240.0
       ],
       "flags": {},
       "order": 3,
@@ -162,12 +162,12 @@
       "id": 4,
       "type": "PreviewImage",
       "pos": [
-        1204,
-        308
+        1204.0,
+        308.0
       ],
       "size": [
-        240,
-        240
+        240.0,
+        240.0
       ],
       "flags": {},
       "order": 4,
@@ -196,12 +196,12 @@
       "id": 5,
       "type": "PreviewImage",
       "pos": [
-        1204,
-        596
+        1204.0,
+        596.0
       ],
       "size": [
-        240,
-        240
+        240.0,
+        240.0
       ],
       "flags": {},
       "order": 5,
@@ -230,12 +230,12 @@
       "id": 6,
       "type": "PreviewImage",
       "pos": [
-        1204,
-        884
+        1204.0,
+        884.0
       ],
       "size": [
-        240,
-        240
+        240.0,
+        240.0
       ],
       "flags": {},
       "order": 6,
@@ -264,12 +264,12 @@
       "id": 7,
       "type": "PreviewImage",
       "pos": [
-        1204,
-        1172
+        1204.0,
+        1172.0
       ],
       "size": [
-        240,
-        240
+        240.0,
+        240.0
       ],
       "flags": {},
       "order": 7,
@@ -298,7 +298,7 @@
       "id": 8,
       "type": "Poser3DMaskSelector",
       "pos": [
-        1204,
+        1204.0,
         1646.0
       ],
       "size": [
@@ -389,7 +389,7 @@
         360.0
       ],
       "size": [
-        280,
+        280.0,
         122.0
       ],
       "flags": {},
@@ -421,8 +421,8 @@
       "id": 10,
       "type": "Poser3DKeypointFormatter",
       "pos": [
-        1204,
-        1460
+        1204.0,
+        1460.0
       ],
       "size": [
         296.455078125,
@@ -500,7 +500,7 @@
         190.0
       ],
       "size": [
-        280,
+        280.0,
         122.0
       ],
       "flags": {},
@@ -532,7 +532,7 @@
       "id": 12,
       "type": "Poser3DRegionComposer",
       "pos": [
-        1204,
+        1204.0,
         1836.0
       ],
       "size": [
@@ -624,8 +624,8 @@
         530.0
       ],
       "size": [
-        240,
-        240
+        240.0,
+        240.0
       ],
       "flags": {},
       "order": 14,
@@ -658,7 +658,7 @@
         818.0
       ],
       "size": [
-        280,
+        280.0,
         122.0
       ],
       "flags": {},
@@ -690,12 +690,12 @@
       "id": 15,
       "type": "Poser3DControlPackInfo",
       "pos": [
-        1204,
+        1204.0,
         2026.0
       ],
       "size": [
-        280,
-        120
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 11,
@@ -754,7 +754,7 @@
         20
       ],
       "size": [
-        280,
+        280.0,
         122.0
       ],
       "flags": {},
@@ -790,7 +790,7 @@
         20
       ],
       "size": [
-        340,
+        340.0,
         250.0
       ],
       "flags": {},
@@ -901,11 +901,11 @@
       "id": 18,
       "type": "PreviewImage",
       "pos": [
-        1204,
+        1204.0,
         2194.0
       ],
       "size": [
-        240,
+        240.0,
         240.0
       ],
       "flags": {},
@@ -1002,6 +1002,14 @@
           "links": [
             26
           ]
+        },
+        {
+          "localized_name": "lighting_shadow_image (scene lights + cast shadows)",
+          "name": "lighting_shadow_image",
+          "type": "IMAGE",
+          "links": [
+            27
+          ]
         }
       ],
       "properties": {
@@ -1024,11 +1032,11 @@
       "id": 20,
       "type": "PreviewImage",
       "pos": [
-        1204,
+        1204.0,
         2482.0
       ],
       "size": [
-        240,
+        240.0,
         240.0
       ],
       "flags": {},
@@ -1059,11 +1067,11 @@
       "id": 21,
       "type": "PreviewImage",
       "pos": [
-        1204,
+        1204.0,
         2770.0
       ],
       "size": [
-        240,
+        240.0,
         240.0
       ],
       "flags": {},
@@ -1094,11 +1102,11 @@
       "id": 22,
       "type": "PreviewImage",
       "pos": [
-        1204,
+        1204.0,
         3058.0
       ],
       "size": [
-        240,
+        240.0,
         240.0
       ],
       "flags": {},
@@ -1129,11 +1137,11 @@
       "id": 23,
       "type": "PreviewImage",
       "pos": [
-        1204,
+        1204.0,
         3346.0
       ],
       "size": [
-        240,
+        240.0,
         240.0
       ],
       "flags": {},
@@ -1164,11 +1172,11 @@
       "id": 24,
       "type": "PreviewImage",
       "pos": [
-        1204,
+        1204.0,
         3634.0
       ],
       "size": [
-        240,
+        240.0,
         240.0
       ],
       "flags": {},
@@ -1199,11 +1207,11 @@
       "id": 25,
       "type": "PreviewImage",
       "pos": [
-        1204,
+        1204.0,
         3922.0
       ],
       "size": [
-        240,
+        240.0,
         240.0
       ],
       "flags": {},
@@ -1252,6 +1260,41 @@
       "title": "Quick Start & Notes",
       "widgets_values": [
         "3D POSER — CONTROL PACK & PREPROCESSOR VALIDATION\n\n1. Pose characters, props, and camera in 3D Poser.\n2. Press Send + Run to inspect every Expander output (shaded_mesh, openpose, depth, normal, color_id, edge_control_image) and all 6 zero-ML Control Preprocessor outputs (soft_edge, shaped_depth, shaped_normal, ADE20K seg, AO shading, BODY_25 feet).\n3. Confirm object masks, keypoints, and spatial JSON before running a diffusion template."
+      ]
+    },
+    {
+      "id": 27,
+      "type": "PreviewImage",
+      "pos": [
+        1204.0,
+        4210.0
+      ],
+      "size": [
+        240.0,
+        240.0
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "title": "Lighting & Cast Shadows",
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 27
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
       ]
     }
   ],
@@ -1461,6 +1504,14 @@
       19,
       5,
       25,
+      0,
+      "IMAGE"
+    ],
+    [
+      27,
+      19,
+      6,
+      27,
       0,
       "IMAGE"
     ]

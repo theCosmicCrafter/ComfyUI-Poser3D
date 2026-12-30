@@ -94,6 +94,7 @@ Connect `control_pack` directly into **3D Poser | Control Preprocessor** (`Poser
 - **`semantic_seg_image`**: Emits an ADE20K-palette semantic segmentation map with optional `wall_and_floor` or `black` background.
 - **`shading_ao_image`**: Clean ambient-occlusion/shading guide for relight or tile ControlNets.
 - **`shaped_openpose_image`**: Optionally overlays 3D-projected `BODY_25` 6-point heel/toe foot vectors (`openpose_feet=true`).
+- **`lighting_shadow_image`**: Matte-clay objects + shadow-catching floor rendered with the scene's active studio lights and directional `PCFSoftShadowMap` cast shadows (falling back to `shading_ao_image` if not captured).
 
 ## Video Sequence Optical Flow (`optical_flow`)
 

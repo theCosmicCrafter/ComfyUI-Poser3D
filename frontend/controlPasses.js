@@ -1373,6 +1373,7 @@
         const needSet = hasFilter ? new Set(requestedPasses) : null;
         const needLineArt = !needSet || needSet.has("line_art");
         const needShaded = !needSet || needSet.has("shaded_mesh");
+        const needLightingShadow = !needSet || needSet.has("lighting_shadow");
         const needOpenpose = !needSet || needSet.has("openpose");
         const needDepth = !needSet || needSet.has("depth") || needLineArt || needOpenpose;
         const needNormal = !needSet || needSet.has("normal") || needLineArt;
@@ -1427,6 +1428,56 @@
                     } finally {
                         scene.remove(shadedLights);
                         savedLightVisibility.forEach(([obj, vis]) => { obj.visible = vis; });
+                    }
+                }
+
+                let lightingShadow = "";
+                if (needLightingShadow) {
+                    const groundPlanes = [];
+                    const shadowStates = [];
+                    scene.traverse((obj) => {
+                        if (obj.userData?.poser3dGroundPlane) {
+                            groundPlanes.push({ obj, vis: obj.visible, mat: obj.material, recv: obj.receiveShadow });
+                        }
+                    });
+                    visibleRegistry.forEach((item) => {
+                        item.root.traverse((mesh) => {
+                            if (mesh.isMesh) {
+                                shadowStates.push({ mesh, cast: mesh.castShadow, recv: mesh.receiveShadow });
+                                mesh.castShadow = true;
+                                mesh.receiveShadow = true;
+                            }
+                        });
+                    });
+                    const floorMat = new THREE.MeshStandardMaterial({ color: 0x8e8e8e, roughness: 1.0, metalness: 0.0 });
+                    groundPlanes.forEach((gp) => {
+                        gp.obj.visible = true;
+                        gp.obj.material = floorMat;
+                        gp.obj.receiveShadow = true;
+                    });
+                    renderer.shadowMap.enabled = true;
+                    renderer.outputEncoding = THREE.sRGBEncoding;
+                    try {
+                        renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (flags) => applyMeshMaterialFlags(new THREE.MeshStandardMaterial({
+                            color: 0xc4c4c4,
+                            roughness: 0.88,
+                            metalness: 0.0,
+                            side: THREE.DoubleSide
+                        }), flags));
+                        lightingShadow = copyRendererCanvas(renderer, width, height).toDataURL("image/png");
+                    } finally {
+                        renderer.shadowMap.enabled = false;
+                        renderer.outputEncoding = THREE.LinearEncoding;
+                        groundPlanes.forEach((gp) => {
+                            gp.obj.visible = gp.vis;
+                            gp.obj.material = gp.mat;
+                            gp.obj.receiveShadow = gp.recv;
+                        });
+                        floorMat.dispose();
+                        shadowStates.forEach(({ mesh, cast, recv }) => {
+                            mesh.castShadow = cast;
+                            mesh.receiveShadow = recv;
+                        });
                     }
                 }
 
@@ -1596,6 +1647,7 @@
                     height,
                     passes: {
                         shaded_mesh: shaded,
+                        lighting_shadow: lightingShadow,
                         openpose,
                         depth,
                         normal,

@@ -16,6 +16,8 @@
 
 ![Camera-angle and spatial furniture transfer across viewpoint changes](docs/images/camera-angle-spatial-proof.jpg)
 
+![Directional studio key-light and grounded cast-shadow A/B control proof (Left vs. Right key light)](docs/images/lighting-shadow-control-proof.jpg)
+
 ![Three independently posed characters in the embedded 3D Poser editor](docs/images/editor-multi-character.png)
 
 ![Aligned shaded-mesh, OpenPose, depth, normal, color-ID, alpha, and per-object mask outputs](docs/images/control-pass-matrix.png)
@@ -28,7 +30,7 @@
 - **Camera-angle & spatial accuracy:** camera-relative facing labels (`front`, `rear three-quarter`, `back`, `left/right profile`) in `prompt_hint`, back-facing/pixel-clipped OpenPose visibility gating, head-bone-aware OpenPose eye/ear projection, continuous perspective frustum floor depth, and horizon-free `line_art_image` + `edge_control_image`.
 - **4-Region `Poser3DFramingConditioning`:** extends subject + background framing lock with optional `region_2_mask` / `region_2_cond` and `region_3_mask` / `region_3_cond` regions plus `global_cond` bleed control.
 - **3D WebGL Optical Flow (`optical_flow`):** dense Middlebury HSV camera + mesh motion vectors in the Video Sequence Timeline and `Poser3DSequenceBatch`.
-- **Full-scene `.obj` + Furniture Preset Composition:** combine static `.obj`/`.glb`/`.fbx` props with Poser3D's built-in furniture/prop catalog and lighting presets (`dramatic_rim`, `rembrandt`, `noir_spotlight`, `studio_3point`, `soft_daylight`).
+- **Studio Lighting & Cast-Shadow Control (`lighting_shadow_image`):** interactive Key-Light **Azimuth (`Az`)** and **Elevation (`El`)** sliders aim real WebGL floor cast shadows, exported as `lighting_shadow_image` (slot 6 on `3D Poser | Control Preprocessor`) alongside automatic camera-relative lighting/shadow direction in `prompt_hint`.
 
 ## Why use it
 
@@ -255,6 +257,7 @@ See [`example_workflows/README.md`](example_workflows/README.md) for detailed no
 | `example_workflows/3d-poser-flux3-klein-reference-template.json` | Flux 3 Klein reference-style composition guidance |
 | `example_workflows/3d-poser-ming-reference-template.json` | Ming reference/edit guidance |
 | `example_workflows/3d-poser-zimage-turbo-fun-controlnet-template.json` | Z-Image Turbo OpenPose + shaped depth + SoftEdge via Fun ControlNet Union 2.1 + `Poser3DControlPreprocessor` |
+| `example_workflows/3d-poser-zimage-lighting-shadow-relight-template.json` | Z-Image Turbo directional lighting & cast-shadow transfer using `lighting_shadow_image` + Fun ControlNet Tile 2.1 |
 | `example_workflows/3d-poser-zimage-framing-locked-template.json` | Z-Image Turbo framing-locked distant/wide-shot template with `Poser3DFramingMask` + `Poser3DControlPreprocessor` |
 | `example_workflows/3d-poser-qwen21-pose-reference-template.json` | Qwen Image 2.1 Turbo pose-reference transfer via `TextEncodeQwenImage21` |
 | `example_workflows/3d-poser-minimax-h3-fun-controlnet-video-template.json` | MiniMax H3 video generation driven by `Poser3DSequenceBatch` + `MiniMaxH3FunControlNetApply` |

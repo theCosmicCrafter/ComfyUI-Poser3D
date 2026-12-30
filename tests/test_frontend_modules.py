@@ -266,6 +266,19 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("const lights = getExistingLights();", lp)
         self.assertIn('if (schema !== "poser3d-scene/v1")', si)
 
+    def test_lighting_shadow_controls_and_pass_wired(self):
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn("function setKeyDirection(", lp)
+        self.assertIn("function cameraRelativeLighting(", lp)
+        self.assertIn("lighting_shadow:", cp)
+        self.assertIn("camera_relative:", ser)
+        self.assertIn('id="light-azimuth"', html)
+        self.assertIn('id="light-elevation"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

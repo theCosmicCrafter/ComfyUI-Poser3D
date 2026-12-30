@@ -94,7 +94,7 @@ function objectMetadata() {
     });
 }
 
-function buildPromptHint(camera, objects, rig, lens) {
+function buildPromptHint(camera, objects, rig, lens, lighting) {
     const parts = [
         "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references."
     ];
@@ -205,6 +205,10 @@ function buildPromptHint(camera, objects, rig, lens) {
             parts.push(`Occlusion guidance: foreground ${joined} stands closer to the camera and partially occludes the character behind/seated in it; keep the ${joined} in front rather than bringing hidden limbs forward.`);
         }
     }
+    const camRelLight = lighting?.camera_relative;
+    if (camRelLight?.light_label && camRelLight?.shadow_label) {
+        parts.push(`Lighting guidance: directional key light from the ${camRelLight.light_label}, casting grounded shadows toward the ${camRelLight.shadow_label}.`);
+    }
     return parts.join("\n");
 }
 
@@ -234,6 +238,8 @@ function buildSceneMetadata(nodeId, options = {}) {
         lighting: {
             key_intensity: metadataNumber(dirLight.intensity, 3),
             ambient_intensity: metadataNumber(ambientLight.intensity, 3),
+            key_direction: window.Poser3DLightingPresets?.getKeyDirection?.() || null,
+            camera_relative: window.Poser3DLightingPresets?.cameraRelativeLighting?.(renderCamera) || null,
             studio_preset: window.Poser3DLightingPresets?.serialize?.() || null
         },
         materials: {
@@ -283,7 +289,7 @@ function buildSceneMetadata(nodeId, options = {}) {
     const hintCamera = renderCamMeta?.locked && Number.isFinite(renderCamMeta.elevation)
         ? { ...camera, elevation: renderCamMeta.elevation }
         : camera;
-    metadata.prompt_hint = buildPromptHint(hintCamera, objects, rig, metadata.lens);
+    metadata.prompt_hint = buildPromptHint(hintCamera, objects, rig, metadata.lens, metadata.lighting);
     return metadata;
 }
 
@@ -673,6 +679,9 @@ function restoreSceneState(sceneData) {
         window.Poser3DLightingPresets?.restore?.(light.studio_preset, { markDirty: false });
     } else {
         window.Poser3DLightingPresets?.resetToDefaults?.();
+    }
+    if (light.key_direction && typeof light.key_direction === "object") {
+        window.Poser3DLightingPresets?.setKeyDirection?.(light.key_direction.azimuth, light.key_direction.elevation, { markDirty: false });
     }
     if (Number.isFinite(light.key_intensity) && lightSlider) {
         lightSlider.value = light.key_intensity;

@@ -166,11 +166,97 @@
         return { ok: true, preset: activePresetId, state: getLightingState() };
     }
 
+    function getKeyDirection() {
+        const lights = getExistingLights();
+        const key = lights.key;
+        if (!key || !key.position) return { azimuth: 34, elevation: 54 };
+        const x = Number(key.position.x) || 0;
+        const y = Number(key.position.y) || 0;
+        const z = Number(key.position.z) || 0;
+        const horiz = Math.hypot(x, z);
+        const az = Math.atan2(x, z) * (180 / Math.PI);
+        const el = Math.atan2(y, Math.max(horiz, 1e-4)) * (180 / Math.PI);
+        return {
+            azimuth: Number(az.toFixed(1)),
+            elevation: Number(Math.max(5, Math.min(85, el)).toFixed(1))
+        };
+    }
+
+    function setKeyDirection(azimuthDeg, elevationDeg, options = {}) {
+        const lights = getExistingLights();
+        const key = lights.key;
+        if (!key || !key.position) return null;
+        const azNum = Number(azimuthDeg);
+        const elNum = Number(elevationDeg);
+        const cur = getKeyDirection();
+        const az = Number.isFinite(azNum) ? Math.max(-180, Math.min(180, azNum)) : cur.azimuth;
+        const el = Number.isFinite(elNum) ? Math.max(5, Math.min(85, elNum)) : cur.elevation;
+        const azRad = az * (Math.PI / 180);
+        const elRad = el * (Math.PI / 180);
+        const r = 12;
+        key.position.set(
+            r * Math.cos(elRad) * Math.sin(azRad),
+            r * Math.sin(elRad),
+            r * Math.cos(elRad) * Math.cos(azRad)
+        );
+        key.shadow?.camera?.updateProjectionMatrix?.();
+        syncLightDockUI(key, activePresetId);
+        if (options.markDirty !== false && typeof markSceneDirty === "function") {
+            markSceneDirty();
+        }
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("lighting-direction");
+        }
+        return getKeyDirection();
+    }
+
+    function cameraRelativeLighting(cam) {
+        const lights = getExistingLights();
+        const key = lights.key;
+        const activeCam = cam || getCamera();
+        if (!key || !key.position || !activeCam || typeof THREE === "undefined") return null;
+        const keyDirWorld = key.position.clone().normalize();
+        const invCamQ = activeCam.quaternion.clone().invert();
+        const localDir = keyDirWorld.applyQuaternion(invCamQ).normalize();
+
+        // In camera local space: +X is right, +Y is up, +Z is toward viewer (front)
+        const x = localDir.x;
+        const y = localDir.y;
+        const z = localDir.z;
+        const lr = x < -0.22 ? "left" : (x > 0.22 ? "right" : "");
+        const fb = z > 0.22 ? "front" : (z < -0.22 ? "rear" : "");
+        let keySide = "front";
+        if (fb && lr) keySide = `${fb}-${lr}`;
+        else if (fb) keySide = fb === "rear" ? "back" : "front";
+        else if (lr) keySide = `${lr} side`;
+
+        const keyHeight = y >= 0.72 ? "overhead" : (y >= 0.22 ? "upper" : (y <= -0.15 ? "low-angle" : "eye-level"));
+        const lightLabel = `${keyHeight} ${keySide}`.trim();
+
+        const oppLr = lr === "left" ? "right" : (lr === "right" ? "left" : "");
+        const oppFb = fb === "front" ? "rear" : (fb === "rear" ? "forward" : "");
+        let shadowLabel = "rear";
+        if (oppFb && oppLr) shadowLabel = `${oppFb}-${oppLr}`;
+        else if (oppFb) shadowLabel = oppFb === "rear" ? "behind" : "forward";
+        else if (oppLr) shadowLabel = oppLr;
+
+        return {
+            key_side: keySide,
+            key_height: keyHeight,
+            light_label: lightLabel,
+            shadow_label: shadowLabel
+        };
+    }
+
     function syncLightDockUI(keyLight, presetId) {
         if (typeof document === "undefined") return;
         const slider = document.getElementById("light-intensity");
         const valEl = document.getElementById("light-val");
         const presetSel = document.getElementById("lighting-preset-select");
+        const azEl = document.getElementById("light-azimuth");
+        const azValEl = document.getElementById("light-az-val");
+        const elEl = document.getElementById("light-elevation");
+        const elValEl = document.getElementById("light-el-val");
         if (keyLight && Number.isFinite(Number(keyLight.intensity))) {
             if (slider) slider.value = String(keyLight.intensity);
             if (valEl) valEl.innerText = Number(keyLight.intensity).toFixed(1);
@@ -178,6 +264,11 @@
         if (presetSel && typeof presetId === "string" && PRESETS[presetId]) {
             presetSel.value = presetId;
         }
+        const dir = getKeyDirection();
+        if (azEl) azEl.value = String(Math.round(dir.azimuth));
+        if (azValEl) azValEl.innerText = `${Math.round(dir.azimuth)}°`;
+        if (elEl) elEl.value = String(Math.round(dir.elevation));
+        if (elValEl) elValEl.innerText = `${Math.round(dir.elevation)}°`;
     }
 
     function getLightingState() {
@@ -285,6 +376,9 @@
         PRESETS,
         applyPreset,
         resetToDefaults,
+        getKeyDirection,
+        setKeyDirection,
+        cameraRelativeLighting,
         getState: getLightingState,
         serialize: serializeLighting,
         restore: restoreLighting,

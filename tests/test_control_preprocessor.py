@@ -107,7 +107,7 @@ class ControlPreprocessorTests(unittest.TestCase):
         self.assertEqual(schema.node_id, "Poser3DControlPreprocessor")
         pack = _make_sample_control_pack(batch=4, h=64, w=64)
         outs = tuple(companions.Poser3DControlPreprocessor.execute(pack))
-        self.assertEqual(len(outs), 6)
+        self.assertEqual(len(outs), 7)
         for tensor in outs:
             self.assertEqual(tuple(tensor.shape), (4, 64, 64, 3))
 
@@ -152,7 +152,7 @@ class ControlPreprocessorTests(unittest.TestCase):
 
     def test_semantic_seg_and_openpose_feet_overlay(self):
         pack = _make_sample_control_pack()
-        _, _, _, seg, ao, op_feet = tuple(
+        _, _, _, seg, ao, op_feet, *_ = tuple(
             companions.Poser3DControlPreprocessor.execute(pack, openpose_feet=True)
         )
         # Person = (150, 5, 61)/255, Chair = (204, 70, 3)/255, Floor = (80, 50, 50)/255
@@ -229,7 +229,7 @@ class ControlPreprocessorTests(unittest.TestCase):
         prop_mask = torch.zeros((64, 64), dtype=torch.float32)
         prop_mask[41:44, 11:14] = 1.0
         pack["object_masks"] = torch.stack([pack["object_masks"][0], prop_mask], dim=0)
-        _, _, _, _, _, openpose_feet = tuple(
+        _, _, _, _, _, openpose_feet, *_ = tuple(
             companions.Poser3DControlPreprocessor.execute(pack, openpose_feet=True)
         )
         # Pixel covered by Z-buffered visible prop mask is clipped back to original openpose (0.0)
@@ -253,6 +253,17 @@ class ControlPreprocessorTests(unittest.TestCase):
         self.assertAlmostEqual(float(cond_4[0][1]["mask"][0, 5, 5].item()), 0.0, places=5)
         self.assertAlmostEqual(float(cond_4[1][1]["mask"][0, 5, 5].item()), 0.0, places=5)
         self.assertAlmostEqual(float(cond_4[2][1]["mask"][0, 5, 5].item()), 1.0, places=5)
+
+    def test_lighting_shadow_passthrough_and_ao_fallback(self):
+        pack = _make_sample_control_pack()
+        outs_fallback = tuple(companions.Poser3DControlPreprocessor.execute(pack))
+        # Without lighting_shadow in control_pack, slot 6 falls back to shading_ao (slot 4)
+        self.assertTrue(torch.allclose(outs_fallback[6], outs_fallback[4], atol=1e-5))
+
+        ls = torch.full((1, 64, 64, 3), 0.77, dtype=torch.float32)
+        pack["lighting_shadow"] = ls
+        outs_pass = tuple(companions.Poser3DControlPreprocessor.execute(pack))
+        self.assertTrue(torch.allclose(outs_pass[6], ls, atol=1e-5))
 
 
 if __name__ == "__main__":

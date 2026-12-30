@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.6.4-beta — 2026-12-30
+
+### Added (Directional Lighting & Cast-Shadow Control)
+
+- **Interactive Key-Light Direction Controls** (`frontend/index.html`, `frontend/modules/lightingPresets.js`, `frontend/app.js`): added **Az (`-180°..180°`)** and **El (`5°..85°`)** sliders in the Lighting dock, widened the `dirLight` shadow frustum (`±7 m`) for full multi-character scenes, and serialized `key_direction` + `camera_relative` lighting metadata.
+- **`lighting_shadow` Pass & `Poser3DControlPreprocessor` Output** (`frontend/controlPasses.js`, `node.py`, `companions.py`): renders matte-clay objects + shadow-catching floor using the scene's active studio lights and WebGL `PCFSoftShadowMap` shadows, exposed as slot 6 (`lighting_shadow_image`) on `Poser3DControlPreprocessor` (falling back to `shading_ao` when absent) and supporting `flip_horizontal`.
+- **Camera-Relative Lighting Guidance in `prompt_hint`** (`frontend/modules/serialization.js`, `node.py`): emits `"Lighting guidance: directional key light from the ..., casting grounded shadows toward the ..."` (mirroring `left` ↔ `right` on `flip_horizontal=True`).
+- **ComfyUI `example_workflows/` Standardization** (`example_workflows/`): migrated `workflows/` to `example_workflows/` for native ComfyUI **Browse Templates** discovery, added onboarding `Note` cards, zero-overlap topological layouts, `640×426` `.jpg` gallery thumbnails, and the new `3d-poser-zimage-lighting-shadow-relight-template.json`.
+
 ## v0.6.3-beta — 2026-12-30
 
 ### Added (Complete Scene Control & Zero-ML Preprocessor Suite)

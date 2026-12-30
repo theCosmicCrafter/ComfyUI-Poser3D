@@ -425,6 +425,16 @@ class Poser3D(io.ComfyNode):
                 else:
                     flipped_objects.append(obj)
             metadata["objects"] = flipped_objects
+            lighting = metadata.get("lighting")
+            if isinstance(lighting, dict) and isinstance(lighting.get("camera_relative"), dict):
+                l_copy = dict(lighting)
+                cr = dict(lighting["camera_relative"])
+                for k in ("light_label", "shadow_label", "key_side"):
+                    val = cr.get(k)
+                    if isinstance(val, str):
+                        cr[k] = val.replace("left", "__TMP_R__").replace("right", "left").replace("__TMP_R__", "right")
+                l_copy["camera_relative"] = cr
+                metadata["lighting"] = l_copy
             prompt_hint = cls.build_prompt_hint(metadata)
         else:
             prompt_hint = metadata.get("prompt_hint")
@@ -659,6 +669,10 @@ class Poser3D(io.ComfyNode):
                 parts.append(
                     f"Wide-angle establishing full-scene shot; the foreground subject occupies roughly {pct}% of the frame height in the middle distance with wide floor and upper space around them."
                 )
+        lighting = metadata.get("lighting") if isinstance(metadata.get("lighting"), dict) else {}
+        cam_rel = lighting.get("camera_relative") if isinstance(lighting.get("camera_relative"), dict) else {}
+        if cam_rel.get("light_label") and cam_rel.get("shadow_label"):
+            parts.append(f"Lighting guidance: directional key light from the {cam_rel['light_label']}, casting grounded shadows toward the {cam_rel['shadow_label']}.")
         return chr(10).join(parts)
 
     @staticmethod
@@ -781,6 +795,7 @@ class Poser3D(io.ComfyNode):
         depth, _ = pass_tensor("depth")
         normal, _ = pass_tensor("normal")
         line_art, _ = pass_tensor("line_art")
+        lighting_shadow, _ = pass_tensor("lighting_shadow")
         _, label_img = pass_tensor("label_id")
 
         object_entries = bundle.get("objects", []) if available else []
@@ -865,6 +880,7 @@ class Poser3D(io.ComfyNode):
             "mask_order": "object_masks batch indices correspond to objects[].mask_index",
             "pass_semantics": {
                 "shaded_mesh": "clay-shaded foreground objects on black; geometry reference, not a pose detector output",
+                "lighting_shadow": "matte clay objects + shadow-catching floor rendered with the scene's active studio lights and directional cast shadows",
                 "openpose": "exact projected skeleton raster in screen pixels, top-left origin",
                 "depth": "8-bit linear camera-view depth, near white and far black, normalized over depth_range",
                 "normal": "camera/view-space surface normals encoded as RGB",
@@ -883,6 +899,7 @@ class Poser3D(io.ComfyNode):
         }
         return {
             "shaded_mesh": shaded,
+            "lighting_shadow": lighting_shadow,
             "openpose": openpose,
             "depth": depth,
             "normal": normal,
