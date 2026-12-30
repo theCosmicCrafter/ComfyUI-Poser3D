@@ -44,6 +44,10 @@ function renderCameraMetadata() {
         quaternion: quaternionMetadata(renderCamera.quaternion),
         elevation: metadataNumber(elevation, 2),
         fov: metadataNumber(renderCamera.fov, 2),
+        zoom: metadataNumber(renderCamera.zoom || 1, 4),
+        ortho_half_height: renderCamera.isOrthographicCamera
+            ? metadataNumber(renderCamera.userData?.poser3dLockedOrthoHalfHeight || renderCamera.top || 0, 4)
+            : undefined,
         aspect: metadataNumber(renderCamera.aspect, 5)
     };
 }
@@ -706,6 +710,10 @@ function restoreSceneState(sceneData) {
         if (arrayIsVector(renderState.position)) renderCamera.position.fromArray(renderState.position.slice(0, 3));
         if (Array.isArray(renderState.quaternion) && renderState.quaternion.length >= 4) renderCamera.quaternion.fromArray(renderState.quaternion.slice(0, 4));
         if (Number.isFinite(renderState.fov)) renderCamera.fov = renderState.fov;
+        if (Number.isFinite(renderState.zoom) && renderState.zoom > 0) renderCamera.zoom = renderState.zoom;
+        if (renderState.locked === true && Number.isFinite(renderState.ortho_half_height) && renderState.ortho_half_height > 0 && renderCamera.userData) {
+            renderCamera.userData.poser3dLockedOrthoHalfHeight = renderState.ortho_half_height;
+        }
         renderCamera.aspect = targetWidth / targetHeight;
         renderCamera.updateProjectionMatrix();
         renderCamera.updateMatrixWorld(true);

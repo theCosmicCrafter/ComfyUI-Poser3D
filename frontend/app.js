@@ -32,11 +32,15 @@ function syncRenderCameraFromEditor() {
     renderCamera.quaternion.copy(camera.quaternion);
     renderCamera.up.copy(camera.up);
     renderCamera.fov = camera.fov;
+    renderCamera.zoom = camera.zoom;
     renderCamera.aspect = camera.aspect;
     renderCamera.near = camera.near;
     renderCamera.far = camera.far;
     renderCamera.isOrthographicCamera = !!camera.isOrthographicCamera;
     renderCamera.isPerspectiveCamera = !renderCamera.isOrthographicCamera;
+    if (renderCamera.userData) {
+        delete renderCamera.userData.poser3dLockedOrthoHalfHeight;
+    }
     renderCamera.updateProjectionMatrix();
     renderCamera.updateMatrixWorld(true);
 }
@@ -51,6 +55,18 @@ function setRenderCameraLocked(locked, options = {}) {
     const next = locked === true;
     if (next && !renderCameraLocked) syncRenderCameraFromEditor();
     renderCameraLocked = next;
+    if (renderCamera.userData) {
+        if (next && renderCamera.isOrthographicCamera) {
+            const lockedHalfH = renderCamera.top > 0
+                ? renderCamera.top
+                : Number(renderCamera.userData.poser3dLastOrthoHalfHeight || 0);
+            if (lockedHalfH > 0) {
+                renderCamera.userData.poser3dLockedOrthoHalfHeight = lockedHalfH;
+            }
+        } else if (!next) {
+            delete renderCamera.userData.poser3dLockedOrthoHalfHeight;
+        }
+    }
     syncRenderCameraState();
     window.LensCamera?.refreshUI?.({ notify: false });
     const button = document.getElementById("btn-render-camera-lock");
@@ -427,9 +443,14 @@ function cameraRelativeYawDegrees(item, activeCamera) {
     if (!item?.root || !cam) return objectYawDegrees(item);
     item.root.updateWorldMatrix(true, true);
     cam.updateMatrixWorld(true);
-    const charPos = item.root.getWorldPosition(new THREE.Vector3());
-    const camPos = cam.getWorldPosition(new THREE.Vector3());
-    const toCam = camPos.sub(charPos);
+    let toCam;
+    if (cam.isOrthographicCamera) {
+        toCam = cam.getWorldDirection(new THREE.Vector3()).negate();
+    } else {
+        const charPos = item.root.getWorldPosition(new THREE.Vector3());
+        const camPos = cam.getWorldPosition(new THREE.Vector3());
+        toCam = camPos.sub(charPos);
+    }
     toCam.y = 0;
     if (toCam.lengthSq() < 1e-6) return objectYawDegrees(item);
     toCam.normalize();

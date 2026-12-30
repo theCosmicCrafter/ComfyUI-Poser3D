@@ -213,14 +213,37 @@
         return getKeyDirection();
     }
 
+    function isLightEffectivelyVisible(obj) {
+        for (let cur = obj; cur; cur = cur.parent) {
+            if (cur.visible === false) return false;
+        }
+        return true;
+    }
+
     function cameraRelativeLighting(cam) {
-        const lights = getExistingLights();
-        const key = lights.key;
+        const s = getScene();
         const activeCam = cam || getCamera();
-        if (!key || !key.position || key.visible === false || !(Number(key.intensity) > 0) || !activeCam || typeof THREE === "undefined") {
+        if (!activeCam || typeof THREE === "undefined") return null;
+        const dirLights = [];
+        if (s && typeof s.traverse === "function") {
+            s.traverse((obj) => {
+                if (obj.isDirectionalLight && isLightEffectivelyVisible(obj) && Number(obj.intensity) > 0) {
+                    dirLights.push(obj);
+                }
+            });
+        } else {
+            const lights = getExistingLights();
+            [lights.key, lights.fill, lights.rim].forEach((obj) => {
+                if (obj && isLightEffectivelyVisible(obj) && Number(obj.intensity) > 0) {
+                    dirLights.push(obj);
+                }
+            });
+        }
+        const domLight = dirLights.reduce((best, cur) => (!best || Number(cur.intensity) > Number(best.intensity) ? cur : best), null);
+        if (!domLight || !domLight.position) {
             return null;
         }
-        const keyDirWorld = key.position.clone().normalize();
+        const keyDirWorld = domLight.position.clone().normalize();
         const invCamQ = activeCam.quaternion.clone().invert();
         const localDir = keyDirWorld.clone().applyQuaternion(invCamQ).normalize();
         const y = localDir.y;
@@ -507,11 +530,20 @@
 
     function syncOrthoProjection(cam) {
         if (!cam || typeof THREE === "undefined") return;
-        const ctrl = getControls();
-        const targetVec = ctrl?.target ? ctrl.target : new THREE.Vector3(0, 0.9, 0);
-        const dist = Math.max(cam.position.distanceTo(targetVec), 0.1);
-        const fovRad = THREE.MathUtils.degToRad(cam.fov || 45);
-        const halfH = (Math.tan(fovRad * 0.5) * dist) / Math.max(cam.zoom || 1, 0.01);
+        const lockedHalfH = Number(cam.userData?.poser3dLockedOrthoHalfHeight || 0);
+        let halfH;
+        if (lockedHalfH > 0) {
+            halfH = lockedHalfH;
+        } else {
+            const ctrl = getControls();
+            const targetVec = ctrl?.target ? ctrl.target : new THREE.Vector3(0, 0.9, 0);
+            const dist = Math.max(cam.position.distanceTo(targetVec), 0.1);
+            const fovRad = THREE.MathUtils.degToRad(cam.fov || 45);
+            halfH = (Math.tan(fovRad * 0.5) * dist) / Math.max(cam.zoom || 1, 0.01);
+            if (cam.userData) {
+                cam.userData.poser3dLastOrthoHalfHeight = halfH;
+            }
+        }
         const halfW = halfH * (cam.aspect || 1);
 
         cam.left = -halfW;
@@ -606,8 +638,8 @@
             return { ok: false, reason: "camera-unavailable" };
         }
 
-        if (typeof planViewEnabled !== "undefined" && planViewEnabled && viewName !== "top" && typeof setPlanView === "function") {
-            setPlanView(false);
+        if (typeof planViewEnabled !== "undefined" && planViewEnabled && viewName !== "top" && typeof setPlanViewEnabled === "function") {
+            setPlanViewEnabled(false, { announce: false, markDirty: false });
         }
 
         const { center, radius } = getFramingBounds();

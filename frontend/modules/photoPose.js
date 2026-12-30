@@ -8,6 +8,9 @@
     let lastEstimate = null;
     let lastImageDataUrl = null;
     let lastFileName = null;
+    let lastTargetItem = null;
+    let lastTargetRoot = null;
+    let lastBaseSnapshot = null;
 
     function createDefaultRefinements() {
         return {
@@ -90,6 +93,9 @@
             return { ok: false, reason: "Skeleton rig is not ready yet." };
         }
         const opts = refinements ? cloneRefinements(refinements) : cloneRefinements(lastRefinements);
+        if (Array.isArray(lastBaseSnapshot) && lastBaseSnapshot.length > 0) {
+            opts.baseSnapshot = lastBaseSnapshot;
+        }
         return window.SkeletonRig.applyEstimatedPose(estimate, opts);
     }
 
@@ -120,11 +126,28 @@
         };
     }
 
+    function isMatchingActiveTarget() {
+        if (!lastTargetItem) return true;
+        if (typeof activeItem === "undefined") return false;
+        return activeItem === lastTargetItem && activeItem?.root === lastTargetRoot;
+    }
+
+    function setAdjustPanelVisible(visible) {
+        const adjustPanel = typeof document !== "undefined" ? document.getElementById("photo-adjust-panel") : null;
+        if (!adjustPanel) return;
+        adjustPanel.hidden = !visible;
+        adjustPanel.style.display = visible ? "flex" : "none";
+    }
+
     function setRefinements(patch) {
         lastRefinements = mergeRefinements(lastRefinements, patch);
         syncAdjustPanelInputs();
         if (!lastEstimate) {
             return { ok: false, reason: "no-estimate", refinements: cloneRefinements(lastRefinements) };
+        }
+        if (!isMatchingActiveTarget()) {
+            setAdjustPanelVisible(false);
+            return { ok: false, reason: "target-changed" };
         }
         const applied = applyEstimate(lastEstimate, lastRefinements);
         if (applied?.ok && typeof markSceneDirty === "function") {
@@ -138,6 +161,10 @@
         syncAdjustPanelInputs();
         if (!lastEstimate) {
             return { ok: false, reason: "no-estimate", refinements: cloneRefinements(lastRefinements) };
+        }
+        if (!isMatchingActiveTarget()) {
+            setAdjustPanelVisible(false);
+            return { ok: false, reason: "target-changed" };
         }
         const applied = applyEstimate(lastEstimate, lastRefinements);
         if (applied?.ok && typeof markSceneDirty === "function") {
@@ -200,6 +227,9 @@
             lastEstimate = data;
             lastImageDataUrl = dataUrl;
             lastFileName = file.name || null;
+            lastTargetItem = targetItem || null;
+            lastTargetRoot = targetRoot || null;
+            lastBaseSnapshot = window.SkeletonRig?.captureBoneSnapshot?.() || null;
             lastRefinements = createDefaultRefinements();
             syncAdjustPanelInputs();
             const applied = applyEstimate(data, lastRefinements);
@@ -207,11 +237,7 @@
                 if (typeof showStatus === "function") showStatus(applied?.reason || "Could not apply estimated pose.", "error");
                 return applied || { ok: false, reason: "apply-failed" };
             }
-            const adjustPanel = typeof document !== "undefined" ? document.getElementById("photo-adjust-panel") : null;
-            if (adjustPanel) {
-                adjustPanel.hidden = false;
-                adjustPanel.style.display = "flex";
-            }
+            setAdjustPanelVisible(true);
             if (typeof markSceneDirty === "function") markSceneDirty();
             if (typeof showStatus === "function") {
                 showStatus(`Pose matched (${applied.facing}, ${applied.applied_limbs} limbs)`);
@@ -363,6 +389,13 @@
     }
 
     bindOptionalAdjustPanel();
+
+    if (typeof window !== "undefined") {
+        window.addEventListener("poser3d:active-item-changed", () => {
+            if (!lastEstimate) return;
+            setAdjustPanelVisible(isMatchingActiveTarget());
+        });
+    }
 
     window.Poser3DPhotoPose = {
         matchFromFile: matchPoseFromImageFile,

@@ -297,12 +297,35 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("window.poser3dStorageSet = poser3dStorageSet;", app_js)
         self.assertIn("renderCamera.isOrthographicCamera = !!camera.isOrthographicCamera;", app_js)
         self.assertIn("renderCamera.updateProjectionMatrix = function () {", lp)
-        self.assertIn("!(Number(key.intensity) > 0)", lp)
+        self.assertIn("Number(obj.intensity) > 0", lp)
         self.assertIn("const horizKey = new THREE.Vector3(keyDirWorld.x, 0, keyDirWorld.z);", lp)
         self.assertIn("setKeyDirection?.(this.value, undefined,", html)
         self.assertIn("setKeyDirection?.(undefined, this.value,", html)
         self.assertIn("const restoredKeyPosition = Boolean(light.studio_preset?.lights?.key?.position);", ser)
         self.assertIn('document.getElementById("photo-adjust-panel")', pp)
+
+    def test_pr19_milestone1_hardening_guards_present(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        app_js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        pp = (FRONTEND_DIR / "modules" / "photoPose.js").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+
+        self.assertIn("captureBoneSnapshot:", rig)
+        self.assertIn("applyAdvancedHandState(side, customPreset)", rig)
+        self.assertIn('opt.value = "custom:" + n;', rig)
+        self.assertIn("var safeThumbCurl = Array.isArray(customPreset.thumbCurl)", rig)
+        self.assertIn("isMatchingActiveTarget()", pp)
+        self.assertIn("poser3d:active-item-changed", pp)
+        self.assertIn("renderCamera.zoom = camera.zoom;", app_js)
+        self.assertIn("poser3dLockedOrthoHalfHeight", app_js)
+        self.assertIn("cam.isOrthographicCamera", app_js)
+        self.assertIn("camera.isOrthographicCamera", cp)
+        self.assertIn("isEffectivelyVisible(entry.light)", cp)
+        self.assertIn("isLightEffectivelyVisible(obj)", lp)
+        self.assertIn("setPlanViewEnabled(false", lp)
+        self.assertIn("ortho_half_height:", ser)
 
 
 if __name__ == "__main__":

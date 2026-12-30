@@ -151,6 +151,24 @@ class SpatialManifestTests(unittest.TestCase):
         hint = node_module.Poser3D.build_prompt_hint(meta)
         self.assertIn("directional key light from the upper front-left, casting grounded shadows toward the rear-right", hint)
 
+    def test_flipped_prompt_hint_preserves_lens_focal_length_guidance(self):
+        meta = {
+            "camera": {"elevation": 5.0},
+            "lens": {"focal_length_mm": 100},
+            "objects": [
+                {
+                    "is_character": True,
+                    "visible": True,
+                    "character_index": 1,
+                    "facing_label": "front view",
+                    "spatial": {"in_frame": True, "normalized_bbox": {"x0": 0.35, "y0": 0.3, "x1": 0.65, "y1": 0.7, "height": 0.4}},
+                }
+            ],
+        }
+        hint = node_module.Poser3D.build_prompt_hint(meta)
+        self.assertIn("100mm telephoto lens perspective", hint)
+        self.assertNotIn("Wide-angle establishing full-scene shot", hint)
+
 
 if __name__ == "__main__":
     unittest.main()

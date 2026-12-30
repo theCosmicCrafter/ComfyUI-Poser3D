@@ -659,8 +659,35 @@ class Poser3D(io.ComfyNode):
                 joined = ", ".join(occluding_props)
                 parts.append(f"Occlusion guidance: foreground {joined} stands closer to the camera and partially occludes the character behind/seated in it; keep the {joined} in front rather than bringing hidden limbs forward.")
 
-        # Auto shot-scale hint when spatial metadata shows distant/wide framing (< 55% frame height)
-        if spatial_objs:
+        # Framing & lens guidance aligned with frontend/modules/serialization.js
+        char_heights = [
+            float(b.get("height", 0.0))
+            for o in characters
+            if o.get("spatial", {}).get("in_frame") is not False
+            for b in [o.get("spatial", {}).get("normalized_bbox") or {}]
+            if float(b.get("height", 0.0)) > 0.0
+        ]
+        if char_heights:
+            max_height = max(char_heights)
+            if max_height < 0.35:
+                shot_label = "distant wide shot (figures appear small within a wide environment — do not zoom in or crop tightly)"
+            elif max_height < 0.62:
+                shot_label = "wide / full-length establishing shot (keep full figures with generous surrounding space around head and feet)"
+            elif max_height > 0.90:
+                shot_label = "close-up / tight framing"
+            else:
+                shot_label = "full-body / medium-wide shot"
+            lens = metadata.get("lens") if isinstance(metadata.get("lens"), dict) else {}
+            focal_mm = lens.get("focal_length_mm")
+            lens_part = ""
+            if isinstance(focal_mm, (int, float)) and focal_mm > 0:
+                focal_i = int(round(float(focal_mm)))
+                lens_kind = "wide-angle " if focal_mm <= 35 else ("telephoto " if focal_mm >= 80 else "")
+                lens_part = f" at {focal_i}mm {lens_kind}lens perspective"
+            parts.append(
+                f"Framing guidance: {shot_label}{lens_part}; preserve this exact camera distance and margins without zooming in or recropping."
+            )
+        elif spatial_objs:
             min_y = min(float(b.get("y0", 0.0)) for b in spatial_objs)
             max_y = max(float(b.get("y1", 1.0)) for b in spatial_objs)
             span = max(0.0, min(1.0, max_y - min_y))

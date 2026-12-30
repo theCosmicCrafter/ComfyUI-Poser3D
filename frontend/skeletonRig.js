@@ -3183,18 +3183,29 @@
 
     function applyHandPreset(name, side) {
         if (lockedObjectBlocked()) return false;
-        var presetName = canonicalHandPresetName(name);
+        var rawName = String(name || "").trim();
+        var isExplicitCustom = rawName.indexOf("custom:") === 0;
+        var lookupName = isExplicitCustom ? rawName.slice(7).trim() : rawName;
+        var presetName = isExplicitCustom ? null : canonicalHandPresetName(lookupName);
         var preset = presetName && HAND_PRESETS[presetName];
         if (!preset) {
             var customMap = window.Poser3DPosePresets?.listCustomHands?.() || {};
-            var cleanKey = String(name || "").trim();
-            var customPreset = cleanKey && Object.prototype.hasOwnProperty.call(customMap, cleanKey) ? customMap[cleanKey] : null;
+            var customPreset = lookupName && Object.prototype.hasOwnProperty.call(customMap, lookupName) ? customMap[lookupName] : null;
             if (customPreset && typeof customPreset === "object") {
                 if (customPreset.fingers || customPreset.palmSpread !== undefined) {
-                    return applyAdvancedHandState(customPreset, side);
+                    return Boolean(applyAdvancedHandState(side, customPreset));
                 }
                 if (customPreset.defaultCurl || customPreset.thumbCurl) {
-                    preset = customPreset;
+                    var safeDefaultCurl = Array.isArray(customPreset.defaultCurl) && customPreset.defaultCurl.length >= 3
+                        ? [Number(customPreset.defaultCurl[0]) || 0, Number(customPreset.defaultCurl[1]) || 0, Number(customPreset.defaultCurl[2]) || 0]
+                        : [0, 0, 0];
+                    var safeThumbCurl = Array.isArray(customPreset.thumbCurl) && customPreset.thumbCurl.length >= 3
+                        ? customPreset.thumbCurl
+                        : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+                    preset = Object.assign({}, customPreset, {
+                        defaultCurl: safeDefaultCurl,
+                        thumbCurl: safeThumbCurl
+                    });
                 }
             }
         }
@@ -4296,14 +4307,19 @@
             return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
         }
 
-        var snapshot = skeletonBones.map(function (bone) {
-            return {
-                bone: bone,
-                pos: bone.position.clone(),
-                quat: bone.quaternion.clone(),
-                scl: bone.scale.clone()
-            };
-        });
+        var useBaseSnapshot = Array.isArray(options.baseSnapshot)
+            && options.baseSnapshot.length > 0
+            && options.baseSnapshot.every(function (entry) { return entry && entry.bone && skeletonBones.includes(entry.bone); });
+        var snapshot = useBaseSnapshot
+            ? options.baseSnapshot
+            : skeletonBones.map(function (bone) {
+                return {
+                    bone: bone,
+                    pos: bone.position.clone(),
+                    quat: bone.quaternion.clone(),
+                    scl: bone.scale.clone()
+                };
+            });
         var restoreSnapshot = function () {
             snapshot.forEach(function (entry) {
                 entry.bone.position.copy(entry.pos);
@@ -4483,14 +4499,18 @@
             grp.label = "Custom Hands";
             customNames.forEach(function (n) {
                 var opt = document.createElement("option");
-                opt.value = n;
+                opt.value = "custom:" + n;
                 opt.textContent = n;
                 grp.appendChild(opt);
             });
             sel.appendChild(grp);
         }
-        if (builtinNames.includes(prev) || customNames.includes(prev)) {
+        if (builtinNames.includes(prev)) {
             sel.value = prev;
+        } else if (prev.indexOf("custom:") === 0 && customNames.includes(prev.slice(7))) {
+            sel.value = prev;
+        } else if (customNames.includes(prev)) {
+            sel.value = "custom:" + prev;
         } else if (builtinNames.includes("Relaxed")) {
             sel.value = "Relaxed";
         }
@@ -4511,6 +4531,16 @@
         getBuiltinPoseNames: function () { return Object.keys(BUILTIN_POSES); },
         applyBuiltinPose: applyBuiltinPose,
         applyEstimatedPose: applyEstimatedPose,
+        captureBoneSnapshot: function () {
+            return skeletonBones.map(function (bone) {
+                return {
+                    bone: bone,
+                    pos: bone.position.clone(),
+                    quat: bone.quaternion.clone(),
+                    scl: bone.scale.clone()
+                };
+            });
+        },
         applyHandPreset: applyHandPreset,
         refreshHandPresets: refreshHandPresetSelect,
         applyAdvancedHandState: applyAdvancedHandState,

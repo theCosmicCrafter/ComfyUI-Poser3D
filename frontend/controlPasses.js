@@ -187,7 +187,9 @@
 
         if (camera) {
             camera.updateMatrixWorld(true);
-            const toCam = camera.getWorldPosition(new THREE.Vector3()).sub(head);
+            const toCam = camera.isOrthographicCamera
+                ? camera.getWorldDirection(new THREE.Vector3()).negate()
+                : camera.getWorldPosition(new THREE.Vector3()).sub(head);
             if (toCam.lengthSq() > 1e-8) {
                 toCam.normalize();
                 const frontDot = forward.dot(toCam);
@@ -1455,15 +1457,22 @@
                         });
                     });
 
+                    const isEffectivelyVisible = (obj) => {
+                        for (let cur = obj; cur; cur = cur.parent) {
+                            if (cur.visible === false) return false;
+                        }
+                        return true;
+                    };
+
                     // Apply one shared exposure scale across all directional lights so relative
                     // key/fill/rim balance (e.g. Dramatic Rim) and dimming monotonicity are preserved,
                     // while suppressing non-directional ambient/hemi fill for crisp cast shadows.
-                    const dirLights = savedLights.filter((entry) => entry.light.isDirectionalLight && entry.light.visible !== false);
+                    const dirLights = savedLights.filter((entry) => entry.light.isDirectionalLight && isEffectivelyVisible(entry.light));
                     const maxDir = dirLights.reduce((m, entry) => Math.max(m, Number(entry.intensity) || 0), 0);
                     const dirScale = maxDir > 1.25 ? (1.25 / maxDir) : 1.0;
                     let maxFill = 0;
                     savedLights.forEach((entry) => {
-                        if (entry.light.visible === false) return;
+                        if (!isEffectivelyVisible(entry.light)) return;
                         if (entry.light.isDirectionalLight) {
                             entry.light.intensity = entry.intensity * dirScale;
                         } else if (entry.light.isAmbientLight) {
