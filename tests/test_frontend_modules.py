@@ -119,6 +119,98 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("skinPickCycle", skeleton)
         self.assertIn("getSelectedBoneNames", skeleton)
 
+    def test_sequence_timeline_is_loaded_and_hooked_to_render_loop(self):
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        bootstrap = (FRONTEND_DIR / "modules" / "bootstrap.js").read_text(encoding="utf-8")
+        seq = (FRONTEND_DIR / "modules" / "sequenceTimeline.js").read_text(encoding="utf-8")
+        bvh = (FRONTEND_DIR / "modules" / "bvhMocap.js").read_text(encoding="utf-8")
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+
+        self.assertIn('src="modules/bvhMocap.js?v=', html)
+        self.assertIn('src="modules/sequenceTimeline.js?v=', html)
+        self.assertIn("Poser3DSequenceTimeline?.tick?.(dt)", bootstrap)
+        self.assertIn("window.Poser3DSequenceTimeline", seq)
+        self.assertIn("/Poser3D/Sequence/Begin", seq)
+        self.assertIn("/Poser3D/Sequence/FramesBatch", seq)
+        self.assertIn("/Poser3D/Sequence/Finish", seq)
+        self.assertIn("window.Poser3DBVHMocap", bvh)
+        self.assertIn("passes: requestedPasses", cp)
+        self.assertIn("sequence_timeline:", ser)
+
+    def test_camera_zoom_framing_and_queue_flush_wiring(self):
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        bootstrap = (FRONTEND_DIR / "modules" / "bootstrap.js").read_text(encoding="utf-8")
+        lens = (FRONTEND_DIR / "lensCamera.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+        ui = (WEB_DIR / "Poser3DUI.js").read_text(encoding="utf-8")
+
+        self.assertIn("function flushCameraDamping()", app)
+        self.assertRegex(app, r"function prepareSceneForDirectRender\(\)\s*\{\s*flushCameraDamping\(\);")
+        self.assertRegex(app, r"function frameSceneItems\([\s\S]*?flushCameraDamping\(\);[\s\S]*?syncRenderCameraState\(\);")
+        self.assertIn('event.data?.type === "poser3d:flush_sync"', app)
+        self.assertIn('"poser3d:flush_done"', app)
+
+        self.assertIn("let wasCameraMoving = false;", bootstrap)
+        self.assertRegex(bootstrap, r"if \(wasCameraMoving && !cameraChanged\)\s*\{\s*markSceneDirty\(\);")
+
+        self.assertIn('setSliderVal("lens-focal-slider"', lens)
+        self.assertIn("window.Poser3DCamera?.sync?.();", lens)
+        self.assertIn("renderTarget.width !== sz.w || renderTarget.height !== sz.h", lens)
+        self.assertIn("syncRenderTargetSize: updateRTSize", lens)
+
+        self.assertIn("Framing guidance:", ser)
+
+        self.assertIn("flushAllPoser3DIframes", ui)
+        self.assertIn('"poser3d:flush_sync"', ui)
+        self.assertIn('"poser3d:flush_done"', ui)
+        self.assertIn("app.__poser3dQueuePromptWrapped", ui)
+
+    def test_depth_pass_uses_non_clipping_disparity_foreground_band(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        self.assertIn("1.0 / max(vViewZ, safeNear)", cp)
+        self.assertIn("mix(0.32, 0.96, t)", cp)
+        self.assertIn('"disparity_fg_band"', cp)
+
+    def test_workflow_scene_restore_handshake_and_overwrite_guard(self):
+        ui = (WEB_DIR / "Poser3DUI.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        node_py = (REPO_ROOT / "node.py").read_text(encoding="utf-8")
+
+        self.assertIn("nodeRestorePending", ui)
+        self.assertIn("poser3d:request_stored_scene", ui)
+        self.assertIn("poser3d:restore_complete", ui)
+        self.assertIn("if (nodeRestorePending.has(node))", ui)
+
+        self.assertIn("window.Poser3DIsRestoring", ser)
+        self.assertIn("poser3d:request_stored_scene", ser)
+        self.assertIn("poser3d:restore_complete", ser)
+        self.assertIn("activeHasBones", ser)
+
+        self.assertIn("if (!window.Poser3DIsRestoring?.())", app)
+        self.assertIn("io.Hidden.extra_pnginfo", node_py)
+        self.assertIn('props["poser3d_scene_state"] = scene_json', node_py)
+
+    def test_control_pass_materials_gate_skinning_to_skinned_meshes(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        self.assertIn("function meshMaterialFlags(mesh)", cp)
+        self.assertIn("Boolean(mesh?.isSkinnedMesh && mesh?.skeleton)", cp)
+        self.assertNotIn("material.skinning = true;", cp)
+
+    def test_floor_depth_pass_and_toggle_are_wired(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+
+        self.assertIn("function makeSceneFloorDepthMaterial(", cp)
+        self.assertIn("includeFloorInDepth", cp)
+        self.assertIn("floor_included:", cp)
+        self.assertIn("depthFloorEnabled", app)
+        self.assertIn('id="depth-floor-toggle"', html)
+        self.assertIn("depth_floor:", ser)
+
 
 if __name__ == "__main__":
     unittest.main()

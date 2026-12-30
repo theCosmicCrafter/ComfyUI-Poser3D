@@ -9,6 +9,7 @@
     const POSE_SCHEMA_V1 = "poser3d-pose/v1";
     const POSE_SCHEMA = "poser3d-pose/v2";
     const LIBRARY_SCHEMA = "poser3d-pose-library/v1";
+    const VALID_EULER_ORDERS = new Set(["XYZ", "YXZ", "ZXY", "ZYX", "YZX", "XZY"]);
     const FIGURESTUDIO_POSE_SCHEMA = "figurestudio.pose";
     const CANONICAL_FORMAT = "poser3d-canonical-rest-delta/v2";
     const FIGURESTUDIO_CANONICAL_FORMAT = "figurestudio-character-rest-delta/v1";
@@ -24,8 +25,25 @@
         const x = Number.isFinite(Number(rot[0])) ? Number(rot[0]) : 0;
         const y = Number.isFinite(Number(rot[1])) ? Number(rot[1]) : 0;
         const z = Number.isFinite(Number(rot[2])) ? Number(rot[2]) : 0;
-        const order = typeof rot[3] === "string" && /^[XYZ]{3}$/.test(rot[3]) ? rot[3] : "XYZ";
-        return [x, y, z, order];
+        if (rot[3] !== undefined && rot[3] !== null) {
+            const candidate = String(rot[3]);
+            if (!VALID_EULER_ORDERS.has(candidate)) return null;
+            return [x, y, z, candidate];
+        }
+        return [x, y, z, "XYZ"];
+    }
+
+    function extractPoseBones(entry) {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+        if (
+            entry.bones &&
+            typeof entry.bones === "object" &&
+            !Array.isArray(entry.bones) &&
+            !(Array.isArray(entry.bones.pos) && Array.isArray(entry.bones.rot))
+        ) {
+            return entry.bones;
+        }
+        return entry;
     }
 
     function cleanQuaternion(value) {
@@ -40,14 +58,16 @@
     function normalizeBonesMap(bones) {
         if (!bones || typeof bones !== "object" || Array.isArray(bones)) return null;
         const normalized = {};
-        Object.entries(bones).forEach(([name, entry]) => {
-            if (!name || !entry || typeof entry !== "object") return;
+        for (const [name, entry] of Object.entries(bones)) {
+            if (!name || !entry || typeof entry !== "object") continue;
+            const rot = cleanRotation(entry.rot);
+            if (!rot) return null;
             normalized[String(name)] = {
                 pos: cleanVector(entry.pos, [0, 0, 0]),
-                rot: cleanRotation(entry.rot),
+                rot,
                 scl: cleanVector(entry.scl, [1, 1, 1])
             };
-        });
+        }
         return Object.keys(normalized).length ? normalized : null;
     }
 
@@ -254,20 +274,48 @@
         const cleanBones = normalizeBonesMap(bones);
         if (!cleanBones) return null;
         const canonical = serializeCanonicalPose(humanoidRig);
+        const rigSignature = computeRigSignature(humanoidRig);
         return {
             schema: POSE_SCHEMA,
             name: String(name || "Exported pose").trim() || "Exported pose",
             exported_at: new Date().toISOString(),
+            rig_signature: rigSignature || undefined,
             bones: cleanBones,
             canonical
         };
+    }
+
+    function computeRigSignature(humanoidRig) {
+        if (!humanoidRig || !humanoidRig.restPoseByUuid) return null;
+        const entries = [];
+        const slotNames = Object.keys(humanoidRig.slots || humanoidRig.frames || {}).sort();
+        slotNames.forEach((slot) => {
+            const bone = typeof humanoidRig.getBone === "function"
+                ? humanoidRig.getBone(slot)
+                : humanoidRig.slots?.[slot];
+            const rest = bone && humanoidRig.restPoseByUuid[bone.uuid];
+            if (!rest) return;
+            const q = rest.localQuaternion;
+            const p = rest.localPosition;
+            entries.push(
+                `${slot}:${bone.name || ""}:${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}:${q.x.toFixed(3)},${q.y.toFixed(3)},${q.z.toFixed(3)},${q.w.toFixed(3)}`
+            );
+        });
+        if (!entries.length) return null;
+        let hash = 2166136261;
+        const text = entries.join("|");
+        for (let i = 0; i < text.length; i++) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return `rig-${(hash >>> 0).toString(16)}`;
     }
 
     function buildLibraryPayload(poses, groups) {
         const cleanPoses = {};
         if (poses && typeof poses === "object" && !Array.isArray(poses)) {
             Object.entries(poses).forEach(([name, entry]) => {
-                const cleanBones = normalizeBonesMap(entry?.bones || entry);
+                const cleanBones = normalizeBonesMap(extractPoseBones(entry));
                 if (cleanBones) cleanPoses[String(name)] = cleanBones;
             });
         }
@@ -310,6 +358,7 @@
                 kind: "pose",
                 schema: data.schema,
                 name: String(data.name || "Imported pose").trim() || "Imported pose",
+                rig_signature: typeof data.rig_signature === "string" && data.rig_signature.trim() ? data.rig_signature.trim() : null,
                 bones,
                 canonical
             };
@@ -336,7 +385,7 @@
             const poses = {};
             if (data.poses && typeof data.poses === "object" && !Array.isArray(data.poses)) {
                 Object.entries(data.poses).forEach(([name, entry]) => {
-                    const cleanBones = normalizeBonesMap(entry?.bones || entry);
+                    const cleanBones = normalizeBonesMap(extractPoseBones(entry));
                     if (cleanBones) poses[String(name)] = cleanBones;
                 });
             }
@@ -384,6 +433,7 @@
         CANONICAL_FORMAT,
         FIGURESTUDIO_CANONICAL_FORMAT,
         serializeCanonicalPose,
+        computeRigSignature,
         applyCanonicalPose,
         buildSinglePosePayload,
         buildLibraryPayload,

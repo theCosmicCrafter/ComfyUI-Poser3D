@@ -5,6 +5,47 @@ import { app } from "../../scripts/app.js";
 // creation (the node id isn't assigned until the node joins the graph), so it
 // asks the host when it's ready and we answer here.
 const iframeToNode = new Map();
+const pendingFlushes = new Map();
+const nodeRestorePending = new WeakSet();
+const nodeRestoreTimers = new WeakMap();
+const iframeReady = new WeakSet();
+
+function markNodeRestorePending(node) {
+    if (!node) return;
+    nodeRestorePending.add(node);
+    const prev = nodeRestoreTimers.get(node);
+    if (prev) clearTimeout(prev);
+    nodeRestoreTimers.set(node, setTimeout(() => {
+        nodeRestorePending.delete(node);
+        nodeRestoreTimers.delete(node);
+    }, 15000));
+}
+
+function clearNodeRestorePending(node) {
+    if (!node) return;
+    nodeRestorePending.delete(node);
+    const prev = nodeRestoreTimers.get(node);
+    if (prev) clearTimeout(prev);
+    nodeRestoreTimers.delete(node);
+}
+
+function postStoredSceneToIframe(node, iframe) {
+    let scene = node?.properties?.poser3d_scene_state;
+    if (!scene || !iframe?.contentWindow) return false;
+    try {
+        if (typeof scene === "string") scene = JSON.parse(scene);
+        // ComfyUI stores properties in reactive proxies; clone to
+        // plain JSON before posting across the iframe boundary.
+        const scenePayload = JSON.parse(JSON.stringify(scene));
+        markNodeRestorePending(node);
+        iframe.contentWindow.postMessage({ type: "poser3d:restore_scene", scene: scenePayload }, "*");
+        return true;
+    } catch (err) {
+        console.warn("3D Poser: ignoring invalid serialized scene state", err);
+        clearNodeRestorePending(node);
+        return false;
+    }
+}
 
 // Floor under which the node must never shrink: the widget's min-height
 // feeds litegraph's own min-size math, and the node floor is re-enforced by
@@ -15,8 +56,42 @@ const DEFAULT_NODE_SIZE = [720, 1080];
 const PRIOR_OUTPUT_HEAVY_DEFAULT_SIZE = [720, 840];
 const EDITOR_MIN_HEIGHT = 340;
 
+function flushAllPoser3DIframes(timeoutMs = 2500) {
+    const promises = [];
+    for (const [iframe] of iframeToNode) {
+        if (!iframe?.isConnected || !iframe.contentWindow) continue;
+        const requestId = `flush_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        promises.push(new Promise((resolve) => {
+            const timer = setTimeout(() => {
+                pendingFlushes.delete(requestId);
+                resolve();
+            }, timeoutMs);
+            pendingFlushes.set(requestId, () => {
+                clearTimeout(timer);
+                resolve();
+            });
+            try {
+                iframe.contentWindow.postMessage({ type: "poser3d:flush_sync", request_id: requestId }, "*");
+            } catch {
+                clearTimeout(timer);
+                pendingFlushes.delete(requestId);
+                resolve();
+            }
+        }));
+    }
+    return Promise.all(promises);
+}
+
 window.addEventListener("message", (event) => {
     if (!event.source || !event.data?.type) return;
+    if (event.data.type === "poser3d:flush_done") {
+        const resolver = pendingFlushes.get(event.data.request_id);
+        if (resolver) {
+            pendingFlushes.delete(event.data.request_id);
+            resolver();
+        }
+        return;
+    }
     for (const [iframe, node] of iframeToNode) {
         if (iframe.contentWindow !== event.source) continue;
         if (event.data.type === "poser3d:request_node_id") {
@@ -26,7 +101,19 @@ window.addEventListener("message", (event) => {
             );
             return;
         }
+        if (event.data.type === "poser3d:request_stored_scene") {
+            iframeReady.add(iframe);
+            postStoredSceneToIframe(node, iframe);
+            return;
+        }
+        if (event.data.type === "poser3d:restore_complete") {
+            clearNodeRestorePending(node);
+            return;
+        }
         if (event.data.type === "poser3d:scene_state" && event.data.scene) {
+            if (nodeRestorePending.has(node)) {
+                return;
+            }
             const serialized = JSON.stringify(event.data.scene);
             if (node.properties?.poser3d_scene_state !== serialized) {
                 node.properties = node.properties || {};
@@ -40,6 +127,20 @@ window.addEventListener("message", (event) => {
 
 app.registerExtension({
     name: "Poser3D.3DViewer",
+    async setup() {
+        if (typeof app.queuePrompt === "function" && !app.__poser3dQueuePromptWrapped) {
+            const origQueuePrompt = app.queuePrompt.bind(app);
+            app.__poser3dQueuePromptWrapped = true;
+            app.queuePrompt = async function (...args) {
+                try {
+                    await flushAllPoser3DIframes(2500);
+                } catch (err) {
+                    console.warn("3D Poser pre-queue flush skipped:", err);
+                }
+                return origQueuePrompt(...args);
+            };
+        }
+    },
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
         // Find our python class name
         if (nodeData.name === "Poser3D") {
@@ -203,20 +304,11 @@ app.registerExtension({
                 // Store editor state in node properties rather than widgets: it
                 // still serializes with the workflow, but does not become a
                 // backend prompt input or visible widget row.
-                const sendStoredSceneState = () => {
-                    let scene = this.properties?.poser3d_scene_state;
-                    if (!scene || !iframe.contentWindow) return;
-                    try {
-                        if (typeof scene === "string") scene = JSON.parse(scene);
-                        // ComfyUI stores properties in reactive proxies; clone to
-                        // plain JSON before posting across the iframe boundary.
-                        const scenePayload = JSON.parse(JSON.stringify(scene));
-                        iframe.contentWindow.postMessage({ type: "poser3d:restore_scene", scene: scenePayload }, "*");
-                    } catch (err) {
-                        console.warn("3D Poser: ignoring invalid serialized scene state", err);
+                iframe.addEventListener("load", () => setTimeout(() => {
+                    if (this.properties?.poser3d_scene_state && !iframeReady.has(iframe)) {
+                        postStoredSceneToIframe(this, iframe);
                     }
-                };
-                iframe.addEventListener("load", () => setTimeout(sendStoredSceneState, 500));
+                }, 500));
 
                 // Legacy frontends whose widget object has no
                 // computeLayoutSize still size DOM rows from computeSize —
@@ -268,7 +360,14 @@ app.registerExtension({
                 this.onConfigure = function () {
                     const r = nodeOnConfigure ? nodeOnConfigure.apply(this, arguments) : undefined;
                     enforceMinSize();
-                    setTimeout(sendStoredSceneState, 800);
+                    if (this.properties?.poser3d_scene_state) {
+                        markNodeRestorePending(this);
+                        if (iframeReady.has(iframe)) {
+                            postStoredSceneToIframe(this, iframe);
+                        } else {
+                            setTimeout(() => postStoredSceneToIframe(this, iframe), 400);
+                        }
+                    }
                     return r;
                 };
 

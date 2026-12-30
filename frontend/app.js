@@ -43,6 +43,7 @@ function setRenderCameraLocked(locked, options = {}) {
     if (next && !renderCameraLocked) syncRenderCameraFromEditor();
     renderCameraLocked = next;
     syncRenderCameraState();
+    window.LensCamera?.refreshUI?.({ notify: false });
     const button = document.getElementById("btn-render-camera-lock");
     if (button) {
         button.textContent = next ? "Render cam: locked" : "Render cam: free";
@@ -71,12 +72,29 @@ function renderCameraState() {
     };
 }
 
+function flushCameraDamping() {
+    if (typeof controls === "undefined" || !controls || typeof controls.update !== "function") return false;
+    const prevDamping = controls.enableDamping;
+    controls.enableDamping = false;
+    let moved = false;
+    try {
+        moved = Boolean(controls.update());
+    } finally {
+        controls.enableDamping = prevDamping;
+    }
+    camera.updateMatrixWorld(true);
+    return moved;
+}
+
 function prepareSceneForDirectRender() {
+    flushCameraDamping();
     if (typeof applySceneConstraints === "function") applySceneConstraints();
     if (typeof updateLayoutAids === "function") updateLayoutAids();
     syncRenderCameraState();
     window.SkeletonRig?.updateFrame?.();
 }
+
+let depthFloorEnabled = true;
 
 function captureRenderControlBundle(options = {}) {
     prepareSceneForDirectRender();
@@ -86,8 +104,19 @@ function captureRenderControlBundle(options = {}) {
         renderer,
         registry: sceneRegistry,
         width: options.width || targetWidth,
-        height: options.height || targetHeight
+        height: options.height || targetHeight,
+        includeFloorInDepth: typeof options.includeFloorInDepth === "boolean" ? options.includeFloorInDepth : depthFloorEnabled,
+        floorCenter: { x: renderCamera.position.x || 0, z: renderCamera.position.z || 0 }
     }) || null;
+}
+
+const depthFloorToggle = document.getElementById("depth-floor-toggle");
+if (depthFloorToggle) {
+    depthFloorEnabled = depthFloorToggle.checked;
+    depthFloorToggle.addEventListener("change", () => {
+        depthFloorEnabled = depthFloorToggle.checked;
+        if (typeof markSceneDirty === "function") markSceneDirty();
+    });
 }
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
@@ -136,6 +165,7 @@ const plane = new THREE.Mesh(planeGeo, planeMat);
 plane.rotation.x = -Math.PI / 2;
 plane.receiveShadow = true;
 plane.userData.poser3dEnvironment = true;
+plane.userData.poser3dGroundPlane = true;
 scene.add(plane);
 
 // ============================================================
@@ -218,21 +248,25 @@ function setPlanViewEnabled(enabled, options = {}) {
     return true;
 }
 
+const planVisibleIds = new Set();
+
 function updatePlanLabels() {
     if (!planLabelsEl) return;
     planLabelsEl.hidden = !planViewEnabled;
     if (!planViewEnabled) {
-        planLabelElements.forEach((label) => label.remove());
-        planLabelElements.clear();
+        if (planLabelElements.size > 0) {
+            planLabelElements.forEach((label) => label.remove());
+            planLabelElements.clear();
+        }
         return;
     }
 
     const rect = renderer.domElement.getBoundingClientRect();
-    const visibleIds = new Set();
+    planVisibleIds.clear();
     sceneRegistry.forEach((item) => {
         if (!item?.root || item.root.visible === false) return;
         const id = String(item.id);
-        visibleIds.add(id);
+        planVisibleIds.add(id);
         let label = planLabelElements.get(id);
         if (!label) {
             label = document.createElement("div");
@@ -240,23 +274,28 @@ function updatePlanLabels() {
             planLabelElements.set(id, label);
             planLabelsEl.appendChild(label);
         }
-        label.textContent = item.name;
+        if (label.textContent !== item.name) label.textContent = item.name;
         item.root.getWorldPosition(planLabelWorldPosition);
         planLabelWorldPosition.project(camera);
         const outside = planLabelWorldPosition.z < -1 || planLabelWorldPosition.z > 1;
-        const x = rect.left + (planLabelWorldPosition.x + 1) * rect.width / 2;
-        const y = rect.top + (1 - planLabelWorldPosition.y) * rect.height / 2;
-        label.style.display = outside ? "none" : "";
-        label.style.left = `${x}px`;
-        label.style.top = `${y}px`;
+        const x = Math.round(rect.left + (planLabelWorldPosition.x + 1) * rect.width / 2);
+        const y = Math.round(rect.top + (1 - planLabelWorldPosition.y) * rect.height / 2);
+        const nextDisplay = outside ? "none" : "";
+        if (label.style.display !== nextDisplay) label.style.display = nextDisplay;
+        if (!outside) {
+            const nextLeft = `${x}px`;
+            const nextTop = `${y}px`;
+            if (label.style.left !== nextLeft) label.style.left = nextLeft;
+            if (label.style.top !== nextTop) label.style.top = nextTop;
+        }
     });
 
-    [...planLabelElements.entries()].forEach(([id, label]) => {
-        if (!visibleIds.has(id)) {
+    for (const [id, label] of planLabelElements.entries()) {
+        if (!planVisibleIds.has(id)) {
             label.remove();
             planLabelElements.delete(id);
         }
-    });
+    }
 }
 
 if (planViewToggle) {
@@ -600,6 +639,7 @@ function addPrimitive(kind, options = {}) {
     item.primitiveType = kind;
     item.role = item.role || "layout primitive";
     if (arrayIsVector(options.position)) item.root.position.fromArray(options.position.slice(0, 3));
+    item.root.updateMatrixWorld(true);
     if (options.objectId) adoptObjectId(item, options.objectId);
     if (options.markDirty !== false) markSceneDirty();
     if (options.announce !== false) showStatus(`${primitiveDisplayName(kind)} added`);
@@ -664,6 +704,8 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     if (item === activeItem) window.Poser3DProportions?.refresh?.(item);
     item.assetReport = inspectLoadedAsset(gltf, rootGroup, assetId, storageName, item.boneMap, sourceFileName);
     applyMaterialModeToItem(item, currentMaterialMode());
+    window.Poser3DAnimation?.refreshUI?.();
+    window.Poser3DBoneMappingUI?.refreshButton?.();
 
     if (!isFallback) showStatus(`${modelName} loaded!`);
     if (options.markDirty !== false) markSceneDirty();
@@ -686,11 +728,22 @@ let bodyItem = null;
 let bodyLoadsPending = 0;
 let desiredBuiltInCharacterCount = 1;
 let nextCharacterLoadToken = 1;
-let bonePoseMutationSerial = 0;
+const pendingBodyPoseTimers = new Set();
+
+window.Poser3DCancelPendingBodyPoses = () => {
+    pendingBodyPoseTimers.forEach((timerId) => clearTimeout(timerId));
+    pendingBodyPoseTimers.clear();
+};
+const characterPoseMutationSerials = new Map();
 const characterLoadState = new Map();
 
+function characterPoseSerial(characterIndex) {
+    return characterPoseMutationSerials.get(Number(characterIndex) || 0) || 0;
+}
+
 window.addEventListener("poser3d:bone-pose-changed", () => {
-    bonePoseMutationSerial += 1;
+    const idx = Number(activeItem?.characterIndex) || 0;
+    characterPoseMutationSerials.set(idx, characterPoseSerial(idx) + 1);
 });
 
 const bodySelector = document.getElementById('body-selector');
@@ -812,7 +865,7 @@ function applyBonePose(root, bones) {
     }
     if (applied) {
         root.updateMatrixWorld(true);
-        markSceneDirty();
+        if (!window.Poser3DIsRestoring?.()) markSceneDirty();
     }
     return applied;
 }
@@ -828,7 +881,7 @@ function loadBodyVariant(key, pose, options = {}) {
     if (pending && pending.variant === key) return null;
 
     const token = nextCharacterLoadToken++;
-    const poseSerialAtLoad = bonePoseMutationSerial;
+    const poseSerialAtLoad = characterPoseSerial(characterIndex);
     characterLoadState.set(characterIndex, { token, variant: key, countWhilePending });
     bodyLoadsPending += 1;
 
@@ -871,7 +924,9 @@ function loadBodyVariant(key, pose, options = {}) {
         }
         updateChildSizeControls();
         if (options.replaceItem && sceneRegistry.includes(options.replaceItem)) {
+            const preservedId = options.existingObjectId || options.replaceItem.id;
             removeRegistryItem(options.replaceItem);
+            if (preservedId) adoptObjectId(item, preservedId);
             setActiveItem(item);
         }
 
@@ -879,10 +934,15 @@ function loadBodyVariant(key, pose, options = {}) {
         // for reset before the restored or transferred pose is applied.
         if (pose) {
             const applyPoseIfUnchanged = () => {
-                if (bonePoseMutationSerial === poseSerialAtLoad) applyBonePose(item.root, pose);
+                if (characterPoseSerial(characterIndex) === poseSerialAtLoad) applyBonePose(item.root, pose);
             };
-            setTimeout(applyPoseIfUnchanged, 400);
-            setTimeout(applyPoseIfUnchanged, 1000);
+            [400, 1000].forEach((delay) => {
+                const timerId = setTimeout(() => {
+                    pendingBodyPoseTimers.delete(timerId);
+                    applyPoseIfUnchanged();
+                }, delay);
+                pendingBodyPoseTimers.add(timerId);
+            });
         }
         if (resetCamera) {
             controls.target.set(0, 0.86, 0);
@@ -891,9 +951,8 @@ function loadBodyVariant(key, pose, options = {}) {
         }
         refreshSceneGraph();
         enforceCharacterCount(desiredBuiltInCharacterCount);
-        if (historyStartupBaselinePending) {
-            historyStartupBaselinePending = false;
-            setTimeout(resetHistoryBaseline, 120);
+        if (typeof scheduleStartupHistoryBaseline === "function") {
+            scheduleStartupHistoryBaseline(120);
         }
     }, undefined, () => {
         bodyLoadsPending = Math.max(0, bodyLoadsPending - 1);
@@ -959,6 +1018,7 @@ function replaceCharacterBody(item, key, options = {}) {
         ...options,
         characterIndex: item.characterIndex,
         replaceItem: item,
+        existingObjectId: item.id,
         proportions,
         transform: {
             position,
@@ -1048,7 +1108,19 @@ if (btnLoadModel && modelUploadInput) {
             formData.append("file", file);
             fetch("/Poser3D/UploadGLB", { method: "POST", body: formData })
                 .then(r => r.json())
-                .then(d => { if (d.status === "success") showStatus(`${modelName} saved permanently!`); })
+                .then(d => {
+                    if (d.status === "success") {
+                        if (d.url && typeof portableAssets !== "undefined") {
+                            portableAssets.forEach((entry) => {
+                                if (entry && entry.id !== asset.id && entry.source_url === d.url) {
+                                    entry.source_url = "";
+                                    if (!entry.data_url) entry.omitted_reason = "Replaced by a newer uploaded model.";
+                                }
+                            });
+                        }
+                        showStatus(`${modelName} saved permanently!`);
+                    }
+                })
                 .catch(err => console.error("Error saving GLB:", err));
 
         }, (error) => {
@@ -1229,6 +1301,7 @@ function updateResolution() {
     const scale = Math.min(availW / targetWidth, availH / targetHeight) * 0.95;
 
     renderer.setSize(targetWidth, targetHeight);
+    window.LensCamera?.syncRenderTargetSize?.();
 
     const shownW = targetWidth  * scale;
     const shownH = targetHeight * scale;
@@ -1327,9 +1400,14 @@ function frameSceneItems(items, label) {
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(currentDirection, distance);
     camera.lookAt(controls.target);
-    controls.update();
+    flushCameraDamping();
+    syncRenderCameraState();
     markSceneDirty();
-    showStatus(label);
+    if (renderCameraLocked) {
+        showStatus(`${label} (Render cam locked — output unchanged)`, "error");
+    } else {
+        showStatus(label);
+    }
     return true;
 }
 
@@ -1405,7 +1483,8 @@ window.Poser3DCamera = {
     renderCameraState: renderCameraState,
     captureControlBundle: captureRenderControlBundle,
     helperVisible: function () { return renderCameraHelper.visible === true; },
-    sync: syncRenderCameraState
+    sync: syncRenderCameraState,
+    flushDamping: flushCameraDamping
 };
 
 
@@ -1477,6 +1556,7 @@ function showStatus(msg, type = "success") {
 function renderForExport() {
     window.Poser3DAnimation?.pauseAll?.();
     prepareSceneForDirectRender();
+    window.LensCamera?.syncRenderTargetSize?.();
     const draw = () => {
         const helperWasVisible = renderCameraHelper.visible;
         const layoutAidVisibility = [...layoutAidHelpers.values()].map((helper) => helper.visible);
@@ -1535,7 +1615,7 @@ if (btnSaveInput) {
 // /Poser3D push is tagged with it so multiple 3D Poser nodes
 // each keep their own pose instead of sharing one global buffer.
 // ============================================================
-let POSER3D_NODE_ID = "";
+let POSER3D_NODE_ID = new URLSearchParams(window.location.search).get("node_id") || "";
 let _nodeIdResolve = null;
 window.addEventListener("message", (event) => {
     if (event.data?.type === "poser3d:node_id") {
@@ -1545,6 +1625,17 @@ window.addEventListener("message", (event) => {
             _nodeIdResolve = null;
             r(POSER3D_NODE_ID);
         }
+        return;
+    }
+    if (event.data?.type === "poser3d:flush_sync") {
+        const requestId = event.data.request_id || "";
+        flushSyncForQueue()
+            .then(() => {
+                event.source?.postMessage?.({ type: "poser3d:flush_done", request_id: requestId, ok: true }, "*");
+            })
+            .catch((err) => {
+                event.source?.postMessage?.({ type: "poser3d:flush_done", request_id: requestId, ok: false, error: String(err?.message || err) }, "*");
+            });
     }
 });
 function ensureNodeId(timeoutMs = 800) {
@@ -1566,6 +1657,11 @@ ensureNodeId(); // warm up as soon as the editor loads
 // SEND TO NODE MEMORY
 // ============================================================
 async function sendMemoryToNode() {
+    if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+    }
+    sceneDirtySinceLastSync = false;
     renderForExport();
     const dataURL = renderer.domElement.toDataURL("image/png");
     const node_id = await ensureNodeId();
@@ -1605,7 +1701,9 @@ async function sendMemoryToNode() {
         })
     });
     if (!res.ok) throw new Error("3D Poser POST failed");
-    window.parent?.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
+    if (!window.Poser3DIsRestoring?.()) {
+        window.parent?.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
+    }
     return sendReport;
 }
 
@@ -1617,6 +1715,8 @@ let autoSyncEnabled = true;
 let autoSyncTimer = null;
 let autoSyncInFlight = false;
 let autoSyncQueued = false;
+let autoSyncPromise = null;
+let sceneDirtySinceLastSync = true;
 
 async function autoSyncScene() {
     if (autoSyncInFlight) {
@@ -1624,27 +1724,53 @@ async function autoSyncScene() {
         return;
     }
     autoSyncInFlight = true;
-    try {
-        await sendMemoryToNode();
-    } catch (err) {
-        console.warn("3D Poser auto-sync failed:", err);
-    } finally {
-        autoSyncInFlight = false;
-        if (autoSyncQueued) {
-            autoSyncQueued = false;
-            markSceneDirty();
+    const run = (async () => {
+        try {
+            await sendMemoryToNode();
+        } catch (err) {
+            console.warn("3D Poser auto-sync failed:", err);
+        } finally {
+            autoSyncInFlight = false;
+            autoSyncPromise = null;
+            if (autoSyncQueued) {
+                autoSyncQueued = false;
+                markSceneDirty();
+            }
         }
+    })();
+    autoSyncPromise = run;
+    await run;
+}
+
+async function flushSyncForQueue() {
+    const moved = flushCameraDamping();
+    if (moved) sceneDirtySinceLastSync = true;
+    if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+    }
+    if (autoSyncInFlight && autoSyncPromise) {
+        try {
+            await autoSyncPromise;
+        } catch {
+            // Keep going so we still attempt a fresh send if dirty.
+        }
+    }
+    if (sceneDirtySinceLastSync || autoSyncQueued || moved) {
+        autoSyncQueued = false;
+        await sendMemoryToNode();
     }
 }
 
 function markSceneDirty() {
+    sceneDirtySinceLastSync = true;
     if (typeof window.Poser3DRequestRender === "function") {
         window.Poser3DRequestRender("scene-change");
     }
     scheduleHistoryCommit();
     if (!autoSyncEnabled) return;
     clearTimeout(autoSyncTimer);
-    autoSyncTimer = setTimeout(autoSyncScene, 800);
+    autoSyncTimer = setTimeout(autoSyncScene, 250);
 }
 
 window.Poser3DSceneChanged = markSceneDirty;
@@ -1805,10 +1931,64 @@ const bgUploadInput      = document.getElementById("bg-upload");
 const btnBgLoad          = document.getElementById("btn-bg-load");
 const btnBgRemove        = document.getElementById("btn-bg-remove");
 const btnBgExportToggle  = document.getElementById("btn-bg-export-toggle");
+const bgOpacitySlider    = document.getElementById("bg-opacity-slider");
 
 let bgExportEnabled = false; // false = visual only, true = include in export
 let currentBgBase64 = "";   // Background base64 for the separate output
 let currentBgAsset = null;  // Portable workflow metadata for the background image
+let currentBgImage = null;  // Decoded HTMLImageElement/canvas source for opacity compositing
+let bgOpacity = 1.0;
+
+function applyBackgroundTextureWithOpacity(imageSource = currentBgImage) {
+    if (!imageSource) return;
+    currentBgImage = imageSource;
+    const width = imageSource.naturalWidth || imageSource.width || 1;
+    const height = imageSource.naturalHeight || imageSource.height || 1;
+    const alpha = Math.max(0.1, Math.min(1.0, Number(bgOpacity) || 1.0));
+    if (alpha >= 0.999 && imageSource instanceof THREE.Texture) {
+        scene.background = imageSource;
+    } else {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = `#${SCENE_BG_SOLID.getHexString()}`;
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(imageSource.image || imageSource, 0, 0, width, height);
+        const tex = new THREE.CanvasTexture(canvas);
+        if (scene.background && scene.background !== SCENE_BG_SOLID && scene.background !== currentBgImage) {
+            scene.background.dispose?.();
+        }
+        scene.background = tex;
+    }
+    if (typeof window.Poser3DRequestRender === "function") {
+        window.Poser3DRequestRender("background-opacity");
+    }
+}
+
+function setBackgroundOpacity(value, options = {}) {
+    const clamped = Math.max(0.1, Math.min(1.0, Number(value) || 1.0));
+    bgOpacity = clamped;
+    if (bgOpacitySlider) bgOpacitySlider.value = String(Math.round(clamped * 100));
+    if (currentBgImage) applyBackgroundTextureWithOpacity(currentBgImage);
+    if (options.markDirty !== false) markSceneDirty();
+    return bgOpacity;
+}
+
+window.Poser3DBackground = {
+    getOpacity: () => bgOpacity,
+    setOpacity: setBackgroundOpacity
+};
+
+if (bgOpacitySlider) {
+    bgOpacitySlider.addEventListener("input", () => {
+        setBackgroundOpacity(Number(bgOpacitySlider.value) / 100, { markDirty: false });
+    });
+    bgOpacitySlider.addEventListener("change", () => {
+        setBackgroundOpacity(Number(bgOpacitySlider.value) / 100, { markDirty: true });
+    });
+}
 
 if (btnBgLoad && bgUploadInput) {
     btnBgLoad.addEventListener("click", () => bgUploadInput.click());
@@ -1850,9 +2030,14 @@ if (btnBgLoad && bgUploadInput) {
                 currentBgAsset.width = texture.image?.naturalWidth || texture.image?.width || null;
                 currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
             }
-            scene.background = texture;
-            if (typeof window.Poser3DRequestRender === "function") {
-                window.Poser3DRequestRender("background-texture");
+            if (bgOpacity >= 0.999) {
+                currentBgImage = texture.image || texture;
+                scene.background = texture;
+                if (typeof window.Poser3DRequestRender === "function") {
+                    window.Poser3DRequestRender("background-texture");
+                }
+            } else {
+                applyBackgroundTextureWithOpacity(texture.image || texture);
             }
             if (btnBgRemove)       btnBgRemove.style.display       = "";
             if (btnBgExportToggle) btnBgExportToggle.style.display = "";
@@ -1888,6 +2073,7 @@ if (btnBgRemove) {
     btnBgRemove.addEventListener("click", () => {
         scene.background = SCENE_BG_SOLID;
         currentBgBase64 = ""; // Clear the background reference
+        currentBgImage = null;
         if (currentBgAsset) retainOrphanedAsset(currentBgAsset.id);
         currentBgAsset = null;
         syncBgWithBackend(); // Synchronize the removal (sends an empty string)
@@ -1911,14 +2097,30 @@ const hudDistVal = document.getElementById("hud-dist-val");
 const hudFill    = document.getElementById("hud-fill");
 const HUD_MAX_DIST = 30; // Three.js units (scene meters)
 
+let lastHudDistText = "";
+let lastHudPct = "";
+let lastHudLevel = "";
+
 function updateHUD() {
     if (!hudDistVal || !hudFill) return;
     const dist = camera.position.distanceTo(controls.target);
-    hudDistVal.textContent = dist.toFixed(2);
+    const distText = dist.toFixed(2);
+    if (distText !== lastHudDistText) {
+        hudDistVal.textContent = distText;
+        lastHudDistText = distText;
+    }
     const pct = Math.min((dist / HUD_MAX_DIST) * 100, 100);
-    hudFill.style.width = pct + "%";
+    const pctText = `${pct.toFixed(1)}%`;
+    if (pctText !== lastHudPct) {
+        hudFill.style.width = pctText;
+        lastHudPct = pctText;
+    }
 
     // Bar color: green → amber → red with distance
-    hudFill.dataset.level = pct < 40 ? "near" : (pct < 75 ? "mid" : "far");
+    const level = pct < 40 ? "near" : (pct < 75 ? "mid" : "far");
+    if (level !== lastHudLevel) {
+        hudFill.dataset.level = level;
+        lastHudLevel = level;
+    }
 }
 

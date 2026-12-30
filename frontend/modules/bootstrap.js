@@ -55,17 +55,62 @@ fetch("/Poser3D/GLBStatus", { cache: "no-store" })
         setDesiredCharacterCount(0);
         const persistedUrl = status.url || "/poser3d_assets/models/last_loaded.glb";
         const persistedFormat = status.format || "glb";
-        loadModelAsset(`${persistedUrl}?t=${Date.now()}`, persistedFormat, (loadedModel) => {
-            insertGLTFIntoScene(loadedModel, "last_loaded", true, "last_loaded", null, status.file_name || null);
-            if (historyStartupBaselinePending) {
-                historyStartupBaselinePending = false;
-                setTimeout(resetHistoryBaseline, 120);
-            }
-            console.log("Previous model restored.");
-        }, () => {
-            setDesiredCharacterCount(1);
-            loadBodyVariant('female');
-        });
+        const startupFileName = status.file_name || `last_loaded.${persistedFormat}`;
+        fetch(`${persistedUrl}?t=${Date.now()}`)
+            .then((resp) => {
+                if (!resp.ok) throw new Error(`Failed to fetch startup model (${resp.status})`);
+                return resp.blob();
+            })
+            .then((blob) => {
+                const startupTag = (typeof status.fingerprint === "string" && status.fingerprint.trim())
+                    ? status.fingerprint.trim()
+                    : `${startupFileName}-${blob.size || 0}`;
+                const startupAssetId = `persisted-startup-${startupTag}`;
+                const startupAsset = {
+                    id: startupAssetId,
+                    kind: "model",
+                    name: "last_loaded",
+                    file_name: startupFileName,
+                    mime_type: persistedFormat === "gltf" ? "model/gltf+json" : "model/gltf-binary",
+                    size: blob.size || 0,
+                    portable: false,
+                    omitted_reason: "Persisted startup model is backed by /Poser3D/GLBStatus.",
+                    source_url: persistedUrl,
+                    data_url: ""
+                };
+                if (typeof portableAssets !== "undefined" && !portableAssets.has(startupAssetId)) {
+                    portableAssets.set(startupAssetId, startupAsset);
+                }
+                const fileLimit = typeof PORTABLE_ASSET_FILE_LIMIT === "number" ? PORTABLE_ASSET_FILE_LIMIT : (16 * 1024 * 1024);
+                if (startupAsset.size <= fileLimit) {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        startupAsset.data_url = String(ev.target?.result || "");
+                        startupAsset.portable = Boolean(startupAsset.data_url);
+                        if (startupAsset.portable) {
+                            startupAsset.omitted_reason = "";
+                        }
+                    };
+                    reader.readAsDataURL(blob);
+                }
+                const blobUrl = URL.createObjectURL(blob);
+                loadModelAsset(blobUrl, persistedFormat, (loadedModel) => {
+                    URL.revokeObjectURL(blobUrl);
+                    insertGLTFIntoScene(loadedModel, "last_loaded", true, "last_loaded", startupAssetId, status.file_name || null);
+                    if (typeof scheduleStartupHistoryBaseline === "function") {
+                        scheduleStartupHistoryBaseline(120);
+                    }
+                    console.log("Previous model restored.");
+                }, () => {
+                    URL.revokeObjectURL(blobUrl);
+                    setDesiredCharacterCount(1);
+                    loadBodyVariant('female');
+                });
+            })
+            .catch(() => {
+                setDesiredCharacterCount(1);
+                loadBodyVariant('female');
+            });
     });
 
 controls.addEventListener("change", () => requestPoser3DRender("orbit-camera"));
@@ -92,6 +137,8 @@ document.addEventListener("visibilitychange", () => {
 // ============================================================
 // ANIMATION LOOP
 // ============================================================
+let wasCameraMoving = false;
+
 function animate() {
     renderFrameId = null;
     const now = performance.now();
@@ -100,7 +147,12 @@ function animate() {
     if (document.hidden) return;
 
     const cameraChanged = controls.update();
-    const activeAnimationCount = window.Poser3DAnimation?.tick?.(dt) || 0;
+    if (wasCameraMoving && !cameraChanged) {
+        markSceneDirty();
+    }
+    wasCameraMoving = Boolean(cameraChanged);
+    const activeAnimationCount = (window.Poser3DAnimation?.tick?.(dt) || 0)
+        + (window.Poser3DSequenceTimeline?.tick?.(dt) || 0);
     applySceneConstraints();
     updateLayoutAids();
     syncRenderCameraState();

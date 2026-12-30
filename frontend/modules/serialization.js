@@ -77,6 +77,8 @@ function objectMetadata() {
             morph_target_weights: morphTargetState?.weights,
             morph_target_mesh_weights: morphTargetState?.mesh_weights,
             proportions,
+            proportion_position_base: proportions && item.proportionPositionBase ? item.proportionPositionBase : undefined,
+            proportion_scale_base: proportions && item.proportionScaleBase ? item.proportionScaleBase : undefined,
             position: vectorMetadata(item.root.position),
             quaternion: quaternionMetadata(item.root.quaternion),
             scale: vectorMetadata(item.root.scale),
@@ -85,7 +87,7 @@ function objectMetadata() {
     });
 }
 
-function buildPromptHint(camera, objects, rig) {
+function buildPromptHint(camera, objects, rig, lens) {
     const parts = [
         "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references."
     ];
@@ -101,6 +103,27 @@ function buildPromptHint(camera, objects, rig) {
         }
         const facing = visibleCharacters.map((object, index) => `character ${object.character_index || index + 1}: ${object.facing_label || "front view"}`).join("; ");
         parts.push(`Facing guidance: ${facing}.`);
+
+        const heights = visibleCharacters
+            .filter((object) => object.spatial?.in_frame !== false)
+            .map((object) => Number(object.spatial?.normalized_bbox?.height))
+            .filter((height) => Number.isFinite(height) && height > 0);
+        if (heights.length > 0) {
+            const maxHeight = Math.max(...heights);
+            let shotLabel = "full-body / medium-wide shot";
+            if (maxHeight < 0.35) {
+                shotLabel = "distant wide shot (figures appear small within a wide environment — do not zoom in or crop tightly)";
+            } else if (maxHeight < 0.62) {
+                shotLabel = "wide / full-length establishing shot (keep full figures with generous surrounding space around head and feet)";
+            } else if (maxHeight > 0.90) {
+                shotLabel = "close-up / tight framing";
+            }
+            const focalMm = Number(lens?.focal_length_mm);
+            const lensPart = Number.isFinite(focalMm) && focalMm > 0
+                ? ` at ${Math.round(focalMm)}mm ${focalMm <= 35 ? "wide-angle " : focalMm >= 80 ? "telephoto " : ""}lens perspective`
+                : "";
+            parts.push(`Framing guidance: ${shotLabel}${lensPart}; preserve this exact camera distance and margins without zooming in or recropping.`);
+        }
     }
     if (visibleObjects.length > visibleCharacters.length) {
         parts.push(visibleCharacters.length ? "Keep the controlled character arrangement in the same spatial relationship to the other scene objects." : "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects.");
@@ -125,7 +148,8 @@ function buildSceneMetadata(nodeId, options = {}) {
         render: {
             width: targetWidth,
             height: targetHeight,
-            background_included: bgExportEnabled
+            background_included: bgExportEnabled,
+            depth_floor: typeof depthFloorEnabled === "boolean" ? depthFloorEnabled : true
         },
         camera,
         render_camera: renderCameraMetadata(),
@@ -147,6 +171,7 @@ function buildSceneMetadata(nodeId, options = {}) {
         background: {
             present: Boolean(currentBgBase64),
             include_in_export: bgExportEnabled,
+            opacity: metadataNumber(typeof bgOpacity === "number" ? bgOpacity : 1, 3),
             asset_id: currentBgAsset?.id || null,
             file_name: currentBgAsset?.file_name || null
         },
@@ -171,10 +196,11 @@ function buildSceneMetadata(nodeId, options = {}) {
             body_variant: activeItem.isPoserCharacter ? activeItem.bodyVariant : null,
             character_index: activeItem.isPoserCharacter ? activeItem.characterIndex : null
         } : null,
-        rig
+        rig,
+        sequence_timeline: window.Poser3DSequenceTimeline?.serializeState?.() || null
     };
     if (includePortableAssets) metadata.assets = portableAssetsMetadata();
-    metadata.prompt_hint = buildPromptHint(camera, objects, rig);
+    metadata.prompt_hint = buildPromptHint(camera, objects, rig, metadata.lens);
     return metadata;
 }
 
@@ -202,6 +228,9 @@ function characterIndexFromState(objectState) {
 function objectMatchesState(item, objectState) {
     if (!item || !objectState) return false;
     if (objectState.object_id && String(item.id) === String(objectState.object_id)) return true;
+    if ((item.primitiveType || objectState.primitive_type) && objectState.object_id && String(item.id) !== String(objectState.object_id)) {
+        return false;
+    }
     if (objectState.object_id && objectState.catalog_asset_id) return false;
     const characterIndex = characterIndexFromState(objectState);
     if (characterIndex !== null || item.isPoserCharacter) {
@@ -245,6 +274,15 @@ function removeRegistryItem(item) {
     }
 }
 
+let workflowAssetRestoreGeneration = 0;
+
+function invalidatePendingWorkflowAssetLoads() {
+    workflowAssetRestoreGeneration += 1;
+    pendingAssetLoads.clear();
+}
+
+window.Poser3DInvalidateAssetRestore = invalidatePendingWorkflowAssetLoads;
+
 function ensureWorkflowAssets(sceneData) {
     const assets = sceneData.assets || {};
     let waiting = false;
@@ -257,7 +295,10 @@ function ensureWorkflowAssets(sceneData) {
         }
         const asset = assets[assetId] || portableAssets.get(assetId);
         const objectName = objectState.name || asset?.file_name || asset?.name || assetId;
-        if (!asset?.data_url) {
+        const safeSourceUrl = (typeof isSafeLocalAssetUrl === "function" ? isSafeLocalAssetUrl(asset?.source_url) : (typeof asset?.source_url === "string" && asset.source_url.startsWith("/poser3d_assets/") && !asset.source_url.includes("..")))
+            ? asset.source_url
+            : "";
+        if (!asset?.data_url && !safeSourceUrl) {
             waiting = true;
             const reason = objectState.asset_report?.portability_warning || asset?.omitted_reason || "the workflow does not contain embedded asset data for this object";
             warnAssetRestoreOnce(
@@ -265,6 +306,39 @@ function ensureWorkflowAssets(sceneData) {
                 `${objectName} cannot be restored: ${reason}`,
                 { object_name: objectName, asset_id: assetId, reason }
             );
+            return;
+        }
+        if (!asset.data_url && safeSourceUrl) {
+            waiting = true;
+            if (pendingAssetLoads.has(assetId)) return;
+            const restoreGen = workflowAssetRestoreGeneration;
+            pendingAssetLoads.add(assetId);
+            const ext = modelExtension(asset.file_name || safeSourceUrl) || "glb";
+            loadModelAsset(`${safeSourceUrl}?t=${Date.now()}`, ext, (loaded) => {
+                if (restoreGen !== workflowAssetRestoreGeneration) {
+                    disposeObject3D(loaded?.scene || loaded);
+                    return;
+                }
+                pendingAssetLoads.delete(assetId);
+                clearAssetRestoreIssue(`missing-${assetId}`);
+                insertGLTFIntoScene(
+                    loaded,
+                    objectName,
+                    true,
+                    objectState.root_name || objectName,
+                    assetId,
+                    asset.file_name || null
+                );
+            }, () => {
+                if (restoreGen === workflowAssetRestoreGeneration) {
+                    pendingAssetLoads.delete(assetId);
+                }
+                warnAssetRestoreOnce(
+                    `missing-${assetId}`,
+                    `${objectName} could not be reloaded from ${safeSourceUrl}`,
+                    { object_name: objectName, asset_id: assetId, reason: "source-url-load-failed" }
+                );
+            });
             return;
         }
         clearAssetRestoreIssue(`missing-${assetId}`);
@@ -277,13 +351,20 @@ function ensureWorkflowAssets(sceneData) {
             );
         }
         if (!pendingAssetLoads.has(assetId)) {
+            const restoreGen = workflowAssetRestoreGeneration;
             pendingAssetLoads.add(assetId);
             portableAssets.set(assetId, { ...asset });
             loadModelAsset(asset.data_url, modelExtension(asset.file_name || asset.name), (loadedModel) => {
+                if (restoreGen !== workflowAssetRestoreGeneration) {
+                    disposeObject3D(loadedModel?.scene || loadedModel);
+                    return;
+                }
                 pendingAssetLoads.delete(assetId);
                 insertGLTFIntoScene(loadedModel, asset.name || objectState.name || "Model", false, asset.name || objectState.name || "Model", assetId, asset.file_name || null);
             }, (error) => {
-                pendingAssetLoads.delete(assetId);
+                if (restoreGen === workflowAssetRestoreGeneration) {
+                    pendingAssetLoads.delete(assetId);
+                }
                 console.warn("3D Poser workflow model restore failed:", error);
             });
         }
@@ -392,30 +473,43 @@ function ensureCharactersForScene(sceneData) {
 function updateBackgroundControls(hasBackground) {
     if (btnBgRemove) btnBgRemove.style.display = hasBackground ? "" : "none";
     if (btnBgExportToggle) btnBgExportToggle.style.display = hasBackground ? "" : "none";
+    if (bgOpacitySlider) bgOpacitySlider.style.display = hasBackground ? "" : "none";
     if (btnBgLoad) btnBgLoad.style.opacity = hasBackground ? "0.65" : "";
     if (btnFitBackgroundResolution) btnFitBackgroundResolution.disabled = !hasBackground;
 }
 
+let backgroundRestoreToken = 0;
+
 function restoreBackgroundState(sceneData) {
-    const background = sceneData.background || {};
-    if (!background.present) {
-        if (currentBgBase64) {
-            scene.background = SCENE_BG_SOLID;
+    const background = sceneData.background;
+    if (!background || background.present !== true) {
+        if (currentBgBase64 || currentBgAsset) {
+            backgroundRestoreToken += 1;
+            restoredBackgroundKey = "";
+            if (currentBgAsset?.id) retainOrphanedAsset(currentBgAsset.id);
             currentBgBase64 = "";
-            if (currentBgAsset) retainOrphanedAsset(currentBgAsset.id);
             currentBgAsset = null;
+            currentBgImage = null;
+            scene.background = SCENE_BG_SOLID;
+            bgExportEnabled = false;
+            if (btnBgExportToggle) btnBgExportToggle.classList.remove("bg-export-toggle--on");
+            updateBackgroundControls(false);
         }
-        bgExportEnabled = false;
-        updateBackgroundControls(false);
         return;
     }
 
-    const asset = (sceneData.assets || {})[background.asset_id] || portableAssets.get(background.asset_id);
+    const desiredOpacity = Number.isFinite(Number(background.opacity))
+        ? Math.max(0.1, Math.min(1.0, Number(background.opacity)))
+        : 1.0;
+    bgOpacity = desiredOpacity;
+    if (bgOpacitySlider) bgOpacitySlider.value = String(Math.round(desiredOpacity * 100));
+
+    const asset = (background.asset_id && (sceneData.assets?.[background.asset_id] || portableAssets.get(background.asset_id))) || null;
     if (!asset?.data_url) {
-        const objectName = background.file_name || "background image";
-        const reason = asset?.omitted_reason || "the workflow does not contain embedded image data for the background";
+        const objectName = background.file_name || asset?.file_name || "Background image";
+        const reason = asset?.omitted_reason || "the workflow does not contain embedded background image data";
         warnAssetRestoreOnce(
-            `missing-${background.asset_id || "background"}`,
+            `missing-bg-${background.asset_id || "background"}`,
             `${objectName} cannot be restored: ${reason}`,
             { object_name: objectName, asset_id: background.asset_id || "background", reason }
         );
@@ -424,21 +518,31 @@ function restoreBackgroundState(sceneData) {
 
     const key = `${asset.id}:${asset.size}:${asset.data_url.length}`;
     if (restoredBackgroundKey !== key || currentBgBase64 !== asset.data_url) {
+        const token = ++backgroundRestoreToken;
+        if (currentBgAsset?.id && currentBgAsset.id !== asset.id) {
+            retainOrphanedAsset(currentBgAsset.id);
+        }
         restoredBackgroundKey = key;
         currentBgBase64 = asset.data_url;
         currentBgAsset = { ...asset };
         unretainOrphanedAsset(asset.id);
         portableAssets.set(asset.id, currentBgAsset);
         new THREE.TextureLoader().load(asset.data_url, (texture) => {
+            if (token !== backgroundRestoreToken) {
+                texture.dispose?.();
+                return;
+            }
             if (currentBgAsset) {
                 currentBgAsset.width = currentBgAsset.width || texture.image?.naturalWidth || texture.image?.width || null;
                 currentBgAsset.height = currentBgAsset.height || texture.image?.naturalHeight || texture.image?.height || null;
             }
-            scene.background = texture;
+            applyBackgroundTextureWithOpacity(texture.image || texture);
             markSceneDirty();
         }, undefined, (error) => {
             console.warn("3D Poser workflow background restore failed:", error);
         });
+    } else if (currentBgImage) {
+        applyBackgroundTextureWithOpacity(currentBgImage);
     }
 
     bgExportEnabled = background.include_in_export === true;
@@ -453,8 +557,14 @@ function restoreBackgroundState(sceneData) {
 
 function restoreSceneState(sceneData) {
     if (!sceneData || !["poser3d-scene/v1"].includes(sceneData.schema)) return true;
+    window.Poser3DCancelPendingBodyPoses?.();
+    window.Poser3DAnimation?.pauseAll?.();
 
     const render = sceneData.render || {};
+    if (typeof render.depth_floor === "boolean") {
+        depthFloorEnabled = render.depth_floor;
+        if (depthFloorToggle) depthFloorToggle.checked = depthFloorEnabled;
+    }
     if (resSelector && render.width && render.height) {
         ensureResolutionOption(Math.round(render.width), Math.round(render.height));
         updateResolution();
@@ -532,7 +642,6 @@ function restoreSceneState(sceneData) {
                 window.Poser3DMorphTargets?.reset?.(item, { markDirty: false });
             }
             refreshItemAssetReport(item);
-            if (Array.isArray(objectState.bone_pose)) applyBonePose(item.root, objectState.bone_pose);
             if (objectState.proportions && typeof objectState.proportions === "object") {
                 item.proportions = window.Poser3DProportions?.normalize?.(objectState.proportions) || objectState.proportions;
                 window.Poser3DProportions?.apply?.(item, objectState.proportions, {
@@ -547,6 +656,20 @@ function restoreSceneState(sceneData) {
                 item.proportionPositionBase = null;
                 item.proportionScaleBase = null;
             }
+            if (Array.isArray(objectState.bone_pose)) {
+                applyBonePose(item.root, objectState.bone_pose);
+                item.root.traverse((obj) => {
+                    if (obj.isSkinnedMesh && obj.skeleton) obj.skeleton.update();
+                });
+            }
+            if (objectState.proportions && typeof objectState.proportions === "object") {
+                if (objectState.proportion_position_base && typeof objectState.proportion_position_base === "object") {
+                    item.proportionPositionBase = objectState.proportion_position_base;
+                }
+                if (objectState.proportion_scale_base && typeof objectState.proportion_scale_base === "object") {
+                    item.proportionScaleBase = objectState.proportion_scale_base;
+                }
+            }
         });
         if (objectLockChanged) window.dispatchEvent(new CustomEvent("poser3d:object-lock-changed"));
     }
@@ -559,16 +682,17 @@ function restoreSceneState(sceneData) {
     window.Poser3DMorphTargets?.refresh?.(activeItem);
     window.Poser3DProportions?.refresh?.(activeItem);
 
+    const activeHasBones = Boolean(activeItem?.root) && (() => {
+        let found = false;
+        activeItem.root.traverse((obj) => { if (obj.isBone) found = true; });
+        return found;
+    })();
     const rig = sceneData.rig || {};
-    const rigNeeded = rig.active && Array.isArray(rig.bones) && rig.bones.length > 0;
+    const rigNeeded = activeHasBones && rig.active && Array.isArray(rig.bones) && rig.bones.length > 0;
     if (rigNeeded) {
         const applied = window.SkeletonRig?.applyPoseMetadata?.(rig);
         if (!applied) return false;
     }
-
-    const cameraState = sceneData.camera || {};
-    if (arrayIsVector(cameraState.position)) camera.position.fromArray(cameraState.position.slice(0, 3));
-    if (arrayIsVector(cameraState.target)) controls.target.fromArray(cameraState.target.slice(0, 3));
 
     const building = sceneData.scene_building || {};
     if (typeof building.grid_snap === "boolean") {
@@ -579,6 +703,10 @@ function restoreSceneState(sceneData) {
         setPlanViewEnabled(building.plan_view === true, { announce: false, markDirty: false });
     }
 
+    const cameraState = sceneData.camera || {};
+    if (arrayIsVector(cameraState.position)) camera.position.fromArray(cameraState.position.slice(0, 3));
+    if (arrayIsVector(cameraState.target)) controls.target.fromArray(cameraState.target.slice(0, 3));
+
     const constraintState = sceneData.constraints || {};
     window.Poser3DConstraints?.resetCache?.();
     sceneConstraints = Array.isArray(constraintState.constraints)
@@ -587,14 +715,43 @@ function restoreSceneState(sceneData) {
     setLayoutAidsVisible(constraintState.layout_aids_enabled === true, { markDirty: false });
     applySceneConstraints();
 
+    if (sceneData.sequence_timeline && window.Poser3DSequenceTimeline?.restoreState) {
+        window.Poser3DSequenceTimeline.restoreState(sceneData.sequence_timeline);
+    }
+
     sceneRegistry.forEach((entry) => entry.root.updateMatrixWorld(true));
     updateFacingControls();
     updateChildSizeControls();
-    controls.update();
+    if (typeof flushCameraDamping === "function") flushCameraDamping();
+    else controls.update();
+    syncRenderCameraState();
+    window.SkeletonRig?.updateFrame?.();
     return true;
 }
 
+let workflowRestoreInProgress = false;
+let activeRestoreTimer = null;
+let activeReconcileTimer = null;
+window.Poser3DIsRestoring = function () { return workflowRestoreInProgress; };
+
 function beginSceneRestore(sceneData) {
+    invalidatePendingWorkflowAssetLoads();
+    if (activeRestoreTimer) {
+        clearInterval(activeRestoreTimer);
+        activeRestoreTimer = null;
+    }
+    if (activeReconcileTimer) {
+        clearTimeout(activeReconcileTimer);
+        activeReconcileTimer = null;
+    }
+    workflowRestoreInProgress = true;
+    const finishRestore = (ok) => {
+        workflowRestoreInProgress = false;
+        try {
+            window.parent?.postMessage?.({ type: "poser3d:restore_complete", ok: Boolean(ok) }, "*");
+        } catch { /* standalone tab */ }
+        if (ok) markSceneDirty();
+    };
     let attempts = 0;
     const tryRestore = () => {
         attempts += 1;
@@ -605,23 +762,28 @@ function beginSceneRestore(sceneData) {
             console.warn("3D Poser scene restore failed:", err);
         }
         if (done) {
-            clearInterval(timer);
+            clearInterval(activeRestoreTimer);
+            activeRestoreTimer = null;
             // Initial fallback model loads can finish just after the first
             // successful pass; reconcile once more before settling.
-            setTimeout(() => {
+            activeReconcileTimer = setTimeout(() => {
+                activeReconcileTimer = null;
                 try {
                     restoreSceneState(sceneData);
-                    markSceneDirty();
                 } catch (err) { console.warn("3D Poser final scene reconcile failed:", err); }
-            }, 1000);
+                finishRestore(true);
+            }, 600);
             markSceneDirty();
             showStatus("Workflow pose restored.");
         } else if (attempts >= 30) {
-            clearInterval(timer);
+            clearInterval(activeRestoreTimer);
+            activeRestoreTimer = null;
+            invalidatePendingWorkflowAssetLoads();
+            finishRestore(false);
             console.warn("3D Poser scene restore timed out waiting for the model/rig.");
         }
     };
-    const timer = setInterval(tryRestore, 400);
+    activeRestoreTimer = setInterval(tryRestore, 400);
     setTimeout(tryRestore, 100);
 }
 
@@ -630,4 +792,8 @@ window.addEventListener("message", (event) => {
         beginSceneRestore(event.data.scene);
     }
 });
+
+try {
+    window.parent?.postMessage?.({ type: "poser3d:request_stored_scene" }, "*");
+} catch { /* standalone tab */ }
 

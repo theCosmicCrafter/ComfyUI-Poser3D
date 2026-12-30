@@ -73,6 +73,9 @@
         if (options.markDirty !== false && typeof markSceneDirty === "function") {
             markSceneDirty();
         }
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("animation-seek");
+        }
         return { time: clamped, duration, clipName };
     }
 
@@ -264,8 +267,9 @@
     }
     if (sliderEl) {
         sliderEl.addEventListener("input", () => {
+            const nextTime = Number(sliderEl.value);
             pause({ markDirty: false });
-            seek(Number(sliderEl.value), { markDirty: false });
+            seek(nextTime, { markDirty: false });
         });
         sliderEl.addEventListener("change", () => {
             seek(Number(sliderEl.value), { markDirty: true });

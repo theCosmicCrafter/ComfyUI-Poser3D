@@ -99,6 +99,7 @@ function writeBoneProportions(item, next, manualOffsets = new Map(), manualScale
     const rig = item.humanoidRig;
     const effective = effectiveProportions(next);
     const applied = new Map();
+    const appliedMatrices = new Map();
     const positionBases = new Map();
     const scaleBases = new Map();
     const ONE = new THREE.Vector3(1, 1, 1);
@@ -156,27 +157,80 @@ function writeBoneProportions(item, next, manualOffsets = new Map(), manualScale
         return (fallbackSlot ? applied.get(fallbackSlot) : null) || ONE;
     };
 
+    const rotationMatrix3 = (q) => new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q));
+
+    const computeBoneInputTransform = (bone, fallbackSlot) => {
+        if (!bone) return new THREE.Matrix3();
+        const chain = [bone];
+        let ancestor = bone.parent;
+        let parentMat = null;
+        while (ancestor?.isBone) {
+            const ancestorSlot = rig.boneToSlot?.get(ancestor);
+            if (ancestorSlot && appliedMatrices.has(ancestorSlot)) {
+                parentMat = appliedMatrices.get(ancestorSlot);
+                break;
+            }
+            chain.push(ancestor);
+            ancestor = ancestor.parent;
+        }
+        if (!parentMat) {
+            parentMat = (fallbackSlot ? appliedMatrices.get(fallbackSlot) : null) || new THREE.Matrix3();
+        }
+        const inputMat = parentMat.clone();
+        for (let i = chain.length - 1; i >= 0; i--) {
+            inputMat.multiply(rotationMatrix3(chain[i].quaternion));
+        }
+        return inputMat;
+    };
+
+    const columnAxisLengths = (mat) => {
+        const e = mat.elements;
+        return new THREE.Vector3(
+            Math.max(Math.hypot(e[0], e[1], e[2]), 0.2),
+            Math.max(Math.hypot(e[3], e[4], e[5]), 0.2),
+            Math.max(Math.hypot(e[6], e[7], e[8]), 0.2)
+        );
+    };
+
+    const scaleMatrixColumns = (mat, sx, sy, sz) => {
+        const out = mat.clone();
+        const e = out.elements;
+        e[0] *= sx; e[1] *= sx; e[2] *= sx;
+        e[3] *= sy; e[4] *= sy; e[5] *= sy;
+        e[6] *= sz; e[7] *= sz; e[8] *= sz;
+        return out;
+    };
+
     const applySegmentScale = (slot, childSlot, parentSlot, lengthFactor, radialFactor, positionLengthFactor = null) => {
         const bone = rig.getBone(slot);
         const rest = restFor(bone);
         const parentScale = scaleForBoneParent(bone, parentSlot);
+        const inputMat = computeBoneInputTransform(bone, parentSlot);
         if (!bone || !rest) {
             applied.set(slot, parentScale.clone());
+            appliedMatrices.set(slot, inputMat);
             return parentScale.clone();
         }
         proportionedPosition(slot, bone, rest, parentScale, positionLengthFactor ?? lengthFactor);
+        const inheritedScale = columnAxisLengths(inputMat);
         const axis = getLongitudinalAxis(bone, childSlot);
         const desired = new THREE.Vector3(
             axis === 0 ? lengthFactor : radialFactor,
             axis === 1 ? lengthFactor : radialFactor,
             axis === 2 ? lengthFactor : radialFactor
         );
+        const propScale = new THREE.Vector3(
+            desired.x / inheritedScale.x,
+            desired.y / inheritedScale.y,
+            desired.z / inheritedScale.z
+        );
         writeScale(slot, bone, new THREE.Vector3(
-            (rest.localScale.x * desired.x) / Math.max(parentScale.x, 0.2),
-            (rest.localScale.y * desired.y) / Math.max(parentScale.y, 0.2),
-            (rest.localScale.z * desired.z) / Math.max(parentScale.z, 0.2)
+            rest.localScale.x * propScale.x,
+            rest.localScale.y * propScale.y,
+            rest.localScale.z * propScale.z
         ));
         applied.set(slot, desired);
+        appliedMatrices.set(slot, scaleMatrixColumns(inputMat, propScale.x, propScale.y, propScale.z));
         return desired;
     };
 
@@ -186,18 +240,27 @@ function writeBoneProportions(item, next, manualOffsets = new Map(), manualScale
         const parentScale = scaleForBoneParent(bone, parentSlot);
         if (!bone || !rest) return;
         proportionedPosition(slot, bone, rest, parentScale, positionLengthFactor);
+        const inputMat = computeBoneInputTransform(bone, parentSlot);
+        const inheritedScale = columnAxisLengths(inputMat);
+        const propScale = new THREE.Vector3(
+            uniformFactor / inheritedScale.x,
+            uniformFactor / inheritedScale.y,
+            uniformFactor / inheritedScale.z
+        );
         writeScale(slot, bone, new THREE.Vector3(
-            (rest.localScale.x * uniformFactor) / Math.max(parentScale.x, 0.2),
-            (rest.localScale.y * uniformFactor) / Math.max(parentScale.y, 0.2),
-            (rest.localScale.z * uniformFactor) / Math.max(parentScale.z, 0.2)
+            rest.localScale.x * propScale.x,
+            rest.localScale.y * propScale.y,
+            rest.localScale.z * propScale.z
         ));
         applied.set(slot, new THREE.Vector3(uniformFactor, uniformFactor, uniformFactor));
+        appliedMatrices.set(slot, scaleMatrixColumns(inputMat, propScale.x, propScale.y, propScale.z));
     };
 
     const hipsBone = rig.getBone("Hips");
     const hipsRest = restFor(hipsBone);
     if (hipsBone && hipsRest) writeScale("Hips", hipsBone, hipsRest.localScale);
     applied.set("Hips", ONE.clone());
+    appliedMatrices.set("Hips", new THREE.Matrix3());
 
     applySegmentScale("Spine", "Spine1", "Hips", effective.torsoLength, 1);
     applySegmentScale("Spine1", "Spine2", "Spine", effective.torsoLength, 1);
@@ -429,8 +492,12 @@ function resetProportions(item, options = {}) {
 }
 
 function serializeProportions(item) {
-    if (!proportionsSupported(item)) return undefined;
-    return normalizeProportions(item?.proportions || DEFAULT_PROPORTIONS);
+    if (!proportionsSupported(item) || !item?.proportions) return undefined;
+    const normalized = normalizeProportions(item.proportions);
+    const isDefault = Object.keys(DEFAULT_PROPORTIONS).every(
+        (key) => Math.abs((normalized[key] ?? DEFAULT_PROPORTIONS[key]) - DEFAULT_PROPORTIONS[key]) < 1e-4
+    );
+    return isDefault ? undefined : normalized;
 }
 
 const PROPORTION_SLIDERS = [

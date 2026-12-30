@@ -42,7 +42,7 @@ def capture(page):
     page.evaluate("""() => {
         window.Poser3DFraming?.frameAll?.();
     }""")
-    return page.evaluate("""() => captureRenderControlBundle({ width: 256, height: 256 })""")
+    return page.evaluate("""() => captureRenderControlBundle({ width: 256, height: 256, includeFloorInDepth: false })""")
 
 
 def main():

@@ -17,6 +17,11 @@ These workflows are generated against the local 2026 ComfyUI node schemas. They 
 | `3d-poser-moss-region-depth-template.json` | MOSS Image SFT + `MOSSImageControl` | Region Composer color layout + exact camera depth | Native region/depth conditioning |
 | `3d-poser-ming-reference-template.json` | Ming Image Design + `TextEncodeMingImageEdit` | `pose_image` as clean reference frame `image_1` | Reference/edit guidance, not hard pose control |
 | `3d-poser-anima-lllite-region-template.json` | Anima + `anima_3dpose_6200` | exact `shaded_mesh_image` in the toyxyz/Anima 3D-pose format | Direct full-body pose control; regional color-layout control is optional for multi-object scenes |
+| `3d-poser-zimage-turbo-fun-controlnet-template.json` | Z-Image Turbo + `ZImageFunControlnet` ([Fun ControlNet Union 2.1](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1)) | `openpose_image` (primary, `strength=0.85`) + optional chained `depth_image` (`strength=0.35`) | Direct full-body pose control and left/right flip mirroring; set depth `strength=0.0` for pose-only portraits or `0.35–0.45` for full scenes |
+| `3d-poser-zimage-framing-locked-template.json` | Z-Image Turbo + `ZImageFunControlnet` + `Poser3DFramingMask` | `openpose_image`, perspective floor `depth_image` (`0.75`), and regional `subject_mask` / `background_mask` | 1:1 canvas-position lock for distant/zoomed-out characters (prevents character expansion into empty margins) |
+| `3d-poser-krea2-framing-locked-template.json` | Krea 2 Turbo + native pose-control LoRA + `Poser3DFramingMask` | `krea_pose_image` latent + regional `subject_mask` / `background_mask` | 1:1 canvas-position lock combining native Krea 2 pose control with masked subject/background conditioning |
+| `3d-poser-qwen21-pose-reference-template.json` | Qwen Image 2.1 Turbo + `TextEncodeQwenImage21` (`ManualSigmas` + `SamplerCustomAdvanced`) | `shaded_mesh_image` (`images.image_1`, referenced as `<image1>`; `openpose_image` also supported) | Direct full-body pose and flip transfer when wired with `TextEncodeQwenImage21`'s aligned `latent` output and the 8-step Turbo sigma schedule |
+| `3d-poser-minimax-h3-fun-controlnet-video-template.json` | MiniMax H3 Ref2V 4-Step Turbo + `Poser3DSequenceBatch` + `MiniMaxH3FunControlNetApply` | `openpose` sequence batch + `<Picture 1>` character reference (`depth` / `shaded_mesh` also exportable) | Full-body pose-tracked video with locked character identity in 4 steps (`~45s` for 39 frames @ `576×768`) |
 
 ## Generic Flux 1.x/Union template
 
@@ -38,6 +43,9 @@ The templates use filenames present in the original validation environment. They
 - MOSS: `moss_image_sft_int8_convrot.safetensors`, `qwen3.5_9b_int8_convrot.safetensors`, `flux2-vae_small.safetensors`, `MOSS Image\moss-color-depth-control.safetensors`
 - Ming: `MingImage\ming_image_0.2_design_int8_convrot.safetensors`, `MingImage\ming_image_0.2_ling_mini_2.0_w4a8.safetensors`, `MingImage\ming_image_vae_bf16.safetensors`
 - Anima: `anima_baseV10.safetensors`, `qwen_3_06b_base.safetensors`, `qwen_image_vae.safetensors`, `anima_3dpose_6200.safetensors`
+- Z-Image Turbo: `ZImageTurbo\IntoRealismZIT5.safetensors` (or compatible Z-Image Turbo checkpoint), `uncensoredQwen34BLLMForZ_fp8.safetensors` / `qwen_3_4b.safetensors` (`lumina2`), `ae.safetensors`, and `Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2601-8steps.safetensors` ([`alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1`](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1))
+- Qwen Image 2.1 Turbo: `qwen_image_2.1_turbo_int8_convrot.safetensors`, `qwen3vl_8b_int8_convrot.safetensors` (`qwen_image`), `qwen_image_2.1_vae_bf16.safetensors`
+- MiniMax H3 Video: `minimax_h3_ref2va_pruned_int8_convrot.safetensors`, `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors`, `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` (`minimax`), `minimax_h3_video_vae_int8_convrot.safetensors`, `minimax_h3_audio_vae_fp32.safetensors`, `minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors`
 
 Treat these as replaceable starting selections, not mandatory 3D Poser dependencies. If you substitute another checkpoint, check its model card for the correct text encoder, VAE, CFG, scheduler, sampling-shift, and control adapter.
 

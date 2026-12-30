@@ -1,7 +1,12 @@
+import base64
 import colorsys
 import json
+import re
+from io import BytesIO
+
 import numpy as np
 import torch
+import torch.nn.functional as F
 from PIL import Image, ImageDraw
 from comfy_api.latest import io
 
@@ -559,4 +564,780 @@ class Poser3DSceneData(io.ComfyNode):
         lines.extend(f"Warning: {warning}" for warning in warnings)
 
         return io.NodeOutput(width, height, aspect, object_count, people_count, rigged_count, character_count, "\n".join(lines), spatial_json)
+
+
+class Poser3DTurntableBatch(io.ComfyNode):
+    MAX_TURNTABLE_PIXELS = 64_000_000
+
+    @classmethod
+    def fingerprint_inputs(cls, pass_name="openpose", node_id=""):
+        from .node import Poser3D
+
+        pack = Poser3D.get_turntable_pack(node_id)
+        rev = int(pack.get("revision", 0)) if isinstance(pack, dict) else 0
+        return (str(pass_name or "openpose"), str(node_id or "").strip(), rev)
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DTurntableBatch",
+            display_name="3D Poser | Turntable Batch",
+            category="3D/Pose/Control",
+            description="Return the multi-angle turntable control frames captured in the 3D Poser editor as an aligned IMAGE batch plus frame manifest JSON.",
+            search_aliases=["3D Poser", "turntable", "turnaround", "multi-angle", "sheet"],
+            inputs=[
+                io.Combo.Input(
+                    "pass_name",
+                    options=["openpose", "shaded_mesh", "depth", "normal"],
+                    default="openpose",
+                    tooltip="Control pass to extract across every turntable angle.",
+                ),
+                io.String.Input(
+                    "node_id",
+                    default="",
+                    tooltip="Optional 3D Poser node_id. Leave empty to use the most recent turntable capture.",
+                ),
+            ],
+            outputs=[
+                io.Image.Output(display_name="images", tooltip="Batch of aligned control images across turntable angles."),
+                io.Int.Output(display_name="frame_count", tooltip="Number of frames in the turntable batch."),
+                io.String.Output(display_name="manifest_json", tooltip="JSON manifest describing angle ids, labels, and degrees."),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, pass_name="openpose", node_id="") -> io.NodeOutput:
+        from .node import Poser3D
+
+        pack = Poser3D.get_turntable_pack(node_id)
+        if not pack or not pack.get("frames"):
+            raise ValueError("No turntable pack is stored in 3D Poser memory. Capture a turntable in the editor first.")
+
+        tensors = []
+        manifest_frames = []
+        target_size = None
+        total_source_pixels = 0
+        total_output_pixels = 0
+        for idx, frame in enumerate(pack["frames"]):
+            passes = frame.get("passes") or {}
+            b64 = passes.get(pass_name)
+            if not isinstance(b64, str) or not b64.strip():
+                frame_label = frame.get("id") or frame.get("label") or f"frame_{idx}"
+                raise ValueError(f"Turntable frame '{frame_label}' is missing requested '{pass_name}' pass.")
+            raw_b64 = re.sub(r"^data:image/.+;base64,", "", b64)
+            with Image.open(BytesIO(base64.b64decode(raw_b64))) as img:
+                src_w, src_h = img.size
+                total_source_pixels += src_w * src_h
+                if total_source_pixels > cls.MAX_TURNTABLE_PIXELS:
+                    raise ValueError("Turntable batch exceeds decoded pixel budget.")
+                out_w, out_h = target_size or (src_w, src_h)
+                total_output_pixels += out_w * out_h
+                if total_output_pixels > cls.MAX_TURNTABLE_PIXELS:
+                    raise ValueError("Turntable batch exceeds decoded pixel budget.")
+                rgb = img.convert("RGB")
+                if target_size is None:
+                    target_size = rgb.size
+                elif rgb.size != target_size:
+                    rgb = rgb.resize(target_size, Image.BILINEAR)
+                arr = np.asarray(rgb, dtype=np.float32) / 255.0
+                tensors.append(torch.from_numpy(arr))
+            manifest_frames.append({
+                "id": frame.get("id", ""),
+                "label": frame.get("label", ""),
+                "angle_deg": frame.get("angle_deg", 0.0),
+            })
+
+        if not tensors:
+            raise ValueError(f"Turntable pack contained no valid '{pass_name}' frames.")
+
+        batch = torch.stack(tensors, dim=0)
+        manifest = json.dumps({
+            "schema": pack.get("schema", "poser3d-turntable-pack/v1"),
+            "preset": pack.get("preset", "custom"),
+            "pass_name": pass_name,
+            "frame_count": len(manifest_frames),
+            "frames": manifest_frames,
+        }, ensure_ascii=False)
+        return io.NodeOutput(batch, len(manifest_frames), manifest)
+
+
+class Poser3DSequenceBatch(io.ComfyNode):
+    MAX_SEQUENCE_PIXELS = 256_000_000
+
+    @classmethod
+    def _store(cls):
+        from .sequence_store import default_sequence_store
+
+        return default_sequence_store
+
+    @classmethod
+    def fingerprint_inputs(cls, pass_name="openpose", node_id="", sequence_id="", start_frame=0, max_frames=0):
+        _, manifest = cls._store().resolve_session(node_id=node_id, sequence_id=sequence_id)
+        rev = int(manifest.get("revision", 0)) if isinstance(manifest, dict) else 0
+        seq_key = str(manifest.get("sequence_id", "")) if isinstance(manifest, dict) else str(sequence_id or "").strip()
+        return (
+            str(pass_name or "openpose"),
+            str(node_id or "").strip(),
+            seq_key,
+            int(start_frame or 0),
+            int(max_frames or 0),
+            rev,
+        )
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DSequenceBatch",
+            display_name="3D Poser | Sequence Batch",
+            category="3D/Pose/Control",
+            description="Load an animated control-pass frame sequence exported from the 3D Poser Timeline as an [N, H, W, 3] IMAGE batch for video diffusion models.",
+            search_aliases=["3D Poser", "video", "sequence", "animation", "openpose video", "depth video"],
+            inputs=[
+                io.Combo.Input(
+                    "pass_name",
+                    options=["openpose", "depth", "normal", "shaded_mesh", "line_art"],
+                    default="openpose",
+                    tooltip="Control pass to load across the exported animation sequence.",
+                ),
+                io.String.Input(
+                    "node_id",
+                    default="",
+                    tooltip="Optional 3D Poser node_id. Leave empty to use the most recent exported sequence.",
+                ),
+                io.String.Input(
+                    "sequence_id",
+                    default="",
+                    tooltip="Optional explicit sequence_id from Export Sequence. Survives ComfyUI restarts.",
+                ),
+                io.Int.Input(
+                    "start_frame",
+                    default=0,
+                    min=0,
+                    max=2047,
+                    tooltip="First frame index (0-based) to load from the sequence.",
+                ),
+                io.Int.Input(
+                    "max_frames",
+                    default=0,
+                    min=0,
+                    max=2048,
+                    tooltip="Maximum number of frames to load (0 = load all remaining frames).",
+                ),
+            ],
+            outputs=[
+                io.Image.Output("images", display_name="images", tooltip="Batch of aligned [N, H, W, 3] sequence frames."),
+                io.Int.Output("frame_count", display_name="frame_count", tooltip="Number of frames returned in the batch."),
+                io.Float.Output("fps", display_name="fps", tooltip="Sequence frame rate from the timeline export."),
+                io.Int.Output("width", display_name="width", tooltip="Frame width in pixels."),
+                io.Int.Output("height", display_name="height", tooltip="Frame height in pixels."),
+                io.String.Output("manifest_json", display_name="manifest_json", tooltip="JSON metadata describing the exported sequence."),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, pass_name="openpose", node_id="", sequence_id="", start_frame=0, max_frames=0) -> io.NodeOutput:
+        session_dir, manifest = cls._store().resolve_session(node_id=node_id, sequence_id=sequence_id)
+        if not session_dir or not manifest:
+            raise ValueError("No exported sequence is available. Export a sequence in the 3D Poser Video Timeline first.")
+
+        pass_key = str(pass_name or "openpose").strip()
+        pass_dir = session_dir / pass_key
+        if not pass_dir.is_dir():
+            avail = ", ".join(manifest.get("available_passes") or []) or "none"
+            raise ValueError(f"Sequence '{manifest.get('sequence_id', '')}' has no '{pass_key}' frames (available: {avail}).")
+
+        frame_files = sorted(pass_dir.glob("frame_*.png"))
+        if not frame_files:
+            raise ValueError(f"Sequence '{manifest.get('sequence_id', '')}' has empty '{pass_key}' pass.")
+
+        start_idx = max(0, int(start_frame or 0))
+        limit = max(0, int(max_frames or 0))
+        selected = frame_files[start_idx:start_idx + limit] if limit > 0 else frame_files[start_idx:]
+        if not selected:
+            raise ValueError(f"start_frame={start_idx} produced 0 frames (sequence has {len(frame_files)} frames).")
+
+        tensors = []
+        target_size = None
+        total_pixels = 0
+        for fpath in selected:
+            with Image.open(fpath) as img:
+                rgb = img.convert("RGB")
+                if target_size is None:
+                    target_size = rgb.size
+                elif rgb.size != target_size:
+                    rgb = rgb.resize(target_size, Image.BILINEAR)
+                w, h = rgb.size
+                total_pixels += w * h
+                if total_pixels > cls.MAX_SEQUENCE_PIXELS:
+                    raise ValueError("Sequence batch exceeds decoded pixel budget.")
+                arr = np.asarray(rgb, dtype=np.float32) / 255.0
+                tensors.append(torch.from_numpy(arr))
+
+        batch = torch.stack(tensors, dim=0)
+        out_w, out_h = target_size
+        fps = float(manifest.get("fps") or 24.0)
+        out_manifest = json.dumps({
+            "schema": manifest.get("schema", "poser3d-sequence-pack/v1"),
+            "sequence_id": manifest.get("sequence_id", ""),
+            "pass_name": pass_key,
+            "frame_count": len(tensors),
+            "start_frame": start_idx,
+            "fps": fps,
+            "width": out_w,
+            "height": out_h,
+            "mode": manifest.get("mode", "keyframes"),
+            "available_passes": manifest.get("available_passes", []),
+        }, ensure_ascii=False)
+        return io.NodeOutput(batch, len(tensors), fps, out_w, out_h, out_manifest)
+
+
+class Poser3DFramingMask(io.ComfyNode):
+    """Derives padded subject and complementary background masks from control_pack.
+
+    Keeps character/subject conditioning strictly inside the posed mannequin's
+    footprint (with configurable headroom and side padding) while routing the
+    surrounding margins to environment-only conditioning so diffusion models
+    cannot expand a distant figure to fill the canvas.
+    """
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DFramingMask",
+            display_name="3D Poser | Framing Mask",
+            category="3D/Pose/Control",
+            description="Generate padded subject_mask and complementary background_mask from Poser3D control_pack for 1:1 canvas-position regional prompting.",
+            search_aliases=["3D Poser", "framing mask", "regional mask", "subject mask", "background mask", "scale lock", "position lock"],
+            inputs=[
+                CONTROL_PACK_IO.Input("control_pack", tooltip="control_pack output from the 3D Poser node."),
+                io.Combo.Input(
+                    "mode",
+                    options=["hybrid", "silhouette_padded", "bbox"],
+                    default="hybrid",
+                    tooltip="hybrid: rounded padded envelope unioned with dilated silhouette; bbox: soft rectangle; silhouette_padded: dilated silhouette only.",
+                ),
+                io.Float.Input(
+                    "pad_fraction",
+                    default=0.06,
+                    min=0.0,
+                    max=1.0,
+                    step=0.01,
+                    tooltip="Base proportional expansion around the subject bounding box.",
+                ),
+                io.Float.Input(
+                    "top_headroom_fraction",
+                    default=0.10,
+                    min=0.0,
+                    max=1.0,
+                    step=0.01,
+                    tooltip="Extra upward headroom above the head for horns, hair, crowns, or high hairpins.",
+                ),
+                io.Float.Input(
+                    "side_expansion_fraction",
+                    default=0.06,
+                    min=0.0,
+                    max=1.0,
+                    step=0.01,
+                    tooltip="Extra horizontal expansion for wide kimono sleeves, cloaks, or throne armrests.",
+                ),
+                io.Int.Input(
+                    "feather_px",
+                    default=32,
+                    min=0,
+                    max=256,
+                    step=2,
+                    tooltip="Soft edge feathering in pixels (core mannequin silhouette stays >= 0.98).",
+                ),
+            ],
+            outputs=[
+                io.Mask.Output("subject_mask", display_name="subject_mask (character prompt)"),
+                io.Mask.Output("background_mask", display_name="background_mask (environment prompt)"),
+                io.String.Output("bbox_json", display_name="bbox_json (margins & coords)"),
+                io.Image.Output("preview_image", display_name="preview_image"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        control_pack,
+        mode="hybrid",
+        pad_fraction=0.06,
+        top_headroom_fraction=0.10,
+        side_expansion_fraction=0.06,
+        feather_px=32,
+    ) -> io.NodeOutput:
+        if not isinstance(control_pack, dict) or "alpha_mask" not in control_pack:
+            raise ValueError("Connect the control_pack output from the 3D Poser node.")
+
+        alpha = control_pack["alpha_mask"]
+        if not isinstance(alpha, torch.Tensor):
+            raise ValueError("control_pack['alpha_mask'] must be a torch.Tensor.")
+        alpha_2d = alpha[0] if alpha.ndim >= 3 else alpha
+        if alpha_2d.ndim != 2:
+            raise ValueError(f"Expected 2D/3D alpha_mask, got shape {tuple(alpha.shape)}")
+
+        h, w = int(alpha_2d.shape[0]), int(alpha_2d.shape[1])
+        device = alpha_2d.device
+        fg = alpha_2d > 0.05
+        nonzero = torch.nonzero(fg, as_tuple=False)
+
+        if nonzero.numel() == 0:
+            subj = torch.zeros((1, h, w), dtype=torch.float32, device=device)
+            bg = torch.ones((1, h, w), dtype=torch.float32, device=device)
+            preview = torch.full((1, h, w, 3), 0.07, dtype=torch.float32, device=device)
+            info = json.dumps({"empty": True, "width": w, "height": h})
+            return io.NodeOutput(subj, bg, info, preview)
+
+        y0 = int(nonzero[:, 0].min().item())
+        y1 = int(nonzero[:, 0].max().item())
+        x0 = int(nonzero[:, 1].min().item())
+        x1 = int(nonzero[:, 1].max().item())
+        subj_w = x1 - x0 + 1
+        subj_h = y1 - y0 + 1
+
+        pad_f = max(0.0, float(pad_fraction))
+        top_f = max(0.0, float(top_headroom_fraction))
+        side_f = max(0.0, float(side_expansion_fraction))
+
+        pad_x = int(round(subj_w * (pad_f + side_f)))
+        pad_top = int(round(subj_h * (pad_f + top_f)))
+        pad_bot = int(round(subj_h * (pad_f * 0.6)))
+        if pad_f + side_f > 0.0:
+            pad_x = max(8, pad_x)
+        if pad_f + top_f > 0.0:
+            pad_top = max(8, pad_top)
+        if pad_f > 0.0:
+            pad_bot = max(6, pad_bot)
+
+        px0 = max(0, x0 - pad_x)
+        px1 = min(w - 1, x1 + pad_x)
+        py0 = max(0, y0 - pad_top)
+        py1 = min(h - 1, y1 + pad_bot)
+
+        hard = torch.zeros((h, w), dtype=torch.float32, device=device)
+        if mode == "bbox":
+            hard[py0:py1 + 1, px0:px1 + 1] = 1.0
+        else:
+            radius = max(1, int(round(max(subj_w, subj_h) * max(pad_f, 0.05) * 0.45)))
+            k_dil = radius * 2 + 1
+            fg_f = fg.float().unsqueeze(0).unsqueeze(0)
+            dilated = F.max_pool2d(fg_f, kernel_size=k_dil, stride=1, padding=radius)[0, 0]
+            if mode == "silhouette_padded":
+                # Also shift-dilate upward for headroom
+                up_px = max(0, int(round(subj_h * top_f * 0.65)))
+                if up_px > 0 and up_px < h:
+                    shifted = torch.zeros_like(dilated)
+                    shifted[:h - up_px, :] = dilated[up_px:, :]
+                    dilated = torch.maximum(dilated, shifted)
+                hard = dilated
+                hard[:py0, :] = 0.0
+                hard[py1 + 1:, :] = 0.0
+                hard[:, :px0] = 0.0
+                hard[:, px1 + 1:] = 0.0
+            else:
+                # hybrid: smooth contour-hugging ellipse (p=2.2) inside padded bbox unioned with dilated silhouette
+                yy = torch.arange(h, dtype=torch.float32, device=device).unsqueeze(1)
+                xx = torch.arange(w, dtype=torch.float32, device=device).unsqueeze(0)
+                cy = 0.5 * (py0 + py1)
+                cx = 0.5 * (px0 + px1)
+                ry = max(1.0, 0.5 * (py1 - py0 + 1))
+                rx = max(1.0, 0.5 * (px1 - px0 + 1))
+                norm_dist = ((xx - cx) / rx).abs().pow(2.2) + ((yy - cy) / ry).abs().pow(2.2)
+                envelope = (norm_dist <= 1.0).float()
+                hard = torch.maximum(envelope, dilated)
+
+        subj_2d = hard
+        fpx = max(0, int(feather_px))
+        if fpx > 0:
+            k = max(3, (fpx // 2) * 2 + 1)
+            pad_k = k // 2
+            blurred = subj_2d.unsqueeze(0).unsqueeze(0)
+            for _ in range(3):
+                blurred = F.avg_pool2d(blurred, kernel_size=k, stride=1, padding=pad_k)
+            subj_2d = torch.maximum(blurred[0, 0], fg.float() * 0.99).clamp(0.0, 1.0)
+        else:
+            subj_2d = torch.maximum(subj_2d, fg.float()).clamp(0.0, 1.0)
+
+        bg_2d = (1.0 - subj_2d).clamp(0.0, 1.0)
+
+        # Build visual preview [1, H, W, 3]
+        preview = torch.zeros((h, w, 3), dtype=torch.float32, device=device)
+        preview[..., 0] = 0.07 + 0.72 * subj_2d
+        preview[..., 1] = 0.07 + 0.42 * subj_2d
+        preview[..., 2] = 0.09
+        fg_f2 = fg.float()
+        preview[..., 0] = preview[..., 0] * (1.0 - 0.65 * fg_f2) + 0.15 * fg_f2
+        preview[..., 1] = preview[..., 1] * (1.0 - 0.65 * fg_f2) + 0.90 * fg_f2
+        preview[..., 2] = preview[..., 2] * (1.0 - 0.65 * fg_f2) + 0.95 * fg_f2
+        # 2px border on padded bbox
+        border = 2
+        preview[max(0, py0):min(h, py0 + border), px0:px1 + 1] = torch.tensor([1.0, 0.85, 0.25], device=device)
+        preview[max(0, py1 - border + 1):min(h, py1 + 1), px0:px1 + 1] = torch.tensor([1.0, 0.85, 0.25], device=device)
+        preview[py0:py1 + 1, max(0, px0):min(w, px0 + border)] = torch.tensor([1.0, 0.85, 0.25], device=device)
+        preview[py0:py1 + 1, max(0, px1 - border + 1):min(w, px1 + 1)] = torch.tensor([1.0, 0.85, 0.25], device=device)
+
+        bbox_info = json.dumps({
+            "empty": False,
+            "mode": mode,
+            "width": w,
+            "height": h,
+            "subject_bbox": {"x0": x0, "y0": y0, "x1": x1, "y1": y1, "width": subj_w, "height": subj_h},
+            "padded_bbox": {"x0": px0, "y0": py0, "x1": px1, "y1": py1, "width": px1 - px0 + 1, "height": py1 - py0 + 1},
+            "margins_pct": {
+                "left": round(100.0 * x0 / w, 2),
+                "right": round(100.0 * (w - 1 - x1) / w, 2),
+                "top": round(100.0 * y0 / h, 2),
+                "bottom": round(100.0 * (h - 1 - y1) / h, 2),
+            },
+        }, ensure_ascii=False)
+
+        return io.NodeOutput(
+            subj_2d.unsqueeze(0),
+            bg_2d.unsqueeze(0),
+            bbox_info,
+            preview.unsqueeze(0).clamp(0.0, 1.0),
+        )
+
+
+class Poser3DFramingConditioning(io.ComfyNode):
+    """Two-stage timestep-scheduled regional conditioning for 1:1 framing lock.
+
+    Stage 1 (0.0 -> lock_end_percent): applies subject_mask/background_mask
+    regional prompting plus optional unmasked global_bleed to lock figure scale
+    and position while keeping lighting/color cohesive across the mask edge.
+    Stage 2 (lock_end_percent -> 1.0): switches to unmasked global_cond so the
+    final steps unify lighting, shadows, and crisp detail with zero mask seams.
+    IMPORTANT: global_cond should be a unified full-scene wide-shot prompt
+    describing both the subject at the target distance and the surrounding
+    environment (not an empty-background-only prompt or tight close-up).
+    """
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DFramingConditioning",
+            display_name="3D Poser | Framing Lock Conditioning",
+            category="3D/Pose/Control",
+            description="Combine subject and background conditioning with early-step mask locking and late-step global unification to eliminate mask seams and distortion.",
+            search_aliases=["3D Poser", "framing lock", "regional conditioning", "mask schedule", "seams"],
+            inputs=[
+                io.Conditioning.Input("subject_cond", tooltip="Character/subject prompt conditioning."),
+                io.Conditioning.Input("background_cond", tooltip="Environment-only prompt conditioning for margins."),
+                io.Mask.Input("subject_mask", tooltip="subject_mask from Poser3DFramingMask."),
+                io.Mask.Input("background_mask", tooltip="background_mask from Poser3DFramingMask."),
+                io.Float.Input(
+                    "lock_end_percent",
+                    default=0.45,
+                    min=0.05,
+                    max=1.0,
+                    step=0.01,
+                    tooltip="Fraction of early denoising steps during which regional masking locks layout/scale before switching to unmasked global_cond.",
+                ),
+                io.Float.Input(
+                    "global_bleed",
+                    default=0.20,
+                    min=0.0,
+                    max=1.0,
+                    step=0.01,
+                    tooltip="Unmasked global conditioning strength blended during the lock phase (0..lock_end_percent) so lighting/color matches across the mask edge.",
+                ),
+                io.Float.Input(
+                    "subject_strength",
+                    default=1.0,
+                    min=0.0,
+                    max=2.0,
+                    step=0.05,
+                    tooltip="Mask strength for subject_cond during the lock phase.",
+                ),
+                io.Float.Input(
+                    "background_strength",
+                    default=1.0,
+                    min=0.0,
+                    max=2.0,
+                    step=0.05,
+                    tooltip="Mask strength for background_cond during the lock phase.",
+                ),
+                io.Conditioning.Input(
+                    "global_cond",
+                    optional=True,
+                    tooltip="Unified full-scene wide-shot prompt conditioning used for global_bleed and post-lock unification. Falls back to subject_cond when unconnected.",
+                ),
+            ],
+            outputs=[
+                io.Conditioning.Output("conditioning", display_name="conditioning"),
+            ],
+        )
+
+    @staticmethod
+    def _clone_with(cond, updates):
+        out = []
+        for tensor, meta in cond:
+            new_meta = dict(meta) if isinstance(meta, dict) else {}
+            new_meta.update(updates)
+            out.append([tensor, new_meta])
+        return out
+
+    @classmethod
+    def execute(
+        cls,
+        subject_cond,
+        background_cond,
+        subject_mask,
+        background_mask,
+        lock_end_percent=0.45,
+        global_bleed=0.20,
+        subject_strength=1.0,
+        background_strength=1.0,
+        global_cond=None,
+    ) -> io.NodeOutput:
+        s_mask = subject_mask.unsqueeze(0) if subject_mask.ndim < 3 else subject_mask
+        b_mask = background_mask.unsqueeze(0) if background_mask.ndim < 3 else background_mask
+        lock_end = float(max(0.05, min(1.0, lock_end_percent)))
+        bleed = float(max(0.0, min(1.0, global_bleed)))
+        s_str = float(max(0.0, subject_strength))
+        b_str = float(max(0.0, background_strength))
+        unified = global_cond if global_cond is not None else subject_cond
+
+        out_cond = []
+        out_cond.extend(
+            cls._clone_with(
+                subject_cond,
+                {
+                    "mask": s_mask,
+                    "set_area_to_bounds": False,
+                    "mask_strength": s_str,
+                    "start_percent": 0.0,
+                    "end_percent": lock_end,
+                },
+            )
+        )
+        out_cond.extend(
+            cls._clone_with(
+                background_cond,
+                {
+                    "mask": b_mask,
+                    "set_area_to_bounds": False,
+                    "mask_strength": b_str,
+                    "start_percent": 0.0,
+                    "end_percent": lock_end,
+                },
+            )
+        )
+        if bleed > 0.0:
+            out_cond.extend(
+                cls._clone_with(
+                    unified,
+                    {
+                        "strength": bleed,
+                        "start_percent": 0.0,
+                        "end_percent": lock_end,
+                    },
+                )
+            )
+        if lock_end < 1.0:
+            out_cond.extend(
+                cls._clone_with(
+                    unified,
+                    {
+                        "strength": 1.0,
+                        "start_percent": lock_end,
+                        "end_percent": 1.0,
+                    },
+                )
+            )
+
+        return io.NodeOutput(out_cond)
+
+
+class Poser3DSubjectCrop(io.ComfyNode):
+    """Crops and upscales the distant subject region from Pass 1 for high-res detail refine."""
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DSubjectCrop",
+            display_name="3D Poser | Subject Detail Crop",
+            category="3D/Pose/Control",
+            description="Crop the subject_bbox region from a generated image and upscale it (multiple of 16) for a crisp Pass-2 detail refine.",
+            search_aliases=["3D Poser", "subject crop", "detail pass", "highres fix", "refine"],
+            inputs=[
+                io.Image.Input("image", tooltip="Pass-1 generated IMAGE [B,H,W,C]."),
+                io.String.Input("bbox_json", multiline=True, force_input=True, tooltip="bbox_json output from Poser3DFramingMask."),
+                io.Mask.Input("subject_mask", tooltip="subject_mask output from Poser3DFramingMask."),
+                io.Int.Input("target_size", default=768, min=512, max=2048, step=64, tooltip="Target short-side resolution (rounded to multiple of 16) for the Pass-2 refine."),
+                io.Float.Input("context_pad_fraction", default=0.15, min=0.0, max=0.5, step=0.01, tooltip="Extra context margin around padded_bbox so throne/horns are never clipped."),
+                io.Image.Input("control_image", optional=True, tooltip="Optional aligned control image (e.g. OpenPose or Depth) to crop identically."),
+            ],
+            outputs=[
+                io.Image.Output("cropped_image", display_name="cropped_image"),
+                io.Mask.Output("cropped_mask", display_name="cropped_mask"),
+                io.Image.Output("cropped_control", display_name="cropped_control"),
+                io.String.Output("crop_info_json", display_name="crop_info_json"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        image,
+        bbox_json,
+        subject_mask,
+        target_size=768,
+        context_pad_fraction=0.15,
+        control_image=None,
+    ) -> io.NodeOutput:
+        if not isinstance(image, torch.Tensor) or image.ndim != 4:
+            raise ValueError("image must be an IMAGE tensor with shape [B,H,W,C]")
+        b, h, w, c = image.shape
+        device = image.device
+
+        info = {}
+        if isinstance(bbox_json, str) and bbox_json.strip():
+            try:
+                info = json.loads(bbox_json)
+            except json.JSONDecodeError:
+                info = {}
+
+        s_mask = subject_mask.unsqueeze(0) if subject_mask.ndim < 3 else subject_mask
+        if s_mask.shape[1] != h or s_mask.shape[2] != w:
+            s_mask = F.interpolate(s_mask.unsqueeze(1).float(), size=(h, w), mode="bilinear", align_corners=False)[:, 0]
+
+        bbox = info.get("padded_bbox") or info.get("subject_bbox")
+        if info.get("empty") or not isinstance(bbox, dict):
+            crop_info = json.dumps({
+                "empty": True, "orig_w": w, "orig_h": h,
+                "x0": 0, "y0": 0, "x1": w, "y1": h,
+                "crop_w": w, "crop_h": h, "refine_w": w, "refine_h": h,
+            })
+            ctrl_out = control_image if control_image is not None else torch.zeros_like(image)
+            return io.NodeOutput(image, s_mask.clamp(0.0, 1.0), ctrl_out, crop_info)
+
+        bx0 = int(bbox.get("x0", 0))
+        by0 = int(bbox.get("y0", 0))
+        bx1 = int(bbox.get("x1", w - 1))
+        by1 = int(bbox.get("y1", h - 1))
+        bw = max(1, bx1 - bx0 + 1)
+        bh = max(1, by1 - by0 + 1)
+
+        ctx = max(0.0, float(context_pad_fraction))
+        px = int(round(bw * ctx))
+        py = int(round(bh * ctx))
+        cx0 = max(0, bx0 - px)
+        cy0 = max(0, by0 - py)
+        cx1 = min(w, bx1 + 1 + px)
+        cy1 = min(h, by1 + 1 + py)
+        cw = max(16, cx1 - cx0)
+        ch = max(16, cy1 - cy0)
+
+        scale = float(max(512, int(target_size))) / float(min(cw, ch))
+        rw = max(512, int(round((cw * scale) / 16.0)) * 16)
+        rh = max(512, int(round((ch * scale) / 16.0)) * 16)
+
+        crop_img = image[:, cy0:cy1, cx0:cx1, :3].movedim(-1, 1)
+        up_img = F.interpolate(crop_img, size=(rh, rw), mode="bicubic", align_corners=False).clamp(0.0, 1.0).movedim(1, -1)
+
+        crop_m = s_mask[:, cy0:cy1, cx0:cx1].unsqueeze(1).float()
+        up_m = F.interpolate(crop_m, size=(rh, rw), mode="bilinear", align_corners=False)[:, 0].clamp(0.0, 1.0)
+
+        if control_image is not None and isinstance(control_image, torch.Tensor) and control_image.ndim == 4:
+            ctrl_src = control_image
+            if ctrl_src.shape[1] != h or ctrl_src.shape[2] != w:
+                ctrl_src = F.interpolate(ctrl_src[..., :3].movedim(-1, 1), size=(h, w), mode="bilinear", align_corners=False).movedim(1, -1)
+            crop_ctrl = ctrl_src[:, cy0:cy1, cx0:cx1, :3].movedim(-1, 1)
+            up_ctrl = F.interpolate(crop_ctrl, size=(rh, rw), mode="bilinear", align_corners=False).clamp(0.0, 1.0).movedim(1, -1)
+        else:
+            up_ctrl = torch.zeros((b, rh, rw, 3), dtype=image.dtype, device=device)
+
+        crop_info = json.dumps({
+            "empty": False,
+            "orig_w": w, "orig_h": h,
+            "x0": cx0, "y0": cy0, "x1": cx1, "y1": cy1,
+            "crop_w": cw, "crop_h": ch,
+            "refine_w": rw, "refine_h": rh,
+        })
+        return io.NodeOutput(up_img, up_m, up_ctrl, crop_info)
+
+
+class Poser3DSubjectComposite(io.ComfyNode):
+    """Seamlessly composites a Pass-2 refined subject crop back onto the Pass-1 image."""
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DSubjectComposite",
+            display_name="3D Poser | Subject Detail Composite",
+            category="3D/Pose/Control",
+            description="Downscale and seamlessly feather-blend a refined subject crop back onto the Pass-1 base image with zero border seams.",
+            search_aliases=["3D Poser", "subject composite", "detail pass", "feather blend"],
+            inputs=[
+                io.Image.Input("base_image", tooltip="Pass-1 full-scene IMAGE."),
+                io.Image.Input("refined_crop", tooltip="Pass-2 refined cropped IMAGE."),
+                io.String.Input("crop_info_json", multiline=True, force_input=True, tooltip="crop_info_json output from Poser3DSubjectCrop."),
+                io.Int.Input("feather_px", default=24, min=0, max=128, step=2, tooltip="Smooth inward border feathering in pixels (border is strictly 0.0)."),
+                io.Mask.Input("blend_mask", optional=True, tooltip="Optional mask (in crop or full-image space) to further restrict blending."),
+            ],
+            outputs=[
+                io.Image.Output("image", display_name="image"),
+                io.Mask.Output("composite_mask", display_name="composite_mask"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, base_image, refined_crop, crop_info_json, feather_px=24, blend_mask=None) -> io.NodeOutput:
+        if not isinstance(base_image, torch.Tensor) or base_image.ndim != 4:
+            raise ValueError("base_image must be an IMAGE tensor with shape [B,H,W,C]")
+        if not isinstance(refined_crop, torch.Tensor) or refined_crop.ndim != 4:
+            raise ValueError("refined_crop must be an IMAGE tensor with shape [B,H,W,C]")
+
+        b, h, w, _ = base_image.shape
+        device = base_image.device
+        info = parse_json_object(crop_info_json, "crop_info_json")
+
+        if info.get("empty"):
+            return io.NodeOutput(base_image, torch.zeros((b, h, w), dtype=torch.float32, device=device))
+
+        cx0 = max(0, int(info["x0"]))
+        cy0 = max(0, int(info["y0"]))
+        cx1 = min(w, int(info["x1"]))
+        cy1 = min(h, int(info["y1"]))
+        cw = max(1, cx1 - cx0)
+        ch = max(1, cy1 - cy0)
+
+        down = F.interpolate(
+            refined_crop[..., :3].movedim(-1, 1),
+            size=(ch, cw),
+            mode="bicubic",
+            align_corners=False,
+        ).clamp(0.0, 1.0).movedim(1, -1)
+
+        # Build smooth zero-at-border feather mask in [ch, cw]
+        fpx = max(2, int(feather_px))
+        yy = torch.arange(ch, dtype=torch.float32, device=device).unsqueeze(1)
+        xx = torch.arange(cw, dtype=torch.float32, device=device).unsqueeze(0)
+        dist_edge = torch.minimum(
+            torch.minimum(xx, (cw - 1) - xx),
+            torch.minimum(yy, (ch - 1) - yy),
+        )
+        t = (dist_edge / float(fpx)).clamp(0.0, 1.0)
+        # Smoothstep; strictly 0.0 on the 1px outer border
+        alpha_2d = t * t * (3.0 - 2.0 * t)
+        alpha_2d[0, :] = 0.0
+        alpha_2d[-1, :] = 0.0
+        alpha_2d[:, 0] = 0.0
+        alpha_2d[:, -1] = 0.0
+
+        if blend_mask is not None and isinstance(blend_mask, torch.Tensor):
+            bm = blend_mask.unsqueeze(0) if blend_mask.ndim < 3 else blend_mask
+            bm_crop = F.interpolate(bm[:1].unsqueeze(1).float(), size=(ch, cw), mode="bilinear", align_corners=False)[0, 0].clamp(0.0, 1.0)
+            alpha_2d = alpha_2d * bm_crop
+
+        alpha_4d = alpha_2d.unsqueeze(0).unsqueeze(-1)
+        out_img = base_image[..., :3].clone()
+        out_img[:, cy0:cy1, cx0:cx1, :] = down * alpha_4d + out_img[:, cy0:cy1, cx0:cx1, :] * (1.0 - alpha_4d)
+
+        full_mask = torch.zeros((b, h, w), dtype=torch.float32, device=device)
+        full_mask[:, cy0:cy1, cx0:cx1] = alpha_2d.unsqueeze(0)
+        return io.NodeOutput(out_img.clamp(0.0, 1.0), full_mask)
+
 

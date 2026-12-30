@@ -52,7 +52,9 @@ def main():
     console_errors = []
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        # Headless Chromium's default GPU path can report false WebGL
+        # validation failures under SwiftShader; use the deterministic software path.
+        browser = playwright.chromium.launch(headless=True, args=["--disable-gpu"])
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
         page.on("pageerror", lambda exc: console_errors.append(str(exc)))

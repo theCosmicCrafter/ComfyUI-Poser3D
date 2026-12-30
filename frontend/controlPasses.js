@@ -97,6 +97,10 @@
     function findMappedBone(rig, boneMap, canonical) {
         const mapped = boneMap && canonical ? boneMap[String(canonical).toLowerCase()] : null;
         if (!mapped) return null;
+        const exactNameMatch = Array.isArray(rig.bones)
+            ? rig.bones.find((bone) => bone.name === mapped)
+            : null;
+        if (exactNameMatch) return exactNameMatch;
         const wanted = normalizedBoneName(mapped);
         const exact = rig.byNorm.get(wanted);
         if (exact) return exact;
@@ -446,7 +450,10 @@
             item.root.traverse((mesh) => {
                 if (!mesh.isMesh || mesh.visible === false || !mesh.geometry?.attributes?.position) return;
                 const position = mesh.geometry.attributes.position;
-                const stride = Math.max(1, Math.floor(position.count / 1500));
+                const isDynamic = mesh.isSkinnedMesh || meshHasMorphTargets(mesh);
+                const stride = isDynamic
+                    ? Math.max(1, Math.floor(position.count / 6000))
+                    : (position.count <= 12000 ? 1 : Math.ceil(position.count / 12000));
                 const morphState = renderedMorphState(mesh);
                 for (let index = 0; index < position.count; index += stride) {
                     meshVertexPosition(mesh, index, vertex, morphState);
@@ -456,13 +463,31 @@
                     near = Math.min(near, depth);
                     far = Math.max(far, depth);
                 }
+                if (!isDynamic) {
+                    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+                    const bbox = mesh.geometry.boundingBox;
+                    if (bbox && !bbox.isEmpty()) {
+                        for (const bx of [bbox.min.x, bbox.max.x]) {
+                            for (const by of [bbox.min.y, bbox.max.y]) {
+                                for (const bz of [bbox.min.z, bbox.max.z]) {
+                                    vertex.set(bx, by, bz).applyMatrix4(mesh.matrixWorld).applyMatrix4(viewMatrix);
+                                    const depth = -vertex.z;
+                                    if (!Number.isFinite(depth)) continue;
+                                    near = Math.min(near, depth);
+                                    far = Math.max(far, depth);
+                                }
+                            }
+                        }
+                    }
+                }
             });
         });
         if (!Number.isFinite(near) || !Number.isFinite(far) || far <= near) return { near: camera.near, far: Math.max(camera.far, camera.near + 1), approximate: true, method: "camera_clip_fallback" };
-        const pad = Math.max(0.02, (far - near) * 0.05);
-        near = Math.max(0.05, near - pad);
-        far = Math.max(near + 0.02, far + pad);
-        return { near, far, approximate: true, method: "skinned_mesh_vertex_bounds", space: "view", normalized: "camera_near_far" };
+        const span = Math.max(far - near, 0.05);
+        const pad = Math.max(0.05, span * 0.08);
+        near = Math.max(camera.near, near - pad);
+        far = Math.max(near + 0.05, far + pad);
+        return { near, far, approximate: true, method: "skinned_mesh_vertex_bounds", space: "view", normalized: "disparity_fg_band" };
     }
 
     function rounded(value, digits = 4) {
@@ -648,19 +673,69 @@
         return base;
     }
 
-    function makeAnimaShadedMaterial(useMorphNormals = false) {
-        const material = new THREE.MeshPhongMaterial({
-            color: 0xd9b77f,
-            specular: 0x666666,
-            shininess: 34
-        });
-        material.skinning = true;
-        material.morphTargets = true;
-        material.morphNormals = useMorphNormals;
+    function meshMaterialFlags(mesh) {
+        const skinning = Boolean(mesh?.isSkinnedMesh && mesh?.skeleton);
+        const morphTargets = meshHasMorphTargets(mesh);
+        const morphNormals = morphTargets && meshUsesActiveMorphNormals(mesh);
+        return { skinning, morphTargets, morphNormals };
+    }
+
+    function applyMeshMaterialFlags(material, flags = {}) {
+        const isObj = flags && typeof flags === "object";
+        material.skinning = isObj ? Boolean(flags.skinning) : false;
+        material.morphTargets = isObj ? Boolean(flags.morphTargets) : Boolean(flags);
+        material.morphNormals = isObj ? Boolean(flags.morphNormals) : Boolean(flags);
         return material;
     }
 
-    function makeLabelMaterial(label, useMorphNormals = false) {
+    function makeAnimaShadedMaterial(flags = {}) {
+        const material = new THREE.MeshPhongMaterial({
+            color: 0xd9b77f,
+            specular: 0x333333,
+            shininess: 22
+        });
+        return applyMeshMaterialFlags(material, flags);
+    }
+
+    function makeSceneFloorDepthMaterial(near, far, flags = {}) {
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                depthNear: { value: near },
+                depthFar: { value: far }
+            },
+            side: THREE.DoubleSide,
+            vertexShader: `
+                #include <common>
+                #include <skinning_pars_vertex>
+                #include <morphtarget_pars_vertex>
+                varying float vViewZ;
+                void main() {
+                    #include <skinbase_vertex>
+                    #include <begin_vertex>
+                    #include <morphtarget_vertex>
+                    #include <skinning_vertex>
+                    #include <project_vertex>
+                    vViewZ = -mvPosition.z;
+                }`,
+            fragmentShader: `
+                uniform float depthNear;
+                uniform float depthFar;
+                varying float vViewZ;
+                void main() {
+                    float safeNear = max(depthNear, 0.05);
+                    float safeFar = max(depthFar, safeNear + 0.05);
+                    float dispNear = 1.0 / safeNear;
+                    float dispFar = 1.0 / safeFar;
+                    float disp = 1.0 / max(vViewZ, safeNear);
+                    float t = clamp((disp - dispFar) / max(dispNear - dispFar, 0.000001), 0.0, 1.0);
+                    float intensity = mix(0.08, 0.96, t);
+                    gl_FragColor = vec4(vec3(intensity), 1.0);
+                }`
+        });
+        return applyMeshMaterialFlags(material, flags);
+    }
+
+    function makeLabelMaterial(label, flags = {}) {
         const material = new THREE.ShaderMaterial({
             uniforms: { labelColor: { value: new THREE.Color(label / 255, 0, 0) } },
             vertexShader: `
@@ -678,13 +753,48 @@
                 uniform vec3 labelColor;
                 void main() { gl_FragColor = vec4(labelColor, 1.0); }`
         });
-        material.skinning = true;
-        material.morphTargets = true;
-        material.morphNormals = useMorphNormals;
-        return material;
+        return applyMeshMaterialFlags(material, flags);
     }
 
-    function makeLinearDepthMaterial(near, far, useMorphNormals = false) {
+    function makeSceneFloorDepthMaterial(near, far, flags = {}) {
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                depthNear: { value: near },
+                depthFar: { value: far }
+            },
+            side: THREE.DoubleSide,
+            vertexShader: `
+                #include <common>
+                #include <skinning_pars_vertex>
+                #include <morphtarget_pars_vertex>
+                varying float vViewZ;
+                void main() {
+                    #include <skinbase_vertex>
+                    #include <begin_vertex>
+                    #include <morphtarget_vertex>
+                    #include <skinning_vertex>
+                    #include <project_vertex>
+                    vViewZ = -mvPosition.z;
+                }`,
+            fragmentShader: `
+                uniform float depthNear;
+                uniform float depthFar;
+                varying float vViewZ;
+                void main() {
+                    float safeNear = max(depthNear, 0.05);
+                    float safeFar = max(depthFar, safeNear + 0.05);
+                    float dispNear = 1.0 / safeNear;
+                    float dispFar = 1.0 / safeFar;
+                    float disp = 1.0 / max(vViewZ, safeNear);
+                    float t = clamp((disp - dispFar) / max(dispNear - dispFar, 0.000001), 0.0, 1.0);
+                    float intensity = mix(0.08, 0.96, t);
+                    gl_FragColor = vec4(vec3(intensity), 1.0);
+                }`
+        });
+        return applyMeshMaterialFlags(material, flags);
+    }
+
+    function makeLinearDepthMaterial(near, far, flags = {}) {
         const material = new THREE.ShaderMaterial({
             uniforms: {
                 depthNear: { value: near },
@@ -708,15 +818,55 @@
                 uniform float depthFar;
                 varying float vViewZ;
                 void main() {
-                    float depth = clamp((vViewZ - depthNear) / max(depthFar - depthNear, 0.0001), 0.0, 1.0);
-                    float intensity = 1.0 - depth;
+                    float safeNear = max(depthNear, 0.05);
+                    float safeFar = max(depthFar, safeNear + 0.05);
+                    float dispNear = 1.0 / safeNear;
+                    float dispFar = 1.0 / safeFar;
+                    float disp = 1.0 / max(vViewZ, safeNear);
+                    float t = clamp((disp - dispFar) / max(dispNear - dispFar, 0.000001), 0.0, 1.0);
+                    float intensity = mix(0.32, 0.96, t);
                     gl_FragColor = vec4(vec3(intensity), 1.0);
                 }`
         });
-        material.skinning = true;
-        material.morphTargets = true;
-        material.morphNormals = useMorphNormals;
-        return material;
+        return applyMeshMaterialFlags(material, flags);
+    }
+
+    function makeSceneFloorDepthMaterial(near, far, flags = {}) {
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                depthNear: { value: near },
+                depthFar: { value: far }
+            },
+            side: THREE.DoubleSide,
+            vertexShader: `
+                #include <common>
+                #include <skinning_pars_vertex>
+                #include <morphtarget_pars_vertex>
+                varying float vViewZ;
+                void main() {
+                    #include <skinbase_vertex>
+                    #include <begin_vertex>
+                    #include <morphtarget_vertex>
+                    #include <skinning_vertex>
+                    #include <project_vertex>
+                    vViewZ = -mvPosition.z;
+                }`,
+            fragmentShader: `
+                uniform float depthNear;
+                uniform float depthFar;
+                varying float vViewZ;
+                void main() {
+                    float safeNear = max(depthNear, 0.05);
+                    float safeFar = max(depthFar, safeNear + 0.05);
+                    float dispNear = 1.0 / safeNear;
+                    float dispFar = 1.0 / safeFar;
+                    float disp = 1.0 / max(vViewZ, safeNear);
+                    float t = clamp((disp - dispFar) / max(dispNear - dispFar, 0.000001), 0.0, 1.0);
+                    float intensity = mix(0.08, 0.96, t);
+                    gl_FragColor = vec4(vec3(intensity), 1.0);
+                }`
+        });
+        return applyMeshMaterialFlags(material, flags);
     }
 
 
@@ -812,9 +962,9 @@
                 const bDelta = Math.abs(center - depthLum[bIndex]);
                 const separation = Math.max(aDelta, bDelta);
                 const gradual = Math.min(aDelta, bDelta);
-                if (separation > 0.16 && gradual < separation * 0.45) strongest = Math.max(strongest, separation);
+                if (separation > 0.11 && gradual < separation * 0.45) strongest = Math.max(strongest, separation);
             });
-            return smoothstep(0.16, 0.42, strongest);
+            return smoothstep(0.11, 0.28, strongest);
         }
 
         const scores = new Float32Array(width * height);
@@ -907,9 +1057,9 @@
         const cache = new Map();
         const replacements = [];
         const materialForMesh = (mesh) => {
-            const useMorphNormals = meshUsesActiveMorphNormals(mesh);
-            const key = useMorphNormals ? "morph-normals" : "positions";
-            if (!cache.has(key)) cache.set(key, createMaterial(useMorphNormals));
+            const flags = meshMaterialFlags(mesh);
+            const key = `${flags.skinning ? "s" : "r"}:${flags.morphTargets ? "m" : "n"}:${flags.morphNormals ? "mn" : "nn"}`;
+            if (!cache.has(key)) cache.set(key, createMaterial(flags));
             const material = cache.get(key);
             const count = Array.isArray(mesh.material) ? Math.max(mesh.material.length, 1) : 1;
             return count > 1 ? Array.from({ length: count }, () => material) : material;
@@ -954,13 +1104,18 @@
             color: colorForIndex(index)
         }));
         registry.forEach((item, index) => {
-            const material = makeLabelMaterial(index + 1, false);
-            const morphNormalMaterial = makeLabelMaterial(index + 1, true);
-            materials.push(material, morphNormalMaterial);
+            const itemMaterials = new Map();
             item.root.traverse((child) => {
                 if (!child.isMesh) return;
+                const flags = meshMaterialFlags(child);
+                const key = `${flags.skinning ? "s" : "r"}:${flags.morphTargets ? "m" : "n"}:${flags.morphNormals ? "mn" : "nn"}`;
+                if (!itemMaterials.has(key)) {
+                    const mat = makeLabelMaterial(index + 1, flags);
+                    itemMaterials.set(key, mat);
+                    materials.push(mat);
+                }
                 replacements.push([child, child.material]);
-                child.material = meshUsesActiveMorphNormals(child) ? morphNormalMaterial : material;
+                child.material = itemMaterials.get(key);
             });
         });
         const target = new THREE.WebGLRenderTarget(width, height, {
@@ -986,63 +1141,135 @@
     }
 
     function captureControlPack(options) {
-        const { scene, camera, renderer, registry, width, height } = options;
+        const { scene, camera, renderer, registry, width, height, passes: requestedPasses, includeFloorInDepth, floorCenter } = options;
+        const hasFilter = Array.isArray(requestedPasses) && requestedPasses.length > 0;
+        const needSet = hasFilter ? new Set(requestedPasses) : null;
+        const needLineArt = !needSet || needSet.has("line_art");
+        const needShaded = !needSet || needSet.has("shaded_mesh");
+        const needDepth = !needSet || needSet.has("depth") || needLineArt;
+        const needNormal = !needSet || needSet.has("normal") || needLineArt;
+        const needLabel = !needSet || needSet.has("label_id") || needSet.has("color_id") || needLineArt;
+        const needOpenpose = !needSet || needSet.has("openpose");
+
         const hidden = hideControlExcludedObjects(scene);
         const oldBackground = scene.background;
         const oldOverride = scene.overrideMaterial;
         const oldEncoding = renderer.outputEncoding;
         const oldShadows = renderer.shadowMap.enabled;
         const oldSortObjects = renderer.sortObjects;
+        const oldSize = renderer.getSize(new THREE.Vector2());
+        const oldPixelRatio = typeof renderer.getPixelRatio === "function" ? renderer.getPixelRatio() : 1;
+        const needsResize = renderer.domElement.width !== width || renderer.domElement.height !== height;
         const drawCapture = () => {
             try {
+                if (needsResize) {
+                    if (typeof renderer.setPixelRatio === "function") renderer.setPixelRatio(1);
+                    renderer.setSize(width, height, false);
+                }
                 scene.background = new THREE.Color(0x000000);
                 renderer.shadowMap.enabled = false;
                 renderer.outputEncoding = THREE.LinearEncoding;
                 renderer.sortObjects = false;
 
                 const visibleRegistry = registry.filter((item) => item.root && item.root.visible !== false);
-                const shadedLights = new THREE.Group();
-                shadedLights.name = "__Poser3DShadedControlLights__";
-                const shadedAmbient = new THREE.AmbientLight(0xffffff, 0.72);
-                const shadedKey = new THREE.DirectionalLight(0xffffff, 1.35);
-                shadedKey.position.set(-2.5, 4.0, 3.0);
-                const shadedFill = new THREE.DirectionalLight(0xffffff, 0.55);
-                shadedFill.position.set(2.0, 1.5, 4.0);
-                shadedLights.add(shadedAmbient, shadedKey, shadedFill);
-                scene.add(shadedLights);
-                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => makeAnimaShadedMaterial(useMorphNormals));
-                const shaded = renderer.domElement.toDataURL("image/png");
-                scene.remove(shadedLights);
+                let shaded = "";
+                if (needShaded) {
+                    const shadedLights = new THREE.Group();
+                    shadedLights.name = "__Poser3DShadedControlLights__";
+                    const shadedAmbient = new THREE.AmbientLight(0xffffff, 0.26);
+                    const shadedKey = new THREE.DirectionalLight(0xffffff, 0.82);
+                    shadedKey.position.set(-2.5, 4.0, 3.0);
+                    const shadedFill = new THREE.DirectionalLight(0xdce6ff, 0.30);
+                    shadedFill.position.set(2.5, 1.5, 3.0);
+                    const shadedRim = new THREE.DirectionalLight(0xfff1dc, 0.28);
+                    shadedRim.position.set(0.0, 3.0, -3.5);
+                    shadedLights.add(shadedAmbient, shadedKey, shadedFill, shadedRim);
+                    const savedLightVisibility = [];
+                    scene.traverse((obj) => {
+                        if (obj.isLight && obj.visible) {
+                            savedLightVisibility.push([obj, obj.visible]);
+                            obj.visible = false;
+                        }
+                    });
+                    scene.add(shadedLights);
+                    try {
+                        renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (flags) => makeAnimaShadedMaterial(flags));
+                        const shadedCanvas = copyRendererCanvas(renderer, width, height);
+                        shaded = shadedCanvas.toDataURL("image/png");
+                    } finally {
+                        scene.remove(shadedLights);
+                        savedLightVisibility.forEach(([obj, vis]) => { obj.visible = vis; });
+                    }
+                }
 
-                const range = computeDepthRange(visibleRegistry, camera);
-                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => makeLinearDepthMaterial(range.near, range.far, useMorphNormals));
-                const depthCanvas = copyRendererCanvas(renderer, width, height);
-                const depth = depthCanvas.toDataURL("image/png");
+                const range = needDepth
+                    ? computeDepthRange(visibleRegistry, camera)
+                    : { near: 0.1, far: 10, space: "camera_view_linear", normalized: true, approximate: false, method: "skipped" };
+                let depthCanvas = null;
+                let depth = "";
+                const useFloorDepth = Boolean(needDepth && includeFloorInDepth && visibleRegistry.length > 0);
+                if (needDepth) {
+                    if (useFloorDepth) {
+                        const floorNear = Math.max(camera.near + 0.15, range.near * 0.52);
+                        const floorFar = Math.max(range.far + 0.5, range.far * 2.4);
+                        const floorGeo = new THREE.PlaneGeometry(240, 240);
+                        const floorMat = makeSceneFloorDepthMaterial(floorNear, floorFar, { skinning: false, morphTargets: false, morphNormals: false });
+                        const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+                        floorMesh.rotation.x = -Math.PI / 2;
+                        floorMesh.position.set(Number(floorCenter?.x) || 0, 0, Number(floorCenter?.z) || 0);
+                        floorMesh.name = "__Poser3DDepthFloorPlane__";
+                        const floorItem = { root: floorMesh };
+                        scene.add(floorMesh);
+                        try {
+                            renderWithMeshMaterials(renderer, scene, camera, [...visibleRegistry, floorItem], (flags) => makeSceneFloorDepthMaterial(floorNear, floorFar, flags));
+                            depthCanvas = copyRendererCanvas(renderer, width, height);
+                        } finally {
+                            scene.remove(floorMesh);
+                            floorGeo.dispose();
+                            floorMat.dispose();
+                        }
+                        range.floor_included = true;
+                    } else {
+                        renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (flags) => makeLinearDepthMaterial(range.near, range.far, flags));
+                        depthCanvas = copyRendererCanvas(renderer, width, height);
+                    }
+                    if (!needSet || needSet.has("depth")) {
+                        depth = depthCanvas.toDataURL("image/png");
+                    }
+                }
 
-                renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (useMorphNormals) => {
-                    const material = new THREE.MeshNormalMaterial();
-                    material.skinning = true;
-                    material.morphTargets = true;
-                    material.morphNormals = useMorphNormals;
-                    return material;
-                });
-                const normalCanvas = copyRendererCanvas(renderer, width, height);
-                const normal = normalCanvas.toDataURL("image/png");
+                let normalCanvas = null;
+                let normal = "";
+                if (needNormal) {
+                    renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (flags) => {
+                        return applyMeshMaterialFlags(new THREE.MeshNormalMaterial(), flags);
+                    });
+                    normalCanvas = copyRendererCanvas(renderer, width, height);
+                    if (!needSet || needSet.has("normal")) {
+                        normal = normalCanvas.toDataURL("image/png");
+                    }
+                }
 
-                const labelPass = captureLabelPass(renderer, scene, camera, visibleRegistry, width, height);
-                const lineArt = generateLineArtPass(normalCanvas, depthCanvas, labelPass.canvas, width, height);
+                const labelPass = needLabel
+                    ? captureLabelPass(renderer, scene, camera, visibleRegistry, width, height)
+                    : { canvas: null, dataUrl: "", objects: [] };
+                const lineArt = needLineArt
+                    ? generateLineArtPass(normalCanvas, depthCanvas, labelPass.canvas, width, height)
+                    : "";
                 const spatialObjects = visibleRegistry.map((item) => projectObjectSpatial(item, camera, width, height));
                 labelPass.objects.forEach((entry, index) => {
                     entry.spatial = spatialObjects[index] || null;
                 });
-                const people = visibleRegistry.map((item) => personKeypoints(item, camera, width, height)).filter(Boolean);
+                const people = needOpenpose
+                    ? visibleRegistry.map((item) => personKeypoints(item, camera, width, height)).filter(Boolean)
+                    : [];
                 const keypoints = {
                     version: "poser3d-openpose/v1",
                     canvas_width: width,
                     canvas_height: height,
                     people
                 };
-                const openpose = drawOpenPose(keypoints, width, height);
+                const openpose = needOpenpose ? drawOpenPose(keypoints, width, height) : "";
                 return {
                     schema: "poser3d-control-pack/v1",
                     revision: new Date().toISOString(),
@@ -1077,10 +1304,15 @@
                         space: range.space,
                         normalized: range.normalized,
                         approximate: range.approximate,
-                        method: range.method
+                        method: range.method,
+                        floor_included: Boolean(range.floor_included)
                     }
                 };
             } finally {
+                if (needsResize) {
+                    if (typeof renderer.setPixelRatio === "function") renderer.setPixelRatio(oldPixelRatio);
+                    renderer.setSize(oldSize.x, oldSize.y, false);
+                }
                 scene.background = oldBackground;
                 scene.overrideMaterial = oldOverride;
                 renderer.outputEncoding = oldEncoding;

@@ -2,6 +2,7 @@ import base64
 import copy
 import json
 import re
+import threading
 from io import BytesIO
 
 import numpy as np
@@ -14,11 +15,17 @@ from .companions import (
     CONTROL_PACK_IO,
     Poser3DControlPackExpander,
     Poser3DControlPackInfo,
+    Poser3DFramingConditioning,
+    Poser3DFramingMask,
     Poser3DKeypointFormatter,
     Poser3DKreaPoseRenderer,
     Poser3DMaskSelector,
     Poser3DRegionComposer,
     Poser3DSceneData,
+    Poser3DSequenceBatch,
+    Poser3DSubjectComposite,
+    Poser3DSubjectCrop,
+    Poser3DTurntableBatch,
 )
 from .pose_control import (
     Poser3DPoseControlApply,
@@ -45,13 +52,122 @@ class Poser3D(io.ComfyNode):
     poses = {}
     scene_metadata = {}
     control_bundles = {}
+    turntable_packs = {}
+    anonymous_turntable_pack = None
+    _turntable_revision = 0
+    _state_lock = threading.RLock()
 
     latest_pose_b64 = ""
     latest_bg_b64 = ""
     latest_scene_metadata = {}
     latest_control_bundle = {}
+    latest_turntable_pack = None
 
     MAX_POSE_CACHE_BYTES = 128 * 1024 * 1024
+    MAX_BASE64_CHARS = MAX_BASE64_CHARS
+
+    @classmethod
+    def turntable_pack_bytes(cls, pack):
+        if not isinstance(pack, dict):
+            return 0
+        total = 0
+        for frame in pack.get("frames", []) or []:
+            if not isinstance(frame, dict):
+                continue
+            passes = frame.get("passes")
+            if isinstance(passes, dict):
+                total += sum(len(v) for v in passes.values() if isinstance(v, str))
+        return total
+
+    @classmethod
+    def normalize_turntable_pack(cls, pack):
+        if not isinstance(pack, dict):
+            return None
+        raw_frames = pack.get("frames")
+        if not isinstance(raw_frames, list) or not raw_frames:
+            return None
+        clean_frames = []
+        for idx, frame in enumerate(raw_frames[:64]):
+            if not isinstance(frame, dict):
+                continue
+            passes = frame.get("passes")
+            if not isinstance(passes, dict) or not passes:
+                continue
+            clean_passes = {
+                str(k): v
+                for k, v in passes.items()
+                if isinstance(v, str) and v.strip() and len(v) <= cls.MAX_BASE64_CHARS
+            }
+            if not clean_passes:
+                continue
+            clean_frames.append({
+                "id": str(frame.get("id") or f"frame_{idx}"),
+                "label": str(frame.get("label") or f"Angle {idx + 1}"),
+                "angle_deg": float(frame.get("angle_deg") or 0.0),
+                "passes": clean_passes,
+            })
+        if not clean_frames:
+            return None
+        return {
+            "schema": str(pack.get("schema") or "poser3d-turntable-pack/v1"),
+            "preset": str(pack.get("preset") or "custom"),
+            "width": int(pack.get("width") or 0),
+            "height": int(pack.get("height") or 0),
+            "frames": clean_frames,
+        }
+
+    @classmethod
+    def store_turntable_pack(cls, node_id, pack):
+        normalized = cls.normalize_turntable_pack(pack)
+        if not normalized:
+            return None
+        if cls.turntable_pack_bytes(normalized) > cls.MAX_POSE_CACHE_BYTES:
+            raise ValueError("turntable_pack payload exceeds memory limit")
+        key = str(node_id or "").strip()
+        with cls._state_lock:
+            cls._turntable_revision += 1
+            normalized["revision"] = cls._turntable_revision
+            if key:
+                cls.turntable_packs.pop(key, None)
+                cls.turntable_packs[key] = normalized
+                while len(cls.turntable_packs) > 1 and sum(cls.turntable_pack_bytes(p) for p in cls.turntable_packs.values()) > cls.MAX_POSE_CACHE_BYTES:
+                    oldest = next(iter(cls.turntable_packs))
+                    if oldest == key:
+                        break
+                    cls.turntable_packs.pop(oldest, None)
+            else:
+                cls.anonymous_turntable_pack = normalized
+            cls.latest_turntable_pack = normalized
+            cls._refresh_latest_turntable_locked()
+        return normalized
+
+    @classmethod
+    def _refresh_latest_turntable_locked(cls):
+        candidates = list(cls.turntable_packs.values())
+        if isinstance(cls.anonymous_turntable_pack, dict):
+            candidates.append(cls.anonymous_turntable_pack)
+        if not candidates:
+            cls.latest_turntable_pack = None
+            return
+        cls.latest_turntable_pack = max(candidates, key=lambda p: int(p.get("revision") or 0))
+
+    @classmethod
+    def get_turntable_pack(cls, node_id=""):
+        key = str(node_id or "").strip()
+        with cls._state_lock:
+            if key:
+                return cls.turntable_packs.get(key)
+            return cls.latest_turntable_pack
+
+    @classmethod
+    def clear_turntable_pack(cls, node_id=""):
+        key = str(node_id or "").strip()
+        with cls._state_lock:
+            if key:
+                cls.turntable_packs.pop(key, None)
+            else:
+                cls.anonymous_turntable_pack = None
+            cls._refresh_latest_turntable_locked()
 
     @classmethod
     def control_bundle_bytes(cls, bundle):
@@ -64,42 +180,45 @@ class Poser3D(io.ComfyNode):
 
     @classmethod
     def cache_bytes(cls):
-        total = 0
-        for node_id, (pose, bg) in cls.poses.items():
-            total += len(pose) + len(bg) + cls.control_bundle_bytes(cls.control_bundles.get(node_id))
-        return total
+        with cls._state_lock:
+            total = 0
+            for node_id, (pose, bg) in cls.poses.items():
+                total += len(pose) + len(bg) + cls.control_bundle_bytes(cls.control_bundles.get(node_id))
+            return total
 
     @classmethod
     def store_node_state(cls, node_id, pose_b64, bg_b64, scene_metadata, control_bundle=None):
-        if node_id in cls.poses:
-            cls.poses.pop(node_id, None)
-            cls.scene_metadata.pop(node_id, None)
-            cls.control_bundles.pop(node_id, None)
-        cls.poses[node_id] = (pose_b64, bg_b64)
-        cls.scene_metadata[node_id] = scene_metadata
-        cls.control_bundles[node_id] = cls.normalize_control_bundle(control_bundle)
+        with cls._state_lock:
+            if node_id in cls.poses:
+                cls.poses.pop(node_id, None)
+                cls.scene_metadata.pop(node_id, None)
+                cls.control_bundles.pop(node_id, None)
+            cls.poses[node_id] = (pose_b64, bg_b64)
+            cls.scene_metadata[node_id] = scene_metadata
+            cls.control_bundles[node_id] = cls.normalize_control_bundle(control_bundle)
 
-        while len(cls.poses) > 1 and cls.cache_bytes() > cls.MAX_POSE_CACHE_BYTES:
-            oldest_id = next(iter(cls.poses))
-            if oldest_id == node_id:
-                break
-            cls.poses.pop(oldest_id, None)
-            cls.scene_metadata.pop(oldest_id, None)
-            cls.control_bundles.pop(oldest_id, None)
+            while len(cls.poses) > 1 and cls.cache_bytes() > cls.MAX_POSE_CACHE_BYTES:
+                oldest_id = next(iter(cls.poses))
+                if oldest_id == node_id:
+                    break
+                cls.poses.pop(oldest_id, None)
+                cls.scene_metadata.pop(oldest_id, None)
+                cls.control_bundles.pop(oldest_id, None)
 
     @classmethod
     def describe_node_state(cls, node_id=""):
         node_id = str(node_id or "")
-        if node_id and node_id in cls.poses:
-            pose_b64, bg_b64 = cls.poses.get(node_id, ("", ""))
-            metadata = cls.scene_metadata.get(node_id, {})
-            bundle = cls.control_bundles.get(node_id, {})
-        elif not node_id:
-            pose_b64, bg_b64 = cls.latest_pose_b64, cls.latest_bg_b64
-            metadata = cls.latest_scene_metadata
-            bundle = cls.latest_control_bundle
-        else:
-            pose_b64, bg_b64, metadata, bundle = "", "", {}, {}
+        with cls._state_lock:
+            if node_id and node_id in cls.poses:
+                pose_b64, bg_b64 = cls.poses.get(node_id, ("", ""))
+                metadata = cls.scene_metadata.get(node_id, {})
+                bundle = cls.control_bundles.get(node_id, {})
+            elif not node_id:
+                pose_b64, bg_b64 = cls.latest_pose_b64, cls.latest_bg_b64
+                metadata = cls.latest_scene_metadata
+                bundle = cls.latest_control_bundle
+            else:
+                pose_b64, bg_b64, metadata, bundle = "", "", {}, {}
 
         if not pose_b64:
             return {
@@ -193,28 +312,73 @@ class Poser3D(io.ComfyNode):
                 io.Int.Output("height", display_name="height", tooltip="Rendered height in pixels."),
                 CONTROL_PACK_IO.Output("control_pack", display_name="control_pack", tooltip="In-memory aligned control pack. Connect to 3D Poser | Control Pack Expander only when control images, masks, or keypoints are needed."),
             ],
-            hidden=[io.Hidden.unique_id],
+            hidden=[io.Hidden.unique_id, io.Hidden.extra_pnginfo],
         )
+
+    @classmethod
+    def decode_turntable_pack(cls, pack, flip, width, height):
+        if not isinstance(pack, dict):
+            return None
+        raw_frames = pack.get("frames")
+        if not isinstance(raw_frames, list) or not raw_frames:
+            return None
+        pass_batches = {}
+        frame_meta = []
+        for idx, frame in enumerate(raw_frames):
+            if not isinstance(frame, dict):
+                continue
+            passes = frame.get("passes")
+            if not isinstance(passes, dict) or not passes:
+                continue
+            frame_meta.append({
+                "id": str(frame.get("id") or f"frame_{idx + 1}"),
+                "label": str(frame.get("label") or f"Angle {idx + 1}"),
+                "angle_deg": float(frame.get("angle_deg") or 0.0),
+            })
+            for pass_name, encoded in passes.items():
+                if not isinstance(encoded, str) or not encoded.strip():
+                    continue
+                img = cls.decode_pil(encoded, flip)
+                if img.size != (width, height):
+                    img = img.resize((width, height), Image.Resampling.BILINEAR)
+                arr = np.array(img).astype(np.float32) / 255.0
+                pass_batches.setdefault(pass_name, []).append(torch.from_numpy(arr)[None,])
+        if not pass_batches:
+            return None
+        return {
+            "schema": str(pack.get("schema") or "poser3d-turntable-pack/v1"),
+            "preset": str(pack.get("preset") or "custom"),
+            "frames": frame_meta,
+            "passes": {k: torch.cat(v, dim=0) for k, v in pass_batches.items() if v},
+        }
 
     @classmethod
     def execute_core(cls, flip_horizontal: bool = False):
         node_id = str(getattr(cls.hidden, "unique_id", "") or "")
-        pose_b64, bg_b64 = cls.poses.get(node_id, (cls.latest_pose_b64, cls.latest_bg_b64))
+        with cls._state_lock:
+            pose_b64, bg_b64 = cls.poses.get(node_id, (cls.latest_pose_b64, cls.latest_bg_b64))
+            metadata = cls.scene_metadata.get(node_id)
+            if not isinstance(metadata, dict) or not metadata:
+                metadata = cls.latest_scene_metadata
+            bundle = cls.control_bundles.get(node_id)
+            if not isinstance(bundle, dict) or not bundle:
+                bundle = cls.latest_control_bundle
+            turntable_raw = cls.turntable_packs.get(node_id) if node_id else cls.latest_turntable_pack
         if not pose_b64:
             raise RuntimeError(
                 "3D Poser has no pose to output — open the editor inside "
                 "the node and click 'Send to node' (or POST /Poser3D) before queueing."
             )
         pose_tensor = cls.decode_image(pose_b64, flip_horizontal)
+        actual_height, actual_width = int(pose_tensor.shape[1]), int(pose_tensor.shape[2])
         if bg_b64:
-            bg_tensor = cls.decode_image(bg_b64, flip_horizontal)
+            bg_img = cls.decode_pil(bg_b64, flip_horizontal)
+            if bg_img.size != (actual_width, actual_height):
+                bg_img = bg_img.resize((actual_width, actual_height), Image.Resampling.LANCZOS)
+            bg_tensor = torch.from_numpy(np.array(bg_img, dtype=np.float32) / 255.0).unsqueeze(0)
         else:
-            h, w = pose_tensor.shape[1], pose_tensor.shape[2]
-            bg_tensor = torch.zeros((1, h, w, 3), dtype=torch.float32)
+            bg_tensor = torch.zeros((1, actual_height, actual_width, 3), dtype=torch.float32)
 
-        metadata = cls.scene_metadata.get(node_id)
-        if not isinstance(metadata, dict) or not metadata:
-            metadata = cls.latest_scene_metadata
         if not isinstance(metadata, dict):
             metadata = {}
         metadata = dict(metadata)
@@ -228,16 +392,25 @@ class Poser3D(io.ComfyNode):
             render = dict(render)
         metadata["render"] = render
 
-        actual_height, actual_width = int(pose_tensor.shape[1]), int(pose_tensor.shape[2])
         width = cls.positive_int(render.get("width"), actual_width)
         height = cls.positive_int(render.get("height"), actual_height)
         render["width"] = width
         render["height"] = height
 
-        bundle = cls.control_bundles.get(node_id)
-        if not isinstance(bundle, dict) or not bundle:
-            bundle = cls.latest_control_bundle
         control = cls.decode_control_bundle(bundle, flip_horizontal, actual_width, actual_height)
+        if isinstance(turntable_raw, dict) and turntable_raw.get("frames"):
+            pass_names = sorted({
+                pass_name
+                for frame in turntable_raw.get("frames", [])
+                if isinstance(frame, dict) and isinstance(frame.get("passes"), dict)
+                for pass_name in frame["passes"].keys()
+            })
+            control["manifest"]["turntable_pack"] = {
+                "preset": str(turntable_raw.get("preset") or "custom"),
+                "revision": int(turntable_raw.get("revision") or 0),
+                "frame_count": len(turntable_raw.get("frames") or []),
+                "passes": pass_names,
+            }
         metadata["control_pack"] = control["manifest"]
 
         prompt_hint = metadata.get("prompt_hint")
@@ -245,6 +418,20 @@ class Poser3D(io.ComfyNode):
             prompt_hint = cls.build_prompt_hint(metadata)
         metadata["prompt_hint"] = prompt_hint
         scene_json = json.dumps(metadata, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        extra_pnginfo = getattr(cls.hidden, "extra_pnginfo", None)
+        if isinstance(extra_pnginfo, dict):
+            workflow = extra_pnginfo.get("workflow")
+            if isinstance(workflow, dict) and isinstance(workflow.get("nodes"), list):
+                for wf_node in workflow["nodes"]:
+                    if (
+                        isinstance(wf_node, dict)
+                        and wf_node.get("type") == "Poser3D"
+                        and (not node_id or str(wf_node.get("id")) == node_id)
+                    ):
+                        props = wf_node.setdefault("properties", {})
+                        if not props.get("poser3d_scene_state"):
+                            props["poser3d_scene_state"] = scene_json
+                        break
         control_pack_json = json.dumps(control["manifest"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         pose_keypoints_json = json.dumps(control["keypoints"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -350,6 +537,27 @@ class Poser3D(io.ComfyNode):
                 if characters
                 else "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects."
             )
+        # Auto shot-scale hint when spatial metadata shows distant/wide framing (< 55% frame height)
+        spatial_objs = []
+        for obj in visible_objects:
+            sp = obj.get("spatial") if isinstance(obj, dict) else None
+            if isinstance(sp, dict) and isinstance(sp.get("bbox_norm"), dict):
+                spatial_objs.append(sp["bbox_norm"])
+        if not spatial_objs:
+            cp = metadata.get("control_pack") if isinstance(metadata.get("control_pack"), dict) else {}
+            sp_block = cp.get("spatial") if isinstance(cp.get("spatial"), dict) else {}
+            for entry in sp_block.get("objects", []) if isinstance(sp_block.get("objects"), list) else []:
+                if isinstance(entry, dict) and isinstance(entry.get("bbox_norm"), dict):
+                    spatial_objs.append(entry["bbox_norm"])
+        if spatial_objs:
+            min_y = min(float(b.get("y0", 0.0)) for b in spatial_objs)
+            max_y = max(float(b.get("y1", 1.0)) for b in spatial_objs)
+            span = max(0.0, min(1.0, max_y - min_y))
+            if 0.0 < span < 0.55:
+                pct = int(round(span * 100.0))
+                parts.append(
+                    f"Wide-angle establishing full-scene shot; the foreground subject occupies roughly {pct}% of the frame height in the middle distance with wide floor and upper space around them."
+                )
         return chr(10).join(parts)
 
     @staticmethod
@@ -592,12 +800,18 @@ class Poser3DExtension(ComfyExtension):
         return [
             Poser3D,
             Poser3DControlPackExpander,
+            Poser3DFramingMask,
+            Poser3DFramingConditioning,
+            Poser3DSubjectCrop,
+            Poser3DSubjectComposite,
             Poser3DMaskSelector,
             Poser3DKeypointFormatter,
             Poser3DKreaPoseRenderer,
             Poser3DRegionComposer,
             Poser3DControlPackInfo,
             Poser3DSceneData,
+            Poser3DTurntableBatch,
+            Poser3DSequenceBatch,
             Poser3DPoseControlLoader,
             Poser3DPoseControlEncode,
             Poser3DPoseControlApply,

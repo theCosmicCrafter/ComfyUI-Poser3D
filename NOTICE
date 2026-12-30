@@ -24,3 +24,10 @@ import is distributed under the MIT License; see frontend/vendor/FFLATE-LICENSE.
 The optional Krea 2 pose-control checkpoint is not bundled with this package.
 Users supply it separately as a local model artifact; its upstream model
 metadata identifies the license as MIT.
+
+Bundled furniture GLB assets under assets/furniture/ are derived from the
+"Low Poly Furniture Pack" by Burak Mescioglu
+(https://sketchfab.com/3d-models/low-poly-furniture-pack-d7f855c7718744b89ad692364596f073),
+licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). See
+assets/furniture/CREDITS.txt and assets/furniture/MANIFEST.csv for attribution
+and file mapping details.
