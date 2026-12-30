@@ -1177,7 +1177,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — KREA 2 NATIVE POSE CONTROL (MINIMAL)\n\n1. Pose characters in 3D Poser and press Send + Run.\n2. Uses 3D Poser | Krea Pose Renderer + native Pose Control Loader/Encode/Apply.\nModels: Krea 2 UNET + krea2-pose-control-mix025.safetensors + Qwen text encoder/VAE."
+        "3D POSER — KREA 2 NATIVE POSE CONTROL (MINIMAL)\n\n1. Pose characters in 3D Poser and press Send + Run.\n2. Uses 3D Poser | Krea Pose Renderer + native Pose Control Loader/Encode/Apply.\nModels: Krea 2 UNET + krea2-pose-control-mix025.safetensors + Qwen text encoder/VAE.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

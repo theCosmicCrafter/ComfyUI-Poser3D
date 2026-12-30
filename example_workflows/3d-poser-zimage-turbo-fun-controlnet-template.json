@@ -1265,7 +1265,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — Z-IMAGE TURBO FUN CONTROLNET UNION 2.1\n\n1. Pose your scene in 3D Poser and press Send + Run.\n2. For OpenPose-only portraits, set both Depth and SoftEdge strengths to 0.0.\n3. For full scenes, keep OpenPose 0.60-0.85, Shaped Depth 0.45-0.55, SoftEdge 0.35-0.45 (end <= 0.65)."
+        "3D POSER — Z-IMAGE TURBO FUN CONTROLNET UNION 2.1\n\n1. Pose your scene in 3D Poser and press Send + Run.\n2. For OpenPose-only portraits, set both Depth and SoftEdge strengths to 0.0.\n3. For full scenes, keep OpenPose 0.60-0.85, Shaped Depth 0.45-0.55, SoftEdge 0.35-0.45 (end <= 0.65).\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

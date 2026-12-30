@@ -39,6 +39,8 @@
         <div class="brand-title-row">
             <span class="logo">3D Poser</span>
             <button id="btn-quickstart" class="quickstart-open" type="button">Quick start</button>
+            <button id="btn-popout-window" class="quickstart-open" type="button" title="Open 3D Poser in its own full-size browser window linked to this ComfyUI node">Pop Out ↗</button>
+            <span id="popout-link-badge" class="quickstart-open" hidden style="cursor:default;opacity:0.85;">Standalone</span>
         </div>
         <span class="subtitle">3D pose control for ComfyUI</span>
     </div>
@@ -514,7 +516,7 @@
                 <li><b>Commit the state.</b> Auto-sync keeps the node current; Send + Run forces the exact current scene before queueing.</li>
                 <li><b>Wire the right output.</b> OpenPose is the primary pose control, depth/normal are secondary volume cues, masks drive regional work or inpainting, and JSON is metadata.</li>
             </ol>
-            <p class="quickstart-note">Keep every character inside the camera frame and avoid heavy overlap unless occlusion is intentional.</p>
+            <p class="quickstart-note">Keep every character inside the camera frame and avoid heavy overlap unless occlusion is intentional. <b>Full-screen tip:</b> Click <b>Pop Out ↗</b> (or open <code>/poser3d_ui/index.html</code> in its own browser window) to pose full-screen and click <b>Send</b> or <b>Send + Run</b> to push your scene straight back to ComfyUI.</p>
         </div>
     </div>
 

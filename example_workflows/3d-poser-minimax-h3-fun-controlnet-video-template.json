@@ -1434,7 +1434,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — MINIMAX H3 VIDEO SEQUENCE + FUN CONTROLNET\n\n1. Open the Timeline in 3D Poser, apply a Motion Preset or BVH mocap, and click Export Sequence.\n2. Load your character reference image (<Picture 1>) and queue the graph.\n3. Poser3DSequenceBatch streams all exported frames into MiniMaxH3FunControlNetApply."
+        "3D POSER — MINIMAX H3 VIDEO SEQUENCE + FUN CONTROLNET\n\n1. Open the Timeline in 3D Poser, apply a Motion Preset or BVH mocap, and click Export Sequence.\n2. Load your character reference image (<Picture 1>) and queue the graph.\n3. Poser3DSequenceBatch streams all exported frames into MiniMaxH3FunControlNetApply.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

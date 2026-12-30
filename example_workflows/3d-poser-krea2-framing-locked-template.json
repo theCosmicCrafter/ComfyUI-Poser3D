@@ -1790,7 +1790,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — KREA 2 FRAMING-LOCKED WIDE SHOT\n\n1. Frame a wide/distant scene in 3D Poser and press Send + Run.\n2. Combines native Krea 2 Pose Control with Poser3DFramingMask + Poser3DFramingConditioning."
+        "3D POSER — KREA 2 FRAMING-LOCKED WIDE SHOT\n\n1. Frame a wide/distant scene in 3D Poser and press Send + Run.\n2. Combines native Krea 2 Pose Control with Poser3DFramingMask + Poser3DFramingConditioning.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

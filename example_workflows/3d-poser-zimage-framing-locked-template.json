@@ -1878,7 +1878,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — Z-IMAGE TURBO FRAMING LOCK (WIDE / DISTANT SHOTS)\n\n1. Frame a wide or distant subject in 3D Poser and press Send + Run.\n2. Poser3DFramingMask + Poser3DFramingConditioning lock subject vs. background regions for 1:1 canvas position.\n3. Pair with OpenPose + Shaped Depth + SoftEdge from Control Preprocessor."
+        "3D POSER — Z-IMAGE TURBO FRAMING LOCK (WIDE / DISTANT SHOTS)\n\n1. Frame a wide or distant subject in 3D Poser and press Send + Run.\n2. Poser3DFramingMask + Poser3DFramingConditioning lock subject vs. background regions for 1:1 canvas position.\n3. Pair with OpenPose + Shaped Depth + SoftEdge from Control Preprocessor.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

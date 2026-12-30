@@ -353,6 +353,20 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn('id="btn-light-gizmo"', html)
         self.assertIn('src="modules/studioTools.js?v=0.6.4"', html)
 
+    def test_popout_window_sync_and_notes_wired(self):
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        app_js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        ext_js = (FRONTEND_DIR.parent / "web" / "Poser3DUI.js").read_text(encoding="utf-8")
+
+        self.assertIn('id="btn-popout-window"', html)
+        self.assertIn('id="popout-link-badge"', html)
+        self.assertIn("Pop Out ↗", html)
+        self.assertIn("poser3d-window-sync", app_js)
+        self.assertIn("poser3d:popout_sent", app_js)
+        self.assertIn("poser3d:trigger_queue", app_js)
+        self.assertIn("poser3d-window-sync", ext_js)
+        self.assertIn("poser3d:trigger_queue", ext_js)
+
 
 if __name__ == "__main__":
     unittest.main()

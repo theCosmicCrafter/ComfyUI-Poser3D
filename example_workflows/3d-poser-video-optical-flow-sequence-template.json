@@ -699,7 +699,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — VIDEO SEQUENCE & 3D OPTICAL FLOW INSPECTOR\n\n1. Open the Timeline in 3D Poser, pick a Motion/Camera Preset (or add 2+ keyframes), enable optical_flow, and click Export Sequence.\n2. Queue to inspect OpenPose, Depth, and dense 3D WebGL Middlebury HSV Optical Flow batches.\n3. Normal preview is bypassed (mode 4) by default — unbypass it if you also checked Normal in Timeline."
+        "3D POSER — VIDEO SEQUENCE & 3D OPTICAL FLOW INSPECTOR\n\n1. Open the Timeline in 3D Poser, pick a Motion/Camera Preset (or add 2+ keyframes), enable optical_flow, and click Export Sequence.\n2. Queue to inspect OpenPose, Depth, and dense 3D WebGL Middlebury HSV Optical Flow batches.\n3. Normal preview is bypassed (mode 4) by default — unbypass it if you also checked Normal in Timeline.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

@@ -1271,7 +1271,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER WORKFLOW: 3d-poser-zimage-lighting-shadow-relight-template\n\n1. Pose scene in 3D Poser.\n2. Press Send + Run."
+        "3D POSER WORKFLOW: 3d-poser-zimage-lighting-shadow-relight-template\n\n1. Pose scene in 3D Poser.\n2. Press Send + Run.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     },
     {

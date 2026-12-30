@@ -1348,7 +1348,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — MOSS REGION & DEPTH CONTROL\n\n1. Pose characters/props in 3D Poser and press Send + Run.\n2. Uses Region Composer color layout + exact depth_image via moss-color-depth-control."
+        "3D POSER — MOSS REGION & DEPTH CONTROL\n\n1. Pose characters/props in 3D Poser and press Send + Run.\n2. Uses Region Composer color layout + exact depth_image via moss-color-depth-control.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

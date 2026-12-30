@@ -1755,6 +1755,93 @@ function ensureNodeId(timeoutMs = 800) {
 ensureNodeId(); // warm up as soon as the editor loads
 
 // ============================================================
+// POP-OUT SEPARATE BROWSER WINDOW SYNC
+// ============================================================
+const POSER3D_WINDOW_ID = `p3d_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+const IS_POPOUT_WINDOW = (() => {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        return params.get("popout") === "1" || window.self === window.top;
+    } catch {
+        return true;
+    }
+})();
+const poser3dSyncChannel = typeof BroadcastChannel === "function"
+    ? new BroadcastChannel("poser3d-window-sync")
+    : null;
+
+(() => {
+    const btnPopout = document.getElementById("btn-popout-window");
+    const popoutBadge = document.getElementById("popout-link-badge");
+    if (IS_POPOUT_WINDOW) {
+        if (btnPopout) btnPopout.hidden = true;
+        if (popoutBadge) {
+            popoutBadge.hidden = false;
+            popoutBadge.textContent = POSER3D_NODE_ID ? `Linked · Node #${POSER3D_NODE_ID}` : "Standalone window";
+        }
+        const handoffKey = `poser3d_popout_handoff_${POSER3D_NODE_ID || "default"}`;
+        try {
+            const raw = localStorage.getItem(handoffKey);
+            if (raw) {
+                localStorage.removeItem(handoffKey);
+                const parsed = JSON.parse(raw);
+                if (parsed?.scene && (!parsed.ts || Date.now() - parsed.ts < 60000)) {
+                    setTimeout(() => {
+                        if (typeof restoreSceneState === "function") {
+                            restoreSceneState(parsed.scene);
+                            showStatus?.("Loaded scene from ComfyUI node");
+                        }
+                    }, 350);
+                }
+            }
+        } catch (err) {
+            console.warn("3D Poser pop-out handoff restore skipped:", err);
+        }
+    } else if (btnPopout) {
+        btnPopout.addEventListener("click", async () => {
+            const nid = await ensureNodeId();
+            try {
+                const sceneSnapshot = typeof buildSceneMetadata === "function"
+                    ? buildSceneMetadata(nid, { includePortableAssets: true })
+                    : null;
+                if (sceneSnapshot) {
+                    localStorage.setItem(
+                        `poser3d_popout_handoff_${nid || "default"}`,
+                        JSON.stringify({ ts: Date.now(), scene: sceneSnapshot })
+                    );
+                }
+            } catch (err) {
+                console.warn("3D Poser pop-out handoff save skipped:", err);
+            }
+            const url = `/poser3d_ui/index.html?node_id=${encodeURIComponent(nid || "")}&popout=1`;
+            const targetName = `poser3d_node_${nid || "default"}`;
+            const win = window.open(url, targetName);
+            if (!win && typeof showStatus === "function") {
+                showStatus("Pop-up blocked — allow pop-ups or open /poser3d_ui/index.html directly.", "error");
+            }
+        });
+    }
+
+    if (poser3dSyncChannel) {
+        poser3dSyncChannel.addEventListener("message", (event) => {
+            const msg = event.data;
+            if (!msg || msg.sender_id === POSER3D_WINDOW_ID) return;
+            if (!IS_POPOUT_WINDOW && msg.type === "poser3d:popout_sent") {
+                if (msg.node_id && POSER3D_NODE_ID && String(msg.node_id) !== String(POSER3D_NODE_ID)) return;
+                sceneDirtySinceLastSync = false;
+                autoSyncQueued = false;
+                if (msg.scene && window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: "poser3d:scene_state", scene: msg.scene }, "*");
+                }
+                if (msg.scene && typeof restoreSceneState === "function") {
+                    restoreSceneState(msg.scene);
+                }
+            }
+        });
+    }
+})();
+
+// ============================================================
 // ============================================================
 // SEND TO NODE MEMORY
 // ============================================================
@@ -1804,7 +1891,17 @@ async function sendMemoryToNode() {
     });
     if (!res.ok) throw new Error("3D Poser POST failed");
     if (!window.Poser3DIsRestoring?.()) {
-        window.parent?.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
+        if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
+        }
+        if (IS_POPOUT_WINDOW && poser3dSyncChannel) {
+            poser3dSyncChannel.postMessage({
+                type: "poser3d:popout_sent",
+                sender_id: POSER3D_WINDOW_ID,
+                node_id: node_id,
+                scene: workflowSceneMetadata
+            });
+        }
     }
     return sendReport;
 }
@@ -1940,12 +2037,22 @@ if (btnGenerate) {
                 showSendReport();
                 return;
             }
-            const parentApp = window.parent?.comfyAPI?.app?.app || window.parent?.app;
+            const parentApp = window.parent?.comfyAPI?.app?.app
+                || window.parent?.app
+                || window.opener?.comfyAPI?.app?.app
+                || window.opener?.app;
             if (parentApp?.queuePrompt) {
                 parentApp.queuePrompt(0, 1);
                 showStatus("Workflow queued!");
+            } else if (IS_POPOUT_WINDOW && poser3dSyncChannel) {
+                poser3dSyncChannel.postMessage({
+                    type: "poser3d:trigger_queue",
+                    sender_id: POSER3D_WINDOW_ID,
+                    node_id: await ensureNodeId()
+                });
+                showStatus("Sent & queued in ComfyUI!");
             } else {
-                showStatus("ComfyUI context not detected.", "error");
+                showStatus("Pose sent to ComfyUI! Click Queue Prompt in ComfyUI to render.");
             }
         } catch {
             showStatus("Failed to update node", "error");

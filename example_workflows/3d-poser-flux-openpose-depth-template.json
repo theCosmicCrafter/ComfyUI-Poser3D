@@ -1006,7 +1006,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — FLUX.1 UNION CONTROLNET (OPENPOSE + DEPTH)\n\n1. Pose your scene in 3D Poser and replace checkpoint/ControlNet with your local Flux weights.\n2. Press Send + Run.\nRecommended Union ControlNet: FLUX.1-dev-ControlNet-Union-Pro-2.0 (openpose 0.75, depth 0.65)."
+        "3D POSER — FLUX.1 UNION CONTROLNET (OPENPOSE + DEPTH)\n\n1. Pose your scene in 3D Poser and replace checkpoint/ControlNet with your local Flux weights.\n2. Press Send + Run.\nRecommended Union ControlNet: FLUX.1-dev-ControlNet-Union-Pro-2.0 (openpose 0.75, depth 0.65).\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

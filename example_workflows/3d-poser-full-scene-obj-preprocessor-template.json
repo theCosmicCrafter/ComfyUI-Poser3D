@@ -1374,7 +1374,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — FULL-SCENE SHOWCASE (Z-IMAGE TURBO + CONTROL PREPROCESSOR)\n\n1. Pose 1-4 characters + built-in furniture or .obj/.glb props in 3D Poser.\n2. Edit the scene prompt (3D Poser's prompt_hint is concatenated automatically).\n3. Press Send + Run.\n\nModels (replaceable): IntoRealismZIT5.safetensors (UNET), uncensoredQwen34BLLMForZ_fp8.safetensors (lumina2 CLIP), ae.safetensors (VAE), Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2601-8steps.safetensors.\nTip: Keep soft_edge_image at 0.35-0.45 (end <= 0.65) to avoid white contour halos."
+        "3D POSER — FULL-SCENE SHOWCASE (Z-IMAGE TURBO + CONTROL PREPROCESSOR)\n\n1. Pose 1-4 characters + built-in furniture or .obj/.glb props in 3D Poser.\n2. Edit the scene prompt (3D Poser's prompt_hint is concatenated automatically).\n3. Press Send + Run.\n\nModels (replaceable): IntoRealismZIT5.safetensors (UNET), uncensoredQwen34BLLMForZ_fp8.safetensors (lumina2 CLIP), ae.safetensors (VAE), Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2601-8steps.safetensors.\nTip: Keep soft_edge_image at 0.35-0.45 (end <= 0.65) to avoid white contour halos.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

@@ -49,6 +49,14 @@ class WorkflowTemplateTests(unittest.TestCase):
             # ComfyUI template standards: Note node, thumbnail, clean ids, zero overlaps
             if not any(n.get("type") == "Note" for n in nodes_list):
                 errors.append(f"{path.name}: missing onboarding Note node")
+            else:
+                note_texts = [
+                    str((n.get("widgets_values") or [""])[0])
+                    for n in nodes_list
+                    if n.get("type") == "Note"
+                ]
+                if not any("Pop Out" in txt for txt in note_texts):
+                    errors.append(f"{path.name}: Note node missing Pop Out browser window tip")
             if not path.with_suffix(".jpg").is_file():
                 errors.append(f"{path.name}: missing preview thumbnail {path.with_suffix('.jpg').name}")
             if nodes_list and data.get("last_node_id", 0) < max(n["id"] for n in nodes_list):

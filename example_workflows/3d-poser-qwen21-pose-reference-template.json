@@ -913,7 +913,7 @@
       },
       "title": "Quick Start & Notes",
       "widgets_values": [
-        "3D POSER — QWEN IMAGE 2.1 TURBO POSE TRANSFER\n\n1. Pose your character(s) in 3D Poser and press Send + Run.\n2. Passes shaded_mesh_image (<image1>) through TextEncodeQwenImage21 with 8-step Turbo ManualSigmas."
+        "3D POSER — QWEN IMAGE 2.1 TURBO POSE TRANSFER\n\n1. Pose your character(s) in 3D Poser and press Send + Run.\n2. Passes shaded_mesh_image (<image1>) through TextEncodeQwenImage21 with 8-step Turbo ManualSigmas.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],
