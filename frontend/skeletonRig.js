@@ -3732,61 +3732,68 @@
         var panel = document.createElement("div");
         panel.id = "pose-library-panel";
         panel.className = "pose-library-panel";
-        panel.innerHTML = 
+        panel.innerHTML =
             '<div class="plp-header">Pose library</div>' +
-            '<div class="plp-section">' +
-                '<div class="plp-title">Bone groups (Shift+Click)</div>' +
-                '<div class="plp-input-row">' +
-                    '<input type="text" id="plp-group-input" placeholder="e.g. Right arm" autocomplete="off" />' +
-                    '<button id="plp-save-group-btn" title="Save selected bones">Save</button>' +
+            '<details class="plp-accordion" open>' +
+                '<summary class="plp-accordion-summary">Quick Poses</summary>' +
+                '<div class="plp-section" style="border-bottom:none;">' +
+                    '<div class="plp-input-row">' +
+                        '<input type="text" id="plp-pose-input" placeholder="e.g. Closed fist" autocomplete="off" />' +
+                        '<button id="plp-save-pose-btn" title="Save current pose">Save</button>' +
+                    '</div>' +
+                    '<div class="plp-input-row plp-filter-row">' +
+                        '<input type="text" id="plp-pose-filter" placeholder="Filter poses…" autocomplete="off" />' +
+                        '<button id="btn-mirror-pose" title="Mirror the current pose left/right">Mirror</button>' +
+                    '</div>' +
+                    '<ul id="plp-pose-list" class="plp-list plp-pose-list"></ul>' +
                 '</div>' +
-                '<ul id="plp-group-list" class="plp-list"></ul>' +
-            '</div>' +
-            '<div class="plp-section" style="border-bottom:none;">' +
-                '<div class="plp-title">Poses (full body)</div>' +
-                '<div class="plp-input-row">' +
-                    '<input type="text" id="plp-pose-input" placeholder="e.g. Closed fist" autocomplete="off" />' +
-                    '<button id="plp-save-pose-btn" title="Save current pose">Save</button>' +
+            '</details>' +
+            '<details class="plp-accordion">' +
+                '<summary class="plp-accordion-summary">Hand Shapes &amp; Fingers</summary>' +
+                '<div class="plp-section" style="border-bottom:none;">' +
+                    '<div class="plp-input-row">' +
+                        '<select id="hand-preset-select" title="Hand shape preset">' +
+                            '<option>Open</option><option selected>Relaxed</option><option>Fist</option><option>Point</option><option>Thumbs Up</option>' +
+                        '</select>' +
+                        '<select id="hand-preset-side" title="Which hand to pose">' +
+                            '<option value="both">Both</option><option value="left">Left</option><option value="right">Right</option>' +
+                        '</select>' +
+                        '<button id="btn-apply-hand-preset" title="Apply the selected hand shape">Apply</button>' +
+                    '</div>' +
+                    '<div class="plp-title" style="margin-top:4px;">Procedural hand state</div>' +
+                    '<div class="plp-input-row" title="Choose a finger, then adjust its curl">' +
+                        '<select id="hand-state-finger" title="Finger to adjust">' +
+                            '<option value="all">All fingers</option><option value="thumb">Thumb</option><option value="index">Index</option><option value="middle">Middle</option><option value="ring">Ring</option><option value="pinky">Pinky</option>' +
+                        '</select>' +
+                        '<span style="align-self:center;font-size:10px;color:var(--text-muted);">Curl</span>' +
+                        '<input type="range" id="hand-state-curl" min="0" max="100" value="0" title="Finger curl" />' +
+                    '</div>' +
+                    '<div class="plp-input-row" title="Per-finger lateral spread">' +
+                        '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Spread</span>' +
+                        '<input type="range" id="hand-state-spread" min="-100" max="100" value="0" title="Selected finger spread" />' +
+                    '</div>' +
+                    '<div class="plp-input-row" title="Negative cups the palm; positive fans it open">' +
+                        '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Palm</span>' +
+                        '<input type="range" id="hand-state-palm" min="-100" max="100" value="0" title="Palm cup/spread" />' +
+                    '</div>' +
                 '</div>' +
-                '<div class="plp-input-row plp-filter-row">' +
-                    '<input type="text" id="plp-pose-filter" placeholder="Filter poses…" autocomplete="off" />' +
+            '</details>' +
+            '<details class="plp-accordion">' +
+                '<summary class="plp-accordion-summary">Bone Groups &amp; JSON</summary>' +
+                '<div class="plp-section" style="border-bottom:none;">' +
+                    '<div class="plp-title">Bone groups (Shift+Click)</div>' +
+                    '<div class="plp-input-row">' +
+                        '<input type="text" id="plp-group-input" placeholder="e.g. Right arm" autocomplete="off" />' +
+                        '<button id="plp-save-group-btn" title="Save selected bones">Save</button>' +
+                    '</div>' +
+                    '<ul id="plp-group-list" class="plp-list"></ul>' +
+                    '<div class="plp-input-row" style="margin-top:8px;">' +
+                        '<button id="btn-export-pose-json" title="Export current pose as JSON" style="flex:1;">Export JSON</button>' +
+                        '<button id="btn-import-pose-json" title="Import pose or pose library JSON" style="flex:1;">Import JSON</button>' +
+                        '<input type="file" id="pose-json-file-input" accept=".json,application/json" style="display:none;" />' +
+                    '</div>' +
                 '</div>' +
-                '<div class="plp-title">Hand shapes</div>' +
-                '<div class="plp-input-row">' +
-                    '<select id="hand-preset-select" title="Hand shape preset">' +
-                        '<option>Open</option><option selected>Relaxed</option><option>Fist</option><option>Point</option><option>Thumbs Up</option>' +
-                    '</select>' +
-                    '<select id="hand-preset-side" title="Which hand to pose">' +
-                        '<option value="both">Both</option><option value="left">Left</option><option value="right">Right</option>' +
-                    '</select>' +
-                    '<button id="btn-apply-hand-preset" title="Apply the selected hand shape">Apply</button>' +
-                '</div>' +
-                '<div class="plp-title" style="margin-top:6px;">Procedural hand state</div>' +
-                '<div class="plp-input-row" title="Choose a finger, then adjust its curl">' +
-                    '<select id="hand-state-finger" title="Finger to adjust">' +
-                        '<option value="all">All fingers</option><option value="thumb">Thumb</option><option value="index">Index</option><option value="middle">Middle</option><option value="ring">Ring</option><option value="pinky">Pinky</option>' +
-                    '</select>' +
-                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);">Curl</span>' +
-                    '<input type="range" id="hand-state-curl" min="0" max="100" value="0" title="Finger curl" />' +
-                '</div>' +
-                '<div class="plp-input-row" title="Per-finger lateral spread">' +
-                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Spread</span>' +
-                    '<input type="range" id="hand-state-spread" min="-100" max="100" value="0" title="Selected finger spread" />' +
-                '</div>' +
-                '<div class="plp-input-row" title="Negative cups the palm; positive fans it open">' +
-                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Palm</span>' +
-                    '<input type="range" id="hand-state-palm" min="-100" max="100" value="0" title="Palm cup/spread" />' +
-                '</div>' +
-                '<div class="plp-input-row">' +
-                    '<button id="btn-mirror-pose" title="Mirror the current pose left/right" style="flex:1;">Mirror pose</button>' +
-                '</div>' +
-                '<div class="plp-input-row">' +
-                    '<button id="btn-export-pose-json" title="Export current pose as JSON" style="flex:1;">Export JSON</button>' +
-                    '<button id="btn-import-pose-json" title="Import pose or pose library JSON" style="flex:1;">Import JSON</button>' +
-                    '<input type="file" id="pose-json-file-input" accept=".json,application/json" style="display:none;" />' +
-                '</div>' +
-                '<ul id="plp-pose-list" class="plp-list plp-pose-list"></ul>' +
-            '</div>' +
+            '</details>' +
             '<div class="bcp-global-row">' +
                 '<div class="plp-title">GLOBAL POSITIONING</div>' +
                 '<div class="plp-input-row">' +

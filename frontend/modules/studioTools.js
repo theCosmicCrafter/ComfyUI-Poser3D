@@ -549,6 +549,111 @@
         });
     }
 
+    // ============================================================
+    // 5. STUDIO CHROME — Tabbed Dock, Auto-Collapse Drawers, --dock-reserve
+    // ============================================================
+    function syncDockReserve() {
+        if (typeof document === "undefined") return;
+        const dock = document.getElementById("bottom-dock");
+        if (!dock) return;
+        const reserve = Math.max(48, Math.round(dock.offsetHeight + 18));
+        document.documentElement.style.setProperty("--dock-reserve", `${reserve}px`);
+    }
+
+    function setActiveDockTab(tabName) {
+        if (typeof document === "undefined") return;
+        const tabs = document.querySelectorAll(".dock-tab[data-dock-tab]");
+        const panels = document.querySelectorAll(".dock-tab-panel[data-dock-panel]");
+        const ribbon = document.getElementById("dock-ribbon");
+        const toggleBtn = document.getElementById("btn-dock-ribbon-toggle");
+        tabs.forEach((btn) => {
+            const active = btn.dataset.dockTab === tabName;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-selected", String(active));
+        });
+        panels.forEach((panel) => {
+            panel.classList.toggle("is-active", panel.dataset.dockPanel === tabName);
+        });
+        if (ribbon) ribbon.hidden = false;
+        if (toggleBtn) toggleBtn.textContent = "▾";
+        syncDockReserve();
+    }
+
+    function applyResponsiveDrawerDefaults(forceNarrowCheck = false) {
+        if (typeof document === "undefined" || typeof window === "undefined") return;
+        const wide = window.innerWidth >= 1100 && window.innerHeight >= 600;
+        const scenePanel = document.getElementById("scene-panel");
+        const sceneBtn = document.getElementById("scene-panel-toggle");
+        if (scenePanel && (forceNarrowCheck || !scenePanel.dataset.userToggled)) {
+            scenePanel.classList.toggle("scene-panel-open", wide);
+            if (sceneBtn) sceneBtn.setAttribute("aria-expanded", String(wide));
+        }
+        const posePanel = document.getElementById("pose-library-panel");
+        const posesBtn = document.getElementById("btn-poses-toggle");
+        if (posePanel && (forceNarrowCheck || !posePanel.dataset.userToggled)) {
+            posePanel.classList.toggle("plp-user-hidden", !wide);
+            if (posesBtn) posesBtn.setAttribute("aria-pressed", String(wide));
+        }
+        syncDockReserve();
+    }
+
+    function initStudioChrome() {
+        if (typeof document === "undefined") return;
+        const tabs = document.querySelectorAll(".dock-tab[data-dock-tab]");
+        tabs.forEach((btn) => {
+            btn.addEventListener("click", () => setActiveDockTab(btn.dataset.dockTab));
+        });
+
+        const ribbonToggle = document.getElementById("btn-dock-ribbon-toggle");
+        const ribbon = document.getElementById("dock-ribbon");
+        if (ribbonToggle && ribbon) {
+            ribbonToggle.addEventListener("click", () => {
+                ribbon.hidden = !ribbon.hidden;
+                ribbonToggle.textContent = ribbon.hidden ? "▸" : "▾";
+                syncDockReserve();
+            });
+        }
+
+        const sceneBtn = document.getElementById("scene-panel-toggle");
+        const scenePanel = document.getElementById("scene-panel");
+        if (sceneBtn && scenePanel) {
+            sceneBtn.addEventListener("click", () => {
+                scenePanel.dataset.userToggled = "1";
+                sceneBtn.setAttribute("aria-expanded", String(scenePanel.classList.contains("scene-panel-open")));
+            });
+        }
+
+        const posesBtn = document.getElementById("btn-poses-toggle");
+        if (posesBtn) {
+            posesBtn.addEventListener("click", () => {
+                const posePanel = document.getElementById("pose-library-panel");
+                if (!posePanel) return;
+                posePanel.dataset.userToggled = "1";
+                const hidden = posePanel.classList.toggle("plp-user-hidden");
+                posesBtn.setAttribute("aria-pressed", String(!hidden));
+            });
+        }
+
+        const dock = document.getElementById("bottom-dock");
+        if (dock && typeof ResizeObserver === "function") {
+            new ResizeObserver(() => syncDockReserve()).observe(dock);
+        }
+        if (typeof window !== "undefined") {
+            window.addEventListener("resize", () => applyResponsiveDrawerDefaults(false));
+        }
+
+        applyResponsiveDrawerDefaults(true);
+        setTimeout(() => applyResponsiveDrawerDefaults(false), 260);
+    }
+
+    if (typeof document !== "undefined") {
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", initStudioChrome);
+        } else {
+            initStudioChrome();
+        }
+    }
+
     window.Poser3DStudioTools = {
         STAGE_PRESETS,
         setPassPeek,
@@ -560,6 +665,8 @@
         setExportHidden,
         groundObject,
         groundAll,
-        applyStagePreset
+        applyStagePreset,
+        setActiveDockTab,
+        syncDockReserve
     };
 })();

@@ -367,6 +367,23 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("poser3d-window-sync", ext_js)
         self.assertIn("poser3d:trigger_queue", ext_js)
 
+    def test_studio_ui_redesign_tabbed_dock_and_accordions(self):
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        css = (FRONTEND_DIR / "style.css").read_text(encoding="utf-8")
+        st = (FRONTEND_DIR / "modules" / "studioTools.js").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+
+        self.assertIn('id="btn-poses-toggle"', html)
+        self.assertIn('data-dock-tab="scene"', html)
+        self.assertIn('data-dock-tab="camera"', html)
+        self.assertIn('data-dock-tab="light"', html)
+        self.assertIn('data-dock-tab="backdrop"', html)
+        self.assertIn('class="scene-accordion"', html)
+        self.assertIn('class="plp-accordion"', rig)
+        self.assertIn("setActiveDockTab", st)
+        self.assertIn("syncDockReserve", st)
+        self.assertIn("left: 50%;", css)
+
 
 if __name__ == "__main__":
     unittest.main()
