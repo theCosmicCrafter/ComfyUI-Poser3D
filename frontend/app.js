@@ -93,6 +93,10 @@ function renderCameraState() {
         position: exactVectorState(renderCamera.position),
         quaternion: exactQuaternionState(renderCamera.quaternion),
         fov: renderCamera.fov,
+        zoom: renderCamera.zoom || 1,
+        ortho_half_height: renderCamera.isOrthographicCamera
+            ? (renderCamera.userData?.poser3dLockedOrthoHalfHeight || renderCamera.top || 0)
+            : undefined,
         aspect: renderCamera.aspect
     };
 }
@@ -1632,6 +1636,7 @@ if (lightSlider) {
         poser3dStorageSet("poser3d_light", val);
         if (lightValEl) lightValEl.innerText = val.toFixed(1);
         markSceneDirty();
+        window.dispatchEvent(new CustomEvent("poser3d:lighting-changed"));
     });
 }
 
@@ -1657,6 +1662,7 @@ function renderForExport() {
         const layoutAidVisibility = [...layoutAidHelpers.values()].map((helper) => helper.visible);
         renderCameraHelper.visible = false;
         [...layoutAidHelpers.values()].forEach((helper) => { helper.visible = false; });
+        window.Poser3DStudioTools?.setExportHidden?.(true);
         try {
             if (bgExportEnabled) {
                 // Include the background in the output
@@ -1669,6 +1675,7 @@ function renderForExport() {
                 scene.background = savedBg;
             }
         } finally {
+            window.Poser3DStudioTools?.setExportHidden?.(false);
             renderCameraHelper.visible = helperWasVisible;
             [...layoutAidHelpers.values()].forEach((helper, index) => { helper.visible = layoutAidVisibility[index]; });
         }

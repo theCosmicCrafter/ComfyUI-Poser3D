@@ -1,6 +1,7 @@
 import base64
 import copy
 import json
+import math
 import re
 import threading
 from io import BytesIO
@@ -677,13 +678,20 @@ class Poser3D(io.ComfyNode):
                 shot_label = "close-up / tight framing"
             else:
                 shot_label = "full-body / medium-wide shot"
-            lens = metadata.get("lens") if isinstance(metadata.get("lens"), dict) else {}
-            focal_mm = lens.get("focal_length_mm")
-            lens_part = ""
-            if isinstance(focal_mm, (int, float)) and focal_mm > 0:
-                focal_i = int(round(float(focal_mm)))
-                lens_kind = "wide-angle " if focal_mm <= 35 else ("telephoto " if focal_mm >= 80 else "")
-                lens_part = f" at {focal_i}mm {lens_kind}lens perspective"
+            cam_views = metadata.get("camera_views") if isinstance(metadata.get("camera_views"), dict) else {}
+            render_cam = metadata.get("render_camera") if isinstance(metadata.get("render_camera"), dict) else {}
+            if cam_views.get("orthographic") is True:
+                lens_part = " in orthographic projection"
+            else:
+                lens = metadata.get("lens") if isinstance(metadata.get("lens"), dict) else {}
+                focal_mm = lens.get("focal_length_mm")
+                if render_cam.get("locked") is True and isinstance(render_cam.get("fov"), (int, float)) and 1.0 <= float(render_cam["fov"]) <= 170.0:
+                    focal_mm = 12.0 / math.tan(math.radians(float(render_cam["fov"])) * 0.5)
+                lens_part = ""
+                if isinstance(focal_mm, (int, float)) and focal_mm > 0:
+                    focal_i = int(round(float(focal_mm)))
+                    lens_kind = "wide-angle " if focal_mm <= 35 else ("telephoto " if focal_mm >= 80 else "")
+                    lens_part = f" at {focal_i}mm {lens_kind}lens perspective"
             parts.append(
                 f"Framing guidance: {shot_label}{lens_part}; preserve this exact camera distance and margins without zooming in or recropping."
             )

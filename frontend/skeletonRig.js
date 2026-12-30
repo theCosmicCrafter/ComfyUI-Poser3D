@@ -3196,12 +3196,15 @@
                     return Boolean(applyAdvancedHandState(side, customPreset));
                 }
                 if (customPreset.defaultCurl || customPreset.thumbCurl) {
-                    var safeDefaultCurl = Array.isArray(customPreset.defaultCurl) && customPreset.defaultCurl.length >= 3
-                        ? [Number(customPreset.defaultCurl[0]) || 0, Number(customPreset.defaultCurl[1]) || 0, Number(customPreset.defaultCurl[2]) || 0]
-                        : [0, 0, 0];
-                    var safeThumbCurl = Array.isArray(customPreset.thumbCurl) && customPreset.thumbCurl.length >= 3
-                        ? customPreset.thumbCurl
-                        : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+                    var rawDef = Array.isArray(customPreset.defaultCurl) ? customPreset.defaultCurl : [];
+                    var safeDefaultCurl = [0, 1, 2].map(function (idx) {
+                        var v = Number(rawDef[idx]);
+                        return Number.isFinite(v) ? v : 0;
+                    });
+                    var rawThumb = Array.isArray(customPreset.thumbCurl) ? customPreset.thumbCurl : [];
+                    var safeThumbCurl = [0, 1, 2].map(function (idx) {
+                        return rawThumb[idx] !== undefined ? rawThumb[idx] : [0, 0, 0];
+                    });
                     preset = Object.assign({}, customPreset, {
                         defaultCurl: safeDefaultCurl,
                         thumbCurl: safeThumbCurl
@@ -3597,9 +3600,11 @@
                     var solvedPos = b.position.clone();
                     var solvedQuat = b.quaternion.clone();
                     var solvedScl = b.scale.clone();
-                    b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                    if (!useBaseSnapshot) {
+                        b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                        b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
+                    }
                     b.quaternion.copy(entry.quat).slerp(solvedQuat, blendStrength).normalize();
-                    b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
                 }
             });
         }
@@ -4436,9 +4441,11 @@
                     var solvedPos = b.position.clone();
                     var solvedQuat = b.quaternion.clone();
                     var solvedScl = b.scale.clone();
-                    b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                    if (!useBaseSnapshot) {
+                        b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                        b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
+                    }
                     b.quaternion.copy(entry.quat).slerp(solvedQuat, blendStrength).normalize();
-                    b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
                 }
             });
         }

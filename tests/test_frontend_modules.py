@@ -315,7 +315,7 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("captureBoneSnapshot:", rig)
         self.assertIn("applyAdvancedHandState(side, customPreset)", rig)
         self.assertIn('opt.value = "custom:" + n;', rig)
-        self.assertIn("var safeThumbCurl = Array.isArray(customPreset.thumbCurl)", rig)
+        self.assertIn("var safeThumbCurl = [0, 1, 2].map(function (idx)", rig)
         self.assertIn("isMatchingActiveTarget()", pp)
         self.assertIn("poser3d:active-item-changed", pp)
         self.assertIn("renderCamera.zoom = camera.zoom;", app_js)
@@ -326,6 +326,32 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("isLightEffectivelyVisible(obj)", lp)
         self.assertIn("setPlanViewEnabled(false", lp)
         self.assertIn("ortho_half_height:", ser)
+
+    def test_studio_tools_and_devin_edge_cases_wired(self):
+        st = (FRONTEND_DIR / "modules" / "studioTools.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        tc = (FRONTEND_DIR / "modules" / "turntableCapture.js").read_text(encoding="utf-8")
+        app_js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+
+        for fn_name in ("setPassPeek", "setLightGizmoVisible", "groundObject", "groundAll", "applyStagePreset", "setExportHidden"):
+            self.assertIn(fn_name, st)
+        self.assertIn("golden_hour:", lp)
+        self.assertIn("cyberpunk_neon:", lp)
+        self.assertIn("moonlight_noir:", lp)
+        self.assertIn("poser3dOrthoTargetOverride", lp)
+        self.assertIn("domLight.target.getWorldPosition", lp)
+        self.assertIn("poser3dOrthoTargetOverride", tc)
+        self.assertIn("ortho_half_height:", app_js)
+        self.assertIn("if (!useBaseSnapshot)", rig)
+        self.assertIn("rawDef[idx]", rig)
+        self.assertIn('id="btn-camera-ortho"', html)
+        self.assertIn('id="pass-peek-select"', html)
+        self.assertIn('id="btn-drop-floor"', html)
+        self.assertIn('id="stage-preset-select"', html)
+        self.assertIn('id="btn-light-gizmo"', html)
+        self.assertIn('src="modules/studioTools.js?v=0.6.4"', html)
 
 
 if __name__ == "__main__":

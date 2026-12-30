@@ -99,6 +99,11 @@
         const savedRenderFov = renderCamera.fov;
         const savedRenderAspect = renderCamera.aspect;
         const savedRenderLocked = typeof renderCameraLocked !== "undefined" ? renderCameraLocked : false;
+        const savedLockedOrthoHalfH = renderCamera.userData?.poser3dLockedOrthoHalfHeight;
+        const savedOrthoTargetOverride = renderCamera.userData?.poser3dOrthoTargetOverride;
+        if (renderCamera.userData) {
+            delete renderCamera.userData.poser3dLockedOrthoHalfHeight;
+        }
 
         const targetItem = (typeof activeItem !== "undefined" && activeItem?.root) ? activeItem : (sceneRegistry[0] || null);
         const targetRoot = targetItem?.root || null;
@@ -136,6 +141,9 @@
                 }
                 renderCamera.fov = camera.fov;
                 renderCamera.aspect = captureWidth / captureHeight;
+                if (renderCamera.userData) {
+                    renderCamera.userData.poser3dOrthoTargetOverride = stepTarget;
+                }
                 renderCamera.lookAt(stepTarget);
                 renderCamera.updateProjectionMatrix();
                 renderCamera.updateMatrixWorld(true);
@@ -163,6 +171,18 @@
                 }
             }
         } finally {
+            if (renderCamera.userData) {
+                if (savedLockedOrthoHalfH !== undefined) {
+                    renderCamera.userData.poser3dLockedOrthoHalfHeight = savedLockedOrthoHalfH;
+                } else {
+                    delete renderCamera.userData.poser3dLockedOrthoHalfHeight;
+                }
+                if (savedOrthoTargetOverride !== undefined) {
+                    renderCamera.userData.poser3dOrthoTargetOverride = savedOrthoTargetOverride;
+                } else {
+                    delete renderCamera.userData.poser3dOrthoTargetOverride;
+                }
+            }
             renderCamera.position.copy(savedRenderPos);
             renderCamera.quaternion.copy(savedRenderQuat);
             renderCamera.fov = savedRenderFov;

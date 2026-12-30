@@ -57,6 +57,33 @@
             rim: { color: 0xcbd5e1, intensity: 0.45, position: [-2, 5, -4.5] },
             hemi: { skyColor: 0x1e293b, groundColor: 0x090d16, intensity: 0.08 },
             ambientIntensity: 0.05
+        },
+        golden_hour: {
+            id: "golden_hour",
+            label: "Golden Hour",
+            key: { color: 0xffb56b, intensity: 1.45, position: [9.5, 3.8, 5.5] },
+            fill: { color: 0x7ba7ff, intensity: 0.25, position: [-5, 4, 3] },
+            rim: { color: 0xffd9a0, intensity: 0.45, position: [-3, 4.5, -5] },
+            hemi: { skyColor: 0xffe4b5, groundColor: 0x3b2f2f, intensity: 0.20 },
+            ambientIntensity: 0.10
+        },
+        cyberpunk_neon: {
+            id: "cyberpunk_neon",
+            label: "Cyberpunk Neon",
+            key: { color: 0x38e8ff, intensity: 1.40, position: [-8.5, 5.0, 5.0] },
+            fill: { color: 0x4f46e5, intensity: 0.15, position: [4, 2, 4] },
+            rim: { color: 0xff38c7, intensity: 1.15, position: [6.0, 5.0, -6.5] },
+            hemi: { skyColor: 0x1e1b4b, groundColor: 0x0f172a, intensity: 0.14 },
+            ambientIntensity: 0.06
+        },
+        moonlight_noir: {
+            id: "moonlight_noir",
+            label: "Moonlight Noir",
+            key: { color: 0x9ec5ff, intensity: 1.35, position: [7.5, 8.0, 4.5] },
+            fill: { color: 0x334155, intensity: 0.12, position: [-5, 2, 2] },
+            rim: { color: 0xc7d2fe, intensity: 0.45, position: [-2, 5, -5] },
+            hemi: { skyColor: 0x1e293b, groundColor: 0x090d16, intensity: 0.10 },
+            ambientIntensity: 0.05
         }
     };
 
@@ -156,6 +183,9 @@
 
         activePresetId = id;
         syncLightDockUI(lights.key, activePresetId);
+        if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("poser3d:lighting-changed"));
+        }
 
         if (options.markDirty !== false && typeof markSceneDirty === "function") {
             markSceneDirty();
@@ -204,6 +234,9 @@
         );
         key.shadow?.camera?.updateProjectionMatrix?.();
         syncLightDockUI(key, activePresetId);
+        if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("poser3d:lighting-changed"));
+        }
         if (options.markDirty !== false && typeof markSceneDirty === "function") {
             markSceneDirty();
         }
@@ -243,7 +276,20 @@
         if (!domLight || !domLight.position) {
             return null;
         }
-        const keyDirWorld = domLight.position.clone().normalize();
+        domLight.updateMatrixWorld?.(true);
+        const lightWorldPos = typeof domLight.getWorldPosition === "function"
+            ? domLight.getWorldPosition(new THREE.Vector3())
+            : domLight.position.clone();
+        const targetWorldPos = new THREE.Vector3(0, 0, 0);
+        if (domLight.target && typeof domLight.target.getWorldPosition === "function") {
+            domLight.target.updateMatrixWorld?.(true);
+            domLight.target.getWorldPosition(targetWorldPos);
+        }
+        const keyDirWorld = lightWorldPos.sub(targetWorldPos);
+        if (keyDirWorld.lengthSq() < 1e-8) {
+            return null;
+        }
+        keyDirWorld.normalize();
         const invCamQ = activeCam.quaternion.clone().invert();
         const localDir = keyDirWorld.clone().applyQuaternion(invCamQ).normalize();
         const y = localDir.y;
@@ -428,6 +474,9 @@
         }
         const currentLights = getScene()?.getObjectByName(KEY_LIGHT_NAME) || (typeof dirLight !== "undefined" ? dirLight : null);
         syncLightDockUI(currentLights, activePresetId);
+        if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("poser3d:lighting-changed"));
+        }
 
         if (options.markDirty !== false && typeof markSceneDirty === "function") {
             markSceneDirty();
@@ -536,7 +585,10 @@
             halfH = lockedHalfH;
         } else {
             const ctrl = getControls();
-            const targetVec = ctrl?.target ? ctrl.target : new THREE.Vector3(0, 0.9, 0);
+            const overrideTarget = cam.userData?.poser3dOrthoTargetOverride;
+            const targetVec = overrideTarget && typeof overrideTarget.x === "number"
+                ? overrideTarget
+                : (ctrl?.target ? ctrl.target : new THREE.Vector3(0, 0.9, 0));
             const dist = Math.max(cam.position.distanceTo(targetVec), 0.1);
             const fovRad = THREE.MathUtils.degToRad(cam.fov || 45);
             halfH = (Math.tan(fovRad * 0.5) * dist) / Math.max(cam.zoom || 1, 0.01);
@@ -617,6 +669,13 @@
             if (typeof syncRenderCameraState === "function") syncRenderCameraState();
         }
         ctrl?.update?.();
+        if (typeof document !== "undefined") {
+            const orthoBtn = document.getElementById("btn-camera-ortho");
+            if (orthoBtn) {
+                orthoBtn.classList.toggle("dock-btn--active", next);
+                orthoBtn.setAttribute("aria-pressed", String(next));
+            }
+        }
         if (typeof window.Poser3DRequestRender === "function") {
             window.Poser3DRequestRender("camera-ortho");
         }

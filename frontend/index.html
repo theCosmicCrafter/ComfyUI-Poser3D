@@ -363,6 +363,16 @@
                 <option value="top">Top</option>
                 <option value="bottom">Bottom</option>
             </select>
+            <button id="btn-camera-ortho" class="dock-btn" type="button" aria-pressed="false" title="Toggle orthographic / perspective camera" onclick="const st=window.Poser3DCameraViews?.getState?.();window.Poser3DCameraViews?.setOrthographic?.(!st?.orthographic);">Ortho</button>
+            <select id="pass-peek-select" class="res-dropdown" title="Live ControlNet pass split-wipe overlay inside the viewport" onchange="window.Poser3DStudioTools?.setPassPeek?.(this.value);">
+                <option value="off" selected>Peek: Off</option>
+                <option value="openpose">Peek: OpenPose</option>
+                <option value="depth">Peek: Depth</option>
+                <option value="lighting_shadow">Peek: Light+Shadow</option>
+                <option value="normal">Peek: Normal</option>
+                <option value="line_art">Peek: LineArt</option>
+                <option value="shaded_mesh">Peek: Shaded</option>
+            </select>
             <button id="btn-guide-thirds" class="dock-btn" type="button" title="Toggle Rule of Thirds composition guide" onclick="window.Poser3DViewportGuides?.toggleGuide?.('ruleOfThirds')">Thirds</button>
             <button id="btn-guide-gate" class="dock-btn" type="button" title="Toggle render framing gate overlay" onclick="window.Poser3DViewportGuides?.toggleGuide?.('framingGate')">Gate</button>
             <button id="btn-guide-centerlines" class="dock-btn" type="button" title="Toggle mannequin symmetry centerlines" onclick="window.Poser3DViewportGuides?.toggleGuide?.('mannequinCenterlines')">Axes</button>
@@ -393,6 +403,14 @@
                 <option value="3">3</option>
                 <option value="4">4</option>
             </select>
+            <button id="btn-drop-floor" class="dock-btn" type="button" title="Snap selected character or prop cleanly onto floor (y=0)" onclick="window.Poser3DStudioTools?.groundObject?.()">Drop Floor</button>
+            <select id="stage-preset-select" class="res-dropdown" title="Multi-character scene staging presets" onchange="if(this.value){window.Poser3DStudioTools?.applyStagePreset?.(this.value);this.value='';}">
+                <option value="">Stage ▾</option>
+                <option value="action_duel">Action Duel (2)</option>
+                <option value="back_to_back">Back-to-Back Duo (2)</option>
+                <option value="throne_council">Council / Seated (2)</option>
+                <option value="squad_wedge">Squad Wedge (3)</option>
+            </select>
         </div>
 
         <div class="dock-group">
@@ -409,7 +427,11 @@
                 <option value="dramatic_rim">Dramatic Rim</option>
                 <option value="soft_daylight">Soft Daylight</option>
                 <option value="noir_spotlight">Noir Spotlight</option>
+                <option value="golden_hour">Golden Hour</option>
+                <option value="cyberpunk_neon">Cyberpunk Neon</option>
+                <option value="moonlight_noir">Moonlight Noir</option>
             </select>
+            <button id="btn-light-gizmo" class="dock-btn" type="button" aria-pressed="false" title="Show 3D key-light & floor shadow direction gizmo" onclick="window.Poser3DStudioTools?.toggleLightGizmo?.()">Gizmo</button>
             <label class="dock-label" title="Key light horizontal angle">Az: <span id="light-az-val">34°</span>
                 <input type="range" id="light-azimuth" class="light-slider" min="-180" max="180" step="5" value="34" oninput="window.Poser3DLightingPresets?.setKeyDirection?.(this.value, undefined, {markDirty:false});" onchange="window.Poser3DLightingPresets?.setKeyDirection?.(this.value, undefined, {markDirty:true});">
             </label>
@@ -589,6 +611,7 @@
     <script src="modules/poseTransfer.js?v=0.6.4"></script>
     <script src="modules/viewportGuides.js?v=0.6.4"></script>
     <script src="modules/lightingPresets.js?v=0.6.4"></script>
+    <script src="modules/studioTools.js?v=0.6.4"></script>
     <script src="modules/smartImport.js?v=0.6.4"></script>
     <script src="skeletonRig.js?v=0.6.4"></script>
     <script src="lensCamera.js?v=0.6.4"></script>

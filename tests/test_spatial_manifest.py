@@ -169,6 +169,37 @@ class SpatialManifestTests(unittest.TestCase):
         self.assertIn("100mm telephoto lens perspective", hint)
         self.assertNotIn("Wide-angle establishing full-scene shot", hint)
 
+    def test_locked_render_camera_fov_and_orthographic_prompt_hint(self):
+        # Locked render camera overrides changed editor lens focal length
+        meta_locked = {
+            "camera": {"elevation": 5.0},
+            "lens": {"focal_length_mm": 24},
+            "render_camera": {"locked": True, "fov": 27.0},
+            "objects": [
+                {
+                    "is_character": True,
+                    "visible": True,
+                    "character_index": 1,
+                    "facing_label": "front view",
+                    "spatial": {"in_frame": True, "normalized_bbox": {"x0": 0.35, "y0": 0.25, "x1": 0.65, "y1": 0.75, "height": 0.5}},
+                }
+            ],
+        }
+        hint_locked = node_module.Poser3D.build_prompt_hint(meta_locked)
+        self.assertIn("50mm lens perspective", hint_locked)
+        self.assertNotIn("24mm", hint_locked)
+
+        # Orthographic mode omits perspective lens wording
+        meta_ortho = {
+            "camera": {"elevation": 5.0},
+            "camera_views": {"orthographic": True},
+            "lens": {"focal_length_mm": 35},
+            "objects": meta_locked["objects"],
+        }
+        hint_ortho = node_module.Poser3D.build_prompt_hint(meta_ortho)
+        self.assertIn("in orthographic projection", hint_ortho)
+        self.assertNotIn("lens perspective", hint_ortho)
+
 
 if __name__ == "__main__":
     unittest.main()

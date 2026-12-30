@@ -129,10 +129,19 @@ function buildPromptHint(camera, objects, rig, lens, lighting) {
             } else if (maxHeight > 0.90) {
                 shotLabel = "close-up / tight framing";
             }
-            const focalMm = Number(lens?.focal_length_mm);
-            const lensPart = Number.isFinite(focalMm) && focalMm > 0
-                ? ` at ${Math.round(focalMm)}mm ${focalMm <= 35 ? "wide-angle " : focalMm >= 80 ? "telephoto " : ""}lens perspective`
-                : "";
+            const isOrtho = Boolean(window.Poser3DCameraViews?.getState?.()?.orthographic || (typeof renderCamera !== "undefined" && renderCamera?.isOrthographicCamera));
+            let lensPart = "";
+            if (isOrtho) {
+                lensPart = " in orthographic projection";
+            } else {
+                let focalMm = Number(lens?.focal_length_mm);
+                if (typeof renderCameraLocked !== "undefined" && renderCameraLocked && typeof renderCamera !== "undefined" && Number.isFinite(renderCamera?.fov) && renderCamera.fov >= 1 && renderCamera.fov <= 170) {
+                    focalMm = 12.0 / Math.tan(THREE.MathUtils.degToRad(renderCamera.fov) * 0.5);
+                }
+                if (Number.isFinite(focalMm) && focalMm > 0) {
+                    lensPart = ` at ${Math.round(focalMm)}mm ${focalMm <= 35 ? "wide-angle " : focalMm >= 80 ? "telephoto " : ""}lens perspective`;
+                }
+            }
             parts.push(`Framing guidance: ${shotLabel}${lensPart}; preserve this exact camera distance and margins without zooming in or recropping.`);
         }
 
