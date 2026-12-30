@@ -613,7 +613,7 @@
         cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     }
 
-    function setOrthographic(enabled) {
+    function setOrthographic(enabled, options = {}) {
         const cam = getCamera();
         const ctrl = getControls();
         const prevOrtho = cameraState.orthographic;
@@ -675,6 +675,9 @@
                 orthoBtn.classList.toggle("dock-btn--active", next);
                 orthoBtn.setAttribute("aria-pressed", String(next));
             }
+        }
+        if (options.markDirty !== false && typeof markSceneDirty === "function") {
+            markSceneDirty();
         }
         if (typeof window.Poser3DRequestRender === "function") {
             window.Poser3DRequestRender("camera-ortho");

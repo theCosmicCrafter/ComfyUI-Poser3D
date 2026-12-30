@@ -679,7 +679,7 @@ function restoreSceneState(sceneData) {
             : { orthographic: false, rollDeg: 0, locked: false };
         const curViews = window.Poser3DCameraViews.getState?.() || {};
         if (typeof cv.orthographic === "boolean" && cv.orthographic !== curViews.orthographic) {
-            window.Poser3DCameraViews.setOrthographic?.(cv.orthographic);
+            window.Poser3DCameraViews.setOrthographic?.(cv.orthographic, { markDirty: false });
         }
         if (Number.isFinite(Number(cv.rollDeg)) && Math.abs(Number(cv.rollDeg) - Number(curViews.rollDeg || 0)) > 1e-4) {
             window.Poser3DCameraViews.setRollDegrees?.(cv.rollDeg);
@@ -864,7 +864,7 @@ let activeRestoreTimer = null;
 let activeReconcileTimer = null;
 window.Poser3DIsRestoring = function () { return workflowRestoreInProgress; };
 
-function beginSceneRestore(sceneData) {
+function beginSceneRestore(sceneData, options = {}) {
     invalidatePendingWorkflowAssetLoads();
     if (activeRestoreTimer) {
         clearInterval(activeRestoreTimer);
@@ -874,13 +874,14 @@ function beginSceneRestore(sceneData) {
         clearTimeout(activeReconcileTimer);
         activeReconcileTimer = null;
     }
+    const shouldMarkDirty = options.markDirty !== false;
     workflowRestoreInProgress = true;
     const finishRestore = (ok) => {
         workflowRestoreInProgress = false;
         try {
             window.parent?.postMessage?.({ type: "poser3d:restore_complete", ok: Boolean(ok) }, "*");
         } catch { /* standalone tab */ }
-        if (ok) markSceneDirty();
+        if (ok && shouldMarkDirty) markSceneDirty();
     };
     let attempts = 0;
     const tryRestore = () => {
@@ -903,7 +904,7 @@ function beginSceneRestore(sceneData) {
                 } catch (err) { console.warn("3D Poser final scene reconcile failed:", err); }
                 finishRestore(true);
             }, 600);
-            markSceneDirty();
+            if (shouldMarkDirty) markSceneDirty();
             showStatus("Workflow pose restored.");
         } else if (attempts >= 30) {
             clearInterval(activeRestoreTimer);

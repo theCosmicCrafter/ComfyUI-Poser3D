@@ -3985,6 +3985,10 @@
         } else {
             panel.classList.remove("active");
         }
+        var posesHeaderBtn = document.getElementById("btn-poses-toggle");
+        if (posesHeaderBtn) {
+            posesHeaderBtn.setAttribute("aria-pressed", String(panel.classList.contains("active") && !panel.classList.contains("plp-user-hidden")));
+        }
 
         var gList = document.getElementById("plp-group-list");
         var pList = document.getElementById("plp-pose-list");
@@ -4568,6 +4572,24 @@
         getLastBuiltinPoseValidation: function () { return lastBuiltinPoseValidation; },
         isVisible: function () { return isSkelVisualEnabled; },
         isActive: function () { return isSkeletonActive; },
+        isPoseLibraryOpen: function () {
+            var panel = document.getElementById("pose-library-panel");
+            return Boolean(panel && panel.classList.contains("active") && !panel.classList.contains("plp-user-hidden"));
+        },
+        setPoseLibraryOpen: function (open) {
+            var panel = document.getElementById("pose-library-panel");
+            var wantOpen = Boolean(open);
+            if (wantOpen) {
+                if (panel) panel.classList.remove("plp-user-hidden");
+                switchSkeletonTab("pose");
+            } else {
+                if (panel) panel.classList.add("plp-user-hidden");
+                if (currentSkeletonTab === "pose") switchSkeletonTab("bone");
+            }
+            var btn = document.getElementById("btn-poses-toggle");
+            if (btn) btn.setAttribute("aria-pressed", String(wantOpen && Boolean(panel && panel.classList.contains("active"))));
+            return Boolean(panel && panel.classList.contains("active") && !panel.classList.contains("plp-user-hidden"));
+        },
         getSelectedBoneName: function () { return selectedBone ? selectedBone.name : null; },
         getSelectedBoneNames: function () { return selectedBonesGroup.map(function (bone) { return bone.name; }); },
         getPoseMetadata: getPoseMetadata,

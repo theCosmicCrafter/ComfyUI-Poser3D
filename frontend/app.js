@@ -1758,6 +1758,13 @@ ensureNodeId(); // warm up as soon as the editor loads
 // POP-OUT SEPARATE BROWSER WINDOW SYNC
 // ============================================================
 const POSER3D_WINDOW_ID = `p3d_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+const POPOUT_SESSION_ID = (() => {
+    try {
+        return new URLSearchParams(window.location.search).get("session_id") || "";
+    } catch {
+        return "";
+    }
+})();
 const IS_POPOUT_WINDOW = (() => {
     try {
         const params = new URLSearchParams(window.location.search);
@@ -1769,76 +1776,126 @@ const IS_POPOUT_WINDOW = (() => {
 const poser3dSyncChannel = typeof BroadcastChannel === "function"
     ? new BroadcastChannel("poser3d-window-sync")
     : null;
+let linkedPopoutWindow = null;
+let linkedPopoutSessionId = "";
+let pendingPopoutHandoffScene = null;
 
 (() => {
     const btnPopout = document.getElementById("btn-popout-window");
     const popoutBadge = document.getElementById("popout-link-badge");
+    let popoutHandoffReceived = false;
+
+    const applyPopoutHandoff = (scene) => {
+        if (popoutHandoffReceived || !scene || typeof scene !== "object") return;
+        popoutHandoffReceived = true;
+        if (typeof beginSceneRestore === "function") {
+            beginSceneRestore(scene, { markDirty: false });
+        } else if (typeof restoreSceneState === "function") {
+            restoreSceneState(scene);
+        }
+        showStatus?.("Loaded scene from ComfyUI node");
+    };
+
     if (IS_POPOUT_WINDOW) {
         if (btnPopout) btnPopout.hidden = true;
         if (popoutBadge) {
             popoutBadge.hidden = false;
-            popoutBadge.textContent = POSER3D_NODE_ID ? `Linked · Node #${POSER3D_NODE_ID}` : "Standalone window";
+            popoutBadge.textContent = (POSER3D_NODE_ID && POPOUT_SESSION_ID)
+                ? `Linked · Node #${POSER3D_NODE_ID}`
+                : "Standalone window";
         }
-        const handoffKey = `poser3d_popout_handoff_${POSER3D_NODE_ID || "default"}`;
-        try {
-            const raw = localStorage.getItem(handoffKey);
-            if (raw) {
-                localStorage.removeItem(handoffKey);
-                const parsed = JSON.parse(raw);
-                if (parsed?.scene && (!parsed.ts || Date.now() - parsed.ts < 60000)) {
-                    setTimeout(() => {
-                        if (typeof restoreSceneState === "function") {
-                            restoreSceneState(parsed.scene);
-                            showStatus?.("Loaded scene from ComfyUI node");
-                        }
-                    }, 350);
-                }
-            }
-        } catch (err) {
-            console.warn("3D Poser pop-out handoff restore skipped:", err);
+        if (POPOUT_SESSION_ID) {
+            const requestHandoff = () => {
+                if (popoutHandoffReceived) return;
+                const payload = {
+                    type: "poser3d:popout_ready",
+                    sender_id: POSER3D_WINDOW_ID,
+                    session_id: POPOUT_SESSION_ID,
+                    node_id: POSER3D_NODE_ID
+                };
+                poser3dSyncChannel?.postMessage(payload);
+                try {
+                    window.opener?.postMessage?.(payload, window.location.origin);
+                } catch { /* cross-origin or closed opener */ }
+            };
+            setTimeout(requestHandoff, 120);
+            setTimeout(requestHandoff, 450);
         }
     } else if (btnPopout) {
         btnPopout.addEventListener("click", async () => {
-            const nid = await ensureNodeId();
-            try {
-                const sceneSnapshot = typeof buildSceneMetadata === "function"
-                    ? buildSceneMetadata(nid, { includePortableAssets: true })
-                    : null;
-                if (sceneSnapshot) {
-                    localStorage.setItem(
-                        `poser3d_popout_handoff_${nid || "default"}`,
-                        JSON.stringify({ ts: Date.now(), scene: sceneSnapshot })
-                    );
-                }
-            } catch (err) {
-                console.warn("3D Poser pop-out handoff save skipped:", err);
+            if (linkedPopoutWindow && !linkedPopoutWindow.closed) {
+                linkedPopoutWindow.focus();
+                return;
             }
-            const url = `/poser3d_ui/index.html?node_id=${encodeURIComponent(nid || "")}&popout=1`;
-            const targetName = `poser3d_node_${nid || "default"}`;
+            const nid = await ensureNodeId();
+            linkedPopoutSessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            pendingPopoutHandoffScene = typeof buildSceneMetadata === "function"
+                ? buildSceneMetadata(nid, { includePortableAssets: true })
+                : null;
+            const url = `/poser3d_ui/index.html?node_id=${encodeURIComponent(nid || "")}&popout=1&session_id=${encodeURIComponent(linkedPopoutSessionId)}`;
+            const targetName = `poser3d_node_${linkedPopoutSessionId}`;
             const win = window.open(url, targetName);
-            if (!win && typeof showStatus === "function") {
+            if (win) {
+                linkedPopoutWindow = win;
+            } else if (typeof showStatus === "function") {
                 showStatus("Pop-up blocked — allow pop-ups or open /poser3d_ui/index.html directly.", "error");
             }
         });
     }
 
-    if (poser3dSyncChannel) {
-        poser3dSyncChannel.addEventListener("message", (event) => {
-            const msg = event.data;
-            if (!msg || msg.sender_id === POSER3D_WINDOW_ID) return;
-            if (!IS_POPOUT_WINDOW && msg.type === "poser3d:popout_sent") {
-                if (msg.node_id && POSER3D_NODE_ID && String(msg.node_id) !== String(POSER3D_NODE_ID)) return;
+    const handleSyncMessage = (msg, sourceWindow) => {
+        if (!msg || msg.sender_id === POSER3D_WINDOW_ID) return;
+        if (IS_POPOUT_WINDOW && POPOUT_SESSION_ID && msg.type === "poser3d:popout_handoff") {
+            if (msg.session_id === POPOUT_SESSION_ID) {
+                applyPopoutHandoff(msg.scene);
+            }
+            return;
+        }
+        if (!IS_POPOUT_WINDOW && linkedPopoutSessionId && msg.session_id === linkedPopoutSessionId) {
+            if (msg.type === "poser3d:popout_ready") {
+                if (pendingPopoutHandoffScene) {
+                    const reply = {
+                        type: "poser3d:popout_handoff",
+                        sender_id: POSER3D_WINDOW_ID,
+                        session_id: linkedPopoutSessionId,
+                        scene: pendingPopoutHandoffScene
+                    };
+                    poser3dSyncChannel?.postMessage(reply);
+                    try {
+                        sourceWindow?.postMessage?.(reply, window.location.origin);
+                    } catch { /* ignore */ }
+                }
+                return;
+            }
+            if (msg.type === "poser3d:popout_sent") {
                 sceneDirtySinceLastSync = false;
                 autoSyncQueued = false;
                 if (msg.scene && window.parent && window.parent !== window) {
                     window.parent.postMessage({ type: "poser3d:scene_state", scene: msg.scene }, "*");
                 }
-                if (msg.scene && typeof restoreSceneState === "function") {
+                if (msg.scene && typeof beginSceneRestore === "function") {
+                    beginSceneRestore(msg.scene, { markDirty: false });
+                } else if (msg.scene && typeof restoreSceneState === "function") {
                     restoreSceneState(msg.scene);
                 }
+                return;
             }
-        });
+            if (msg.type === "poser3d:trigger_queue") {
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: "poser3d:trigger_queue", node_id: POSER3D_NODE_ID }, "*");
+                }
+            }
+        }
+    };
+
+    if (poser3dSyncChannel) {
+        poser3dSyncChannel.addEventListener("message", (event) => handleSyncMessage(event.data, null));
     }
+    window.addEventListener("message", (event) => {
+        if (event.origin === window.location.origin && event.data?.type?.startsWith("poser3d:popout_")) {
+            handleSyncMessage(event.data, event.source);
+        }
+    });
 })();
 
 // ============================================================
@@ -1894,10 +1951,11 @@ async function sendMemoryToNode() {
         if (window.parent && window.parent !== window) {
             window.parent.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
         }
-        if (IS_POPOUT_WINDOW && poser3dSyncChannel) {
+        if (IS_POPOUT_WINDOW && POPOUT_SESSION_ID && poser3dSyncChannel) {
             poser3dSyncChannel.postMessage({
                 type: "poser3d:popout_sent",
                 sender_id: POSER3D_WINDOW_ID,
+                session_id: POPOUT_SESSION_ID,
                 node_id: node_id,
                 scene: workflowSceneMetadata
             });
@@ -2039,15 +2097,18 @@ if (btnGenerate) {
             }
             const parentApp = window.parent?.comfyAPI?.app?.app
                 || window.parent?.app
+                || window.opener?.parent?.comfyAPI?.app?.app
+                || window.opener?.parent?.app
                 || window.opener?.comfyAPI?.app?.app
                 || window.opener?.app;
             if (parentApp?.queuePrompt) {
                 parentApp.queuePrompt(0, 1);
                 showStatus("Workflow queued!");
-            } else if (IS_POPOUT_WINDOW && poser3dSyncChannel) {
+            } else if (IS_POPOUT_WINDOW && POPOUT_SESSION_ID && poser3dSyncChannel) {
                 poser3dSyncChannel.postMessage({
                     type: "poser3d:trigger_queue",
                     sender_id: POSER3D_WINDOW_ID,
+                    session_id: POPOUT_SESSION_ID,
                     node_id: await ensureNodeId()
                 });
                 showStatus("Sent & queued in ComfyUI!");

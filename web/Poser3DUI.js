@@ -110,6 +110,10 @@ window.addEventListener("message", (event) => {
             clearNodeRestorePending(node);
             return;
         }
+        if (event.data.type === "poser3d:trigger_queue") {
+            app.queuePrompt?.(0, 1);
+            return;
+        }
         if (event.data.type === "poser3d:scene_state" && event.data.scene) {
             if (nodeRestorePending.has(node)) {
                 return;
@@ -128,15 +132,6 @@ window.addEventListener("message", (event) => {
 app.registerExtension({
     name: "Poser3D.3DViewer",
     async setup() {
-        if (typeof BroadcastChannel === "function" && !window.__poser3dBroadcastSyncBound) {
-            window.__poser3dBroadcastSyncBound = true;
-            const channel = new BroadcastChannel("poser3d-window-sync");
-            channel.addEventListener("message", (event) => {
-                if (event.data?.type === "poser3d:trigger_queue") {
-                    app.queuePrompt?.(0, 1);
-                }
-            });
-        }
         if (typeof app.queuePrompt === "function" && !app.__poser3dQueuePromptWrapped) {
             const origQueuePrompt = app.queuePrompt.bind(app);
             app.__poser3dQueuePromptWrapped = true;

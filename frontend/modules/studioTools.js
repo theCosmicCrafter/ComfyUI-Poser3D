@@ -498,13 +498,14 @@
         let chars = [];
         for (let i = 0; i < 45; i++) {
             const vis = typeof visibleSceneItems === "function" ? visibleSceneItems() : [];
-            chars = vis.filter((v) => v?.root && !v.root.userData?.poser3dPrimitive && !v.root.userData?.poser3dEnvironment);
+            chars = vis.filter((v) => v?.root && v.isPoserCharacter === true);
             if (chars.length >= spec.characterCount) break;
             await new Promise((r) => setTimeout(r, 200));
         }
 
         for (let idx = 0; idx < spec.characters.length && idx < chars.length; idx++) {
             const ch = chars[idx];
+            if (ch.locked) continue;
             const cfg = spec.characters[idx];
             ch.root.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
             ch.root.rotation.set(0, cfg.rotY || 0, 0);
@@ -592,7 +593,7 @@
         const posesBtn = document.getElementById("btn-poses-toggle");
         if (posePanel && (forceNarrowCheck || !posePanel.dataset.userToggled)) {
             posePanel.classList.toggle("plp-user-hidden", !wide);
-            if (posesBtn) posesBtn.setAttribute("aria-pressed", String(wide));
+            if (posesBtn) posesBtn.setAttribute("aria-pressed", String(wide && posePanel.classList.contains("active")));
         }
         syncDockReserve();
     }
@@ -627,8 +628,14 @@
         if (posesBtn) {
             posesBtn.addEventListener("click", () => {
                 const posePanel = document.getElementById("pose-library-panel");
+                if (posePanel) posePanel.dataset.userToggled = "1";
+                if (window.SkeletonRig?.setPoseLibraryOpen && window.SkeletonRig?.isPoseLibraryOpen) {
+                    const nextOpen = !window.SkeletonRig.isPoseLibraryOpen();
+                    window.SkeletonRig.setPoseLibraryOpen(nextOpen);
+                    posesBtn.setAttribute("aria-pressed", String(window.SkeletonRig.isPoseLibraryOpen()));
+                    return;
+                }
                 if (!posePanel) return;
-                posePanel.dataset.userToggled = "1";
                 const hidden = posePanel.classList.toggle("plp-user-hidden");
                 posesBtn.setAttribute("aria-pressed", String(!hidden));
             });

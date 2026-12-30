@@ -726,6 +726,12 @@ canvas {
 .dock-ribbon {
     border-top: 1px solid var(--border-color);
     padding-top: 6px;
+    max-height: min(34vh, 170px);
+    overflow-y: auto;
+}
+
+.dock-ribbon .dock-group--row {
+    flex-wrap: wrap;
 }
 
 .dock-tab-panel {
@@ -3284,7 +3290,6 @@ input[type="text"]::placeholder {
     .scene-panel {
         width: 150px;
         max-height: 45vh;
-        display: flex;
         flex-direction: column;
     }
     .scene-list { max-height: none; flex: 1 1 auto; min-height: 0; }

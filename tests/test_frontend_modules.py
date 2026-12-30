@@ -361,17 +361,22 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn('id="btn-popout-window"', html)
         self.assertIn('id="popout-link-badge"', html)
         self.assertIn("Pop Out ↗", html)
-        self.assertIn("poser3d-window-sync", app_js)
+        self.assertIn("poser3d-window-sync", html if False else app_js)
+        self.assertIn("POPOUT_SESSION_ID", app_js)
+        self.assertIn("linkedPopoutWindow", app_js)
+        self.assertIn("poser3d:popout_ready", app_js)
+        self.assertIn("poser3d:popout_handoff", app_js)
         self.assertIn("poser3d:popout_sent", app_js)
         self.assertIn("poser3d:trigger_queue", app_js)
-        self.assertIn("poser3d-window-sync", ext_js)
         self.assertIn("poser3d:trigger_queue", ext_js)
+        self.assertNotIn('new BroadcastChannel("poser3d-window-sync")', ext_js)
 
     def test_studio_ui_redesign_tabbed_dock_and_accordions(self):
         html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
         css = (FRONTEND_DIR / "style.css").read_text(encoding="utf-8")
         st = (FRONTEND_DIR / "modules" / "studioTools.js").read_text(encoding="utf-8")
         rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
 
         self.assertIn('id="btn-poses-toggle"', html)
         self.assertIn('data-dock-tab="scene"', html)
@@ -380,9 +385,14 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn('data-dock-tab="backdrop"', html)
         self.assertIn('class="scene-accordion"', html)
         self.assertIn('class="plp-accordion"', rig)
+        self.assertIn("setPoseLibraryOpen:", rig)
+        self.assertIn("v.isPoserCharacter === true", st)
+        self.assertIn("if (ch.locked) continue;", st)
         self.assertIn("setActiveDockTab", st)
         self.assertIn("syncDockReserve", st)
+        self.assertIn("function setOrthographic(enabled, options = {})", lp)
         self.assertIn("left: 50%;", css)
+        self.assertIn(".dock-ribbon .dock-group--row", css)
 
 
 if __name__ == "__main__":
