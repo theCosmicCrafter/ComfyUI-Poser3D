@@ -110,6 +110,10 @@ window.addEventListener("message", (event) => {
             clearNodeRestorePending(node);
             return;
         }
+        if (event.data.type === "poser3d:trigger_queue") {
+            app.queuePrompt?.(0, 1);
+            return;
+        }
         if (event.data.type === "poser3d:scene_state" && event.data.scene) {
             if (nodeRestorePending.has(node)) {
                 return;

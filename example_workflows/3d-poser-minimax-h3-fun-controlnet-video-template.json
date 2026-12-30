@@ -1,15 +1,15 @@
 {
   "id": "4e9f2d18-7c33-4a91-8b42-1f6d9e0c5b30",
   "revision": 0,
-  "last_node_id": 22,
+  "last_node_id": 23,
   "last_link_id": 29,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -92,12 +92,12 @@
       "id": 2,
       "type": "Poser3DSequenceBatch",
       "pos": [
-        792,
-        18
+        800,
+        20
       ],
       "size": [
-        340,
-        220
+        340.0,
+        220.0
       ],
       "flags": {},
       "order": 1,
@@ -209,12 +209,12 @@
       "id": 3,
       "type": "UNETLoader",
       "pos": [
-        18,
-        900
+        800,
+        288.0
       ],
       "size": [
-        340,
-        82
+        340.0,
+        120.0
       ],
       "flags": {},
       "order": 2,
@@ -262,12 +262,12 @@
       "id": 4,
       "type": "LoraLoaderModelOnly",
       "pos": [
-        390,
-        900
+        1244.0,
+        20
       ],
       "size": [
-        380,
-        82
+        380.0,
+        120.0
       ],
       "flags": {},
       "order": 3,
@@ -321,12 +321,12 @@
       "id": 5,
       "type": "CLIPLoader",
       "pos": [
-        18,
-        1020
+        800,
+        456.0
       ],
       "size": [
-        340,
-        106
+        340.0,
+        120.0
       ],
       "flags": {},
       "order": 4,
@@ -385,12 +385,12 @@
       "id": 6,
       "type": "VAELoader",
       "pos": [
-        18,
-        1164
+        800,
+        624.0
       ],
       "size": [
-        340,
-        58
+        340.0,
+        120.0
       ],
       "flags": {},
       "order": 5,
@@ -430,12 +430,12 @@
       "id": 7,
       "type": "VAELoader",
       "pos": [
-        390,
-        1164
+        800,
+        792.0
       ],
       "size": [
-        340,
-        58
+        340.0,
+        120.0
       ],
       "flags": {},
       "order": 6,
@@ -474,12 +474,12 @@
       "id": 8,
       "type": "ModelPatchLoader",
       "pos": [
-        390,
-        1020
+        800,
+        960.0
       ],
       "size": [
-        380,
-        58
+        380.0,
+        120.0
       ],
       "flags": {},
       "order": 7,
@@ -517,12 +517,12 @@
       "id": 9,
       "type": "LoadImage",
       "pos": [
-        792,
-        280
+        800,
+        1128.0
       ],
       "size": [
-        320,
-        260
+        320.0,
+        260.0
       ],
       "flags": {},
       "order": 8,
@@ -576,12 +576,12 @@
       "id": 10,
       "type": "MiniMaxH3FunControlNetApply",
       "pos": [
-        1188,
-        18
+        1688.0,
+        20
       ],
       "size": [
-        360,
-        230
+        360.0,
+        230.0
       ],
       "flags": {},
       "order": 9,
@@ -679,12 +679,12 @@
       "id": 11,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        792,
-        580
+        800,
+        1436.0
       ],
       "size": [
-        340,
-        150
+        340.0,
+        190.0
       ],
       "flags": {},
       "order": 10,
@@ -722,12 +722,12 @@
       "id": 12,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        760
+        1244.0,
+        188.0
       ],
       "size": [
-        340,
-        110
+        340.0,
+        120.0
       ],
       "flags": {},
       "order": 11,
@@ -784,12 +784,12 @@
       "id": 13,
       "type": "MiniMaxH3ReferenceToVideo",
       "pos": [
-        1188,
-        290
+        1688.0,
+        298.0
       ],
       "size": [
-        360,
-        240
+        360.0,
+        240.0
       ],
       "flags": {},
       "order": 12,
@@ -901,12 +901,12 @@
       "id": 14,
       "type": "BasicGuider",
       "pos": [
-        1600,
-        18
+        2112.0,
+        20
       ],
       "size": [
-        280,
-        90
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 13,
@@ -944,12 +944,12 @@
       "id": 15,
       "type": "BasicScheduler",
       "pos": [
-        1600,
-        140
+        2112.0,
+        188.0
       ],
       "size": [
-        280,
-        106
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 14,
@@ -1012,12 +1012,12 @@
       "id": 16,
       "type": "KSamplerSelect",
       "pos": [
-        1600,
-        290
+        800,
+        1674.0
       ],
       "size": [
-        280,
-        58
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 15,
@@ -1054,12 +1054,12 @@
       "id": 17,
       "type": "RandomNoise",
       "pos": [
-        1600,
-        390
+        800,
+        1842.0
       ],
       "size": [
-        280,
-        82
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 16,
@@ -1097,12 +1097,12 @@
       "id": 18,
       "type": "SamplerCustomAdvanced",
       "pos": [
-        1940,
-        18
+        2456.0,
+        20
       ],
       "size": [
-        280,
-        160
+        340.0,
+        220.0
       ],
       "flags": {},
       "order": 17,
@@ -1165,12 +1165,12 @@
       "id": 19,
       "type": "VAEDecode",
       "pos": [
-        1940,
-        220
+        2860.0,
+        20
       ],
       "size": [
-        240,
-        60
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 18,
@@ -1208,12 +1208,12 @@
       "id": 20,
       "type": "VAEDecodeAudio",
       "pos": [
-        1940,
-        320
+        2860.0,
+        188.0
       ],
       "size": [
-        240,
-        60
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 19,
@@ -1251,12 +1251,12 @@
       "id": 21,
       "type": "CreateVideo",
       "pos": [
-        2260,
-        18
+        3204.0,
+        20
       ],
       "size": [
-        280,
-        140
+        280.0,
+        140.0
       ],
       "flags": {},
       "order": 20,
@@ -1350,12 +1350,12 @@
       "id": 22,
       "type": "SaveVideo",
       "pos": [
-        2260,
-        200
+        3548.0,
+        20
       ],
       "size": [
-        320,
-        240
+        320.0,
+        240.0
       ],
       "flags": {},
       "order": 21,
@@ -1411,6 +1411,30 @@
         "Poser3D/MiniMaxH3_Ref2V_Video",
         "auto",
         "auto"
+      ]
+    },
+    {
+      "id": 23,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — MINIMAX H3 VIDEO SEQUENCE + FUN CONTROLNET\n\n1. Open the Timeline in 3D Poser, apply a Motion Preset or BVH mocap, and click Export Sequence.\n2. Load your character reference image (<Picture 1>) and queue the graph.\n3. Poser3DSequenceBatch streams all exported frames into MiniMaxH3FunControlNetApply.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],

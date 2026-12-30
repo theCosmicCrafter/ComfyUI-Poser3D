@@ -200,12 +200,55 @@
         };
     }
 
+    const FALLBACK_REGION_SLOTS = {
+        head_neck: ["Neck", "Head"],
+        torso: ["Spine", "Spine1", "Spine2"],
+        hips: ["Hips"],
+        left_arm: ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"],
+        right_arm: ["RightShoulder", "RightArm", "RightForeArm", "RightHand"],
+        left_hand: [
+            "LeftHandThumb1", "LeftHandThumb2", "LeftHandThumb3",
+            "LeftHandIndex1", "LeftHandIndex2", "LeftHandIndex3",
+            "LeftHandMiddle1", "LeftHandMiddle2", "LeftHandMiddle3",
+            "LeftHandRing1", "LeftHandRing2", "LeftHandRing3",
+            "LeftHandPinky1", "LeftHandPinky2", "LeftHandPinky3"
+        ],
+        right_hand: [
+            "RightHandThumb1", "RightHandThumb2", "RightHandThumb3",
+            "RightHandIndex1", "RightHandIndex2", "RightHandIndex3",
+            "RightHandMiddle1", "RightHandMiddle2", "RightHandMiddle3",
+            "RightHandRing1", "RightHandRing2", "RightHandRing3",
+            "RightHandPinky1", "RightHandPinky2", "RightHandPinky3"
+        ],
+        left_leg: ["LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase"],
+        right_leg: ["RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"]
+    };
+
+    function resolveAllowedSlots(regions) {
+        if (!regions) return null;
+        if (window.Poser3DPosePresets && typeof window.Poser3DPosePresets.slotsForRegions === "function") {
+            return window.Poser3DPosePresets.slotsForRegions(regions);
+        }
+        const ids = regions instanceof Set
+            ? Array.from(regions)
+            : (Array.isArray(regions) ? regions : [regions]);
+        if (ids.length === 0) return null;
+        const allowed = new Set();
+        ids.forEach((id) => {
+            const list = FALLBACK_REGION_SLOTS[id];
+            if (Array.isArray(list)) list.forEach((slot) => allowed.add(slot));
+        });
+        return allowed;
+    }
+
     function applyCanonicalPose(humanoidRig, canonical, options = {}) {
         if (!humanoidRig || typeof THREE === "undefined") return { ok: false, applied: 0, reason: "no-humanoid-rig" };
         const normalized = normalizeCanonicalPose(canonical);
         if (!normalized) return { ok: false, applied: 0, reason: "missing-canonical-slots" };
         const mirrored = options.mirrored === true;
         const strength = THREE.MathUtils.clamp(Number.isFinite(Number(options.strength)) ? Number(options.strength) : 1, 0, 1);
+        const allowedSlots = resolveAllowedSlots(options.regions);
+        const allowHipsOffset = !allowedSlots || allowedSlots.has("Hips");
         const useCharacterBasis = normalized.format !== FIGURESTUDIO_CANONICAL_FORMAT;
         const characterBasis = useCharacterBasis ? characterBasisQuaternion(humanoidRig) : new THREE.Quaternion();
         const characterBasisInverse = characterBasis.clone().invert();
@@ -213,6 +256,7 @@
 
         Object.entries(normalized.slots).forEach(([sourceSlot, quaternionArray]) => {
             const targetSlot = mirrored ? (mirrorSlot(sourceSlot) || sourceSlot) : sourceSlot;
+            if (allowedSlots && !allowedSlots.has(targetSlot)) return;
             const bone = humanoidRig.getBone(targetSlot);
             const rest = bone && humanoidRig.restPoseByUuid?.[bone.uuid];
             if (!bone || !rest) return;
@@ -235,7 +279,7 @@
 
         const hips = humanoidRig.getBone("Hips");
         const hipsRest = hips && humanoidRig.restPoseByUuid?.[hips.uuid];
-        if (applied > 0 && hips && hipsRest && Array.isArray(normalized.hips_offset)) {
+        if (allowHipsOffset && applied > 0 && hips && hipsRest && Array.isArray(normalized.hips_offset)) {
             let targetPosition;
             if (normalized.format === CANONICAL_FORMAT && normalized.hips_offset_space === "canonical-normalized") {
                 const canonicalOffset = new THREE.Vector3(

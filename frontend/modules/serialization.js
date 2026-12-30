@@ -36,11 +36,18 @@ function cameraMetadata() {
 
 function renderCameraMetadata() {
     syncRenderCameraState();
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(renderCamera.quaternion);
+    const elevation = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(-forward.y, -1, 1)));
     return {
         locked: renderCameraLocked,
         position: vectorMetadata(renderCamera.position),
         quaternion: quaternionMetadata(renderCamera.quaternion),
+        elevation: metadataNumber(elevation, 2),
         fov: metadataNumber(renderCamera.fov, 2),
+        zoom: metadataNumber(renderCamera.zoom || 1, 4),
+        ortho_half_height: renderCamera.isOrthographicCamera
+            ? metadataNumber(renderCamera.userData?.poser3dLockedOrthoHalfHeight || renderCamera.top || 0, 4)
+            : undefined,
         aspect: metadataNumber(renderCamera.aspect, 5)
     };
 }
@@ -50,6 +57,9 @@ function objectMetadata() {
         const bonePose = captureBonePose(item.root);
         const morphTargetState = window.Poser3DMorphTargets?.serializeState?.(item);
         const proportions = window.Poser3DProportions?.serialize?.(item);
+        const camFacingDeg = item.isPoserCharacter
+            ? (window.Poser3DFacing?.cameraYawDegrees ? window.Poser3DFacing.cameraYawDegrees(item, renderCamera) : objectYawDegrees(item))
+            : null;
         return {
             object_id: String(item.id),
             name: item.name,
@@ -66,8 +76,9 @@ function objectMetadata() {
             description: cleanObjectText(item.description, 240) || null,
             locked: item.locked === true,
             pose_label: item.isPoserCharacter ? (item.poseLabel || null) : null,
-            facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
-            facing_label: item.isPoserCharacter ? facingLabel(objectYawDegrees(item)) : null,
+            world_facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
+            facing_degrees: camFacingDeg,
+            facing_label: item.isPoserCharacter ? facingLabel(camFacingDeg) : null,
             visible: item.root.visible !== false,
             spatial: window.Poser3DControlPasses?.projectObjectSpatial?.(item, renderCamera, targetWidth, targetHeight) || undefined,
             material_mode: currentMaterialMode(),
@@ -87,7 +98,7 @@ function objectMetadata() {
     });
 }
 
-function buildPromptHint(camera, objects, rig, lens) {
+function buildPromptHint(camera, objects, rig, lens, lighting) {
     const parts = [
         "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references."
     ];
@@ -118,15 +129,98 @@ function buildPromptHint(camera, objects, rig, lens) {
             } else if (maxHeight > 0.90) {
                 shotLabel = "close-up / tight framing";
             }
-            const focalMm = Number(lens?.focal_length_mm);
-            const lensPart = Number.isFinite(focalMm) && focalMm > 0
-                ? ` at ${Math.round(focalMm)}mm ${focalMm <= 35 ? "wide-angle " : focalMm >= 80 ? "telephoto " : ""}lens perspective`
-                : "";
+            const isOrtho = Boolean(window.Poser3DCameraViews?.getState?.()?.orthographic || (typeof renderCamera !== "undefined" && renderCamera?.isOrthographicCamera));
+            let lensPart = "";
+            if (isOrtho) {
+                lensPart = " in orthographic projection";
+            } else {
+                let focalMm = Number(lens?.focal_length_mm);
+                if (typeof renderCameraLocked !== "undefined" && renderCameraLocked && typeof renderCamera !== "undefined" && Number.isFinite(renderCamera?.fov) && renderCamera.fov >= 1 && renderCamera.fov <= 170) {
+                    focalMm = 12.0 / Math.tan(THREE.MathUtils.degToRad(renderCamera.fov) * 0.5);
+                }
+                if (Number.isFinite(focalMm) && focalMm > 0) {
+                    lensPart = ` at ${Math.round(focalMm)}mm ${focalMm <= 35 ? "wide-angle " : focalMm >= 80 ? "telephoto " : ""}lens perspective`;
+                }
+            }
             parts.push(`Framing guidance: ${shotLabel}${lensPart}; preserve this exact camera distance and margins without zooming in or recropping.`);
         }
+
+        const viewParts = [];
+        const elev = Number(camera?.elevation);
+        if (Number.isFinite(elev)) {
+            if (elev >= 45) viewParts.push("steep overhead / bird's-eye camera angle");
+            else if (elev >= 18) viewParts.push("high-angle camera looking downward");
+            else if (elev <= -14) viewParts.push("low-angle camera looking upward");
+            else viewParts.push("eye-level camera angle");
+        }
+        const labels = visibleCharacters.map((object) => String(object.facing_label || "")).filter(Boolean);
+        const uniqueLabels = [...new Set(labels)];
+        if (uniqueLabels.length === 1) {
+            const shared = uniqueLabels[0];
+            if (shared === "back view") {
+                viewParts.push("viewed directly from behind (back of head, hair, shoulders, and back facing the camera; face turned away from camera)");
+            } else if (shared === "rear three-quarter view") {
+                viewParts.push("rear three-quarter angle viewed from behind and to the side (back of head and shoulders prominent; subject turned away from the camera, do not turn the subject to face forward)");
+            } else if (shared === "side view") {
+                viewParts.push("side profile angle viewed from the side");
+            } else if (shared === "three-quarter view") {
+                viewParts.push("front three-quarter angle");
+            }
+        }
+        if (viewParts.length > 0) {
+            parts.push(`Camera viewpoint: ${viewParts.join(", ")}.`);
+        }
     }
+
+    const inFrameBoxes = visibleObjects
+        .filter((object) => object.spatial?.in_frame !== false && object.spatial?.normalized_bbox)
+        .map((object) => object.spatial.normalized_bbox)
+        .filter((bbox) => Number.isFinite(bbox.x0) && Number.isFinite(bbox.x1) && Number.isFinite(bbox.y0) && Number.isFinite(bbox.y1));
+    if (inFrameBoxes.length > 0) {
+        const minX = Math.max(0, Math.min(...inFrameBoxes.map((b) => b.x0)));
+        const maxX = Math.min(1, Math.max(...inFrameBoxes.map((b) => b.x1)));
+        const minY = Math.max(0, Math.min(...inFrameBoxes.map((b) => b.y0)));
+        const maxY = Math.min(1, Math.max(...inFrameBoxes.map((b) => b.y1)));
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const placementParts = [];
+        if (cx < 0.40) placementParts.push("positioned on the left side of the frame, leaving open room space on the right; keep this exact off-center room layout without recentering");
+        else if (cx > 0.60) placementParts.push("positioned on the right side of the frame, leaving open room space on the left; keep this exact off-center room layout without recentering");
+        if (cy > 0.62) placementParts.push("placed in the lower portion of the frame with tall upper room space above");
+        else if (cy < 0.38) placementParts.push("placed in the upper portion of the frame with open floor space below");
+        if (placementParts.length > 0) {
+            parts.push(`Room placement: subject and scene elements ${placementParts.join(" and ")}.`);
+        }
+    }
+
     if (visibleObjects.length > visibleCharacters.length) {
         parts.push(visibleCharacters.length ? "Keep the controlled character arrangement in the same spatial relationship to the other scene objects." : "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects.");
+        const visibleProps = visibleObjects.filter((object) => !object.is_character);
+        const occludingProps = [];
+        visibleProps.forEach((prop) => {
+            const propNear = Number(prop.spatial?.depth_range?.near);
+            const pb = prop.spatial?.normalized_bbox;
+            if (!Number.isFinite(propNear) || !pb) return;
+            const occludesChar = visibleCharacters.some((char) => {
+                const charNear = Number(char.spatial?.depth_range?.near);
+                const cb = char.spatial?.normalized_bbox;
+                if (!Number.isFinite(charNear) || !cb) return false;
+                const overlaps = pb.x0 < cb.x1 && pb.x1 > cb.x0 && pb.y0 < cb.y1 && pb.y1 > cb.y0;
+                return overlaps && propNear < charNear - 0.05;
+            });
+            if (occludesChar) {
+                const label = prop.semantic_tag && prop.semantic_tag !== "object" ? prop.semantic_tag : (prop.name || "foreground prop");
+                if (!occludingProps.includes(label)) occludingProps.push(label);
+            }
+        });
+        if (occludingProps.length > 0) {
+            const joined = occludingProps.join(", ");
+            parts.push(`Occlusion guidance: foreground ${joined} stands closer to the camera and partially occludes the character behind/seated in it; keep the ${joined} in front rather than bringing hidden limbs forward.`);
+        }
+    }
+    const camRelLight = lighting?.camera_relative;
+    if (camRelLight?.light_label && camRelLight?.shadow_label) {
+        parts.push(`Lighting guidance: directional key light from the ${camRelLight.light_label}, casting grounded shadows toward the ${camRelLight.shadow_label}.`);
     }
     return parts.join("\n");
 }
@@ -153,9 +247,13 @@ function buildSceneMetadata(nodeId, options = {}) {
         },
         camera,
         render_camera: renderCameraMetadata(),
+        camera_views: window.Poser3DCameraViews?.getState?.() || null,
         lighting: {
             key_intensity: metadataNumber(dirLight.intensity, 3),
-            ambient_intensity: metadataNumber(ambientLight.intensity, 3)
+            ambient_intensity: metadataNumber(ambientLight.intensity, 3),
+            key_direction: window.Poser3DLightingPresets?.getKeyDirection?.() || null,
+            camera_relative: window.Poser3DLightingPresets?.cameraRelativeLighting?.(renderCamera) || null,
+            studio_preset: window.Poser3DLightingPresets?.serialize?.() || null
         },
         materials: {
             mode: currentMaterialMode(),
@@ -200,7 +298,11 @@ function buildSceneMetadata(nodeId, options = {}) {
         sequence_timeline: window.Poser3DSequenceTimeline?.serializeState?.() || null
     };
     if (includePortableAssets) metadata.assets = portableAssetsMetadata();
-    metadata.prompt_hint = buildPromptHint(camera, objects, rig, metadata.lens);
+    const renderCamMeta = metadata.render_camera;
+    const hintCamera = renderCamMeta?.locked && Number.isFinite(renderCamMeta.elevation)
+        ? { ...camera, elevation: renderCamMeta.elevation }
+        : camera;
+    metadata.prompt_hint = buildPromptHint(hintCamera, objects, rig, metadata.lens, metadata.lighting);
     return metadata;
 }
 
@@ -571,6 +673,30 @@ function restoreSceneState(sceneData) {
     }
 
     const light = sceneData.lighting || {};
+    if (window.Poser3DCameraViews) {
+        const cv = sceneData.camera_views && typeof sceneData.camera_views === "object"
+            ? sceneData.camera_views
+            : { orthographic: false, rollDeg: 0, locked: false };
+        const curViews = window.Poser3DCameraViews.getState?.() || {};
+        if (typeof cv.orthographic === "boolean" && cv.orthographic !== curViews.orthographic) {
+            window.Poser3DCameraViews.setOrthographic?.(cv.orthographic, { markDirty: false });
+        }
+        if (Number.isFinite(Number(cv.rollDeg)) && Math.abs(Number(cv.rollDeg) - Number(curViews.rollDeg || 0)) > 1e-4) {
+            window.Poser3DCameraViews.setRollDegrees?.(cv.rollDeg);
+        }
+        if (typeof cv.locked === "boolean" && cv.locked !== curViews.locked) {
+            window.Poser3DCameraViews.setLocked?.(cv.locked);
+        }
+    }
+    if (light.studio_preset && typeof light.studio_preset === "object") {
+        window.Poser3DLightingPresets?.restore?.(light.studio_preset, { markDirty: false });
+    } else {
+        window.Poser3DLightingPresets?.resetToDefaults?.();
+    }
+    const restoredKeyPosition = Boolean(light.studio_preset?.lights?.key?.position);
+    if (!restoredKeyPosition && light.key_direction && typeof light.key_direction === "object") {
+        window.Poser3DLightingPresets?.setKeyDirection?.(light.key_direction.azimuth, light.key_direction.elevation, { markDirty: false });
+    }
     if (Number.isFinite(light.key_intensity) && lightSlider) {
         lightSlider.value = light.key_intensity;
         dirLight.intensity = light.key_intensity;
@@ -593,6 +719,10 @@ function restoreSceneState(sceneData) {
         if (arrayIsVector(renderState.position)) renderCamera.position.fromArray(renderState.position.slice(0, 3));
         if (Array.isArray(renderState.quaternion) && renderState.quaternion.length >= 4) renderCamera.quaternion.fromArray(renderState.quaternion.slice(0, 4));
         if (Number.isFinite(renderState.fov)) renderCamera.fov = renderState.fov;
+        if (Number.isFinite(renderState.zoom) && renderState.zoom > 0) renderCamera.zoom = renderState.zoom;
+        if (renderState.locked === true && Number.isFinite(renderState.ortho_half_height) && renderState.ortho_half_height > 0 && renderCamera.userData) {
+            renderCamera.userData.poser3dLockedOrthoHalfHeight = renderState.ortho_half_height;
+        }
         renderCamera.aspect = targetWidth / targetHeight;
         renderCamera.updateProjectionMatrix();
         renderCamera.updateMatrixWorld(true);
@@ -734,7 +864,7 @@ let activeRestoreTimer = null;
 let activeReconcileTimer = null;
 window.Poser3DIsRestoring = function () { return workflowRestoreInProgress; };
 
-function beginSceneRestore(sceneData) {
+function beginSceneRestore(sceneData, options = {}) {
     invalidatePendingWorkflowAssetLoads();
     if (activeRestoreTimer) {
         clearInterval(activeRestoreTimer);
@@ -744,13 +874,14 @@ function beginSceneRestore(sceneData) {
         clearTimeout(activeReconcileTimer);
         activeReconcileTimer = null;
     }
+    const shouldMarkDirty = options.markDirty !== false;
     workflowRestoreInProgress = true;
     const finishRestore = (ok) => {
         workflowRestoreInProgress = false;
         try {
             window.parent?.postMessage?.({ type: "poser3d:restore_complete", ok: Boolean(ok) }, "*");
         } catch { /* standalone tab */ }
-        if (ok) markSceneDirty();
+        if (ok && shouldMarkDirty) markSceneDirty();
     };
     let attempts = 0;
     const tryRestore = () => {
@@ -773,7 +904,7 @@ function beginSceneRestore(sceneData) {
                 } catch (err) { console.warn("3D Poser final scene reconcile failed:", err); }
                 finishRestore(true);
             }, 600);
-            markSceneDirty();
+            if (shouldMarkDirty) markSceneDirty();
             showStatus("Workflow pose restored.");
         } else if (attempts >= 30) {
             clearInterval(activeRestoreTimer);

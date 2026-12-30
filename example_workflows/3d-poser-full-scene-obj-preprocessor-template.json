@@ -1,15 +1,15 @@
 {
-  "id": "6b4d4f1a-5f2a-4c8d-b71d-8f9e4c3b2a10",
+  "id": "7c8e5a2b-41d0-4f9e-9b12-3e4f5a6b7c8d",
   "revision": 0,
-  "last_node_id": 16,
-  "last_link_id": 23,
+  "last_node_id": 22,
+  "last_link_id": 33,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -77,7 +77,8 @@
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
           "links": [
-            1
+            1,
+            24
           ]
         }
       ],
@@ -97,12 +98,12 @@
       "id": 2,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        792,
-        18
+        800,
+        20
       ],
       "size": [
-        340,
-        260
+        340.0,
+        260.0
       ],
       "flags": {},
       "order": 1,
@@ -126,17 +127,13 @@
           "localized_name": "openpose_image (primary pose control)",
           "name": "openpose_image (primary pose control)",
           "type": "IMAGE",
-          "links": [
-            5
-          ]
+          "links": []
         },
         {
           "localized_name": "depth_image (secondary volume cue)",
           "name": "depth_image (secondary volume cue)",
           "type": "IMAGE",
-          "links": [
-            9
-          ]
+          "links": []
         },
         {
           "localized_name": "normal_image (optional volume cue)",
@@ -189,12 +186,12 @@
       "id": 3,
       "type": "UNETLoader",
       "pos": [
-        18,
-        900
+        800,
+        328.0
       ],
       "size": [
-        320,
-        82
+        320.0,
+        120.0
       ],
       "flags": {},
       "order": 2,
@@ -246,12 +243,12 @@
       "id": 4,
       "type": "CLIPLoader",
       "pos": [
-        18,
-        1020
+        800,
+        496.0
       ],
       "size": [
-        320,
-        106
+        320.0,
+        120.0
       ],
       "flags": {},
       "order": 3,
@@ -316,12 +313,12 @@
       "id": 5,
       "type": "VAELoader",
       "pos": [
-        18,
-        1164
+        800,
+        664.0
       ],
       "size": [
-        320,
-        58
+        320.0,
+        120.0
       ],
       "flags": {},
       "order": 4,
@@ -345,7 +342,8 @@
           "links": [
             4,
             8,
-            22
+            22,
+            29
           ]
         }
       ],
@@ -363,12 +361,12 @@
       "id": 6,
       "type": "ModelPatchLoader",
       "pos": [
-        378,
-        900
+        800,
+        832.0
       ],
       "size": [
-        360,
-        58
+        360.0,
+        120.0
       ],
       "flags": {},
       "order": 5,
@@ -391,7 +389,8 @@
           "type": "MODEL_PATCH",
           "links": [
             3,
-            7
+            7,
+            28
           ]
         }
       ],
@@ -410,12 +409,12 @@
       "id": 7,
       "type": "ZImageFunControlnet",
       "pos": [
-        1188,
-        18
+        1224.0,
+        20
       ],
       "size": [
-        340,
-        210
+        340.0,
+        210.0
       ],
       "flags": {},
       "order": 6,
@@ -443,7 +442,7 @@
           "localized_name": "image",
           "name": "image",
           "type": "IMAGE",
-          "link": 5,
+          "link": 30,
           "shape": 7
         },
         {
@@ -505,26 +504,26 @@
       },
       "title": "ZImageFunControlnet (OpenPose Pose Control)",
       "widgets_values": [
-        0.85,
+        0.65,
         0.0,
-        1.0
+        0.8
       ],
       "widgets_values_named": {
-        "strength": 0.85,
+        "strength": 0.65,
         "start_percent": 0.0,
-        "end_percent": 1.0
+        "end_percent": 0.8
       }
     },
     {
       "id": 8,
       "type": "ZImageFunControlnet",
       "pos": [
-        1188,
-        270
+        1628.0,
+        20
       ],
       "size": [
-        340,
-        210
+        340.0,
+        210.0
       ],
       "flags": {},
       "order": 7,
@@ -552,7 +551,7 @@
           "localized_name": "image",
           "name": "image",
           "type": "IMAGE",
-          "link": 9,
+          "link": 25,
           "shape": 7
         },
         {
@@ -605,7 +604,7 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            17
+            27
           ]
         }
       ],
@@ -614,26 +613,26 @@
       },
       "title": "ZImageFunControlnet (Optional Scene Depth: 0.0 portrait / 0.35-0.45 scene)",
       "widgets_values": [
-        0.35,
+        0.45,
         0.0,
-        1.0
+        0.65
       ],
       "widgets_values_named": {
-        "strength": 0.35,
+        "strength": 0.45,
         "start_percent": 0.0,
-        "end_percent": 1.0
+        "end_percent": 0.65
       }
     },
     {
       "id": 9,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        792,
-        340
+        800,
+        1000.0
       ],
       "size": [
-        340,
-        150
+        340.0,
+        190.0
       ],
       "flags": {},
       "order": 8,
@@ -664,19 +663,19 @@
       },
       "title": "Scene / Character Prompt",
       "widgets_values": [
-        "Cinematic 35mm film photograph of a dark-skinned elf woman with glowing pale eyes, flowing black hair, gold hoop earrings, cream sleeveless high-slit tunic and dark teal sash inside a twilight stone courtyard colonnade with warm lantern light, full body, 50mm lens"
+        "Cinematic dark-fantasy sci-fi film still of the Obsidian War Council chamber, 35mm lens, dramatic rim lighting. On the left, a commanding armored warrior queen sits upright in a structured dark leather and blackened steel armchair, wearing matte obsidian and dark bronze ceremonial armor with flowing charcoal cloak, looking across the table. On the right, a standing tactical strategist in dark tailored military greatcoat leans slightly with one hand on hip and the other arm extended pointing over the table toward the map. Between them stands a heavy dark oak war table holding a detailed carved stone fortress relief miniature centerpiece on the right-center, an obsidian volcanic skull relic beside a dark metallic chalice goblet on the left-center. Behind the table, a dark industrial chamber features heavy metallic power conduit pipes arching overhead along the shadowed back wall, a dark wooden archive shelf on the far left, and a tall matte-black tripod cinema floor lamp casting warm tungsten rim light on the far right. Moody chiaroscuro lighting, rich film grain, photorealistic textures, deep obsidian and warm amber palette, 8k."
       ]
     },
     {
       "id": 10,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        530
+        1224.0,
+        278.0
       ],
       "size": [
-        340,
-        110
+        340.0,
+        120.0
       ],
       "flags": {},
       "order": 9,
@@ -733,12 +732,12 @@
       "id": 11,
       "type": "CLIPTextEncode",
       "pos": [
-        1188,
-        520
+        1628.0,
+        278.0
       ],
       "size": [
-        340,
-        140
+        340.0,
+        220.0
       ],
       "flags": {},
       "order": 10,
@@ -782,12 +781,12 @@
       "id": 12,
       "type": "CLIPTextEncode",
       "pos": [
-        1188,
-        700
+        1224.0,
+        446.0
       ],
       "size": [
-        340,
-        140
+        340.0,
+        220.0
       ],
       "flags": {},
       "order": 11,
@@ -831,12 +830,12 @@
       "id": 13,
       "type": "EmptySD3LatentImage",
       "pos": [
-        1188,
-        880
+        800,
+        1238.0
       ],
       "size": [
-        340,
-        106
+        340.0,
+        120.0
       ],
       "flags": {},
       "order": 12,
@@ -893,12 +892,12 @@
       "id": 14,
       "type": "KSampler",
       "pos": [
-        1584,
-        18
+        2436.0,
+        20
       ],
       "size": [
-        320,
-        262
+        340.0,
+        262.0
       ],
       "flags": {},
       "order": 13,
@@ -1010,12 +1009,12 @@
       "id": 15,
       "type": "VAEDecode",
       "pos": [
-        1584,
-        320
+        2840.0,
+        20
       ],
       "size": [
-        240,
-        60
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 14,
@@ -1053,12 +1052,12 @@
       "id": 16,
       "type": "SaveImage",
       "pos": [
-        1880,
-        18
+        3184.0,
+        20
       ],
       "size": [
-        320,
-        270
+        320.0,
+        270.0
       ],
       "flags": {},
       "order": 15,
@@ -1085,7 +1084,297 @@
         "Node name for S&R": "SaveImage"
       },
       "widgets_values": [
-        "Poser3D/ZImage_FunControl"
+        "poser3d_full_scene_obj"
+      ]
+    },
+    {
+      "id": 17,
+      "type": "Poser3DControlPreprocessor",
+      "pos": [
+        800,
+        1406.0
+      ],
+      "size": [
+        340.0,
+        270.0
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "link": 24
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "soft_edge_image (HED/SoftEdge 3D-shaped)",
+          "name": "soft_edge_image",
+          "type": "IMAGE",
+          "links": [
+            26,
+            31
+          ]
+        },
+        {
+          "localized_name": "shaped_depth_image",
+          "name": "shaped_depth_image",
+          "type": "IMAGE",
+          "links": [
+            25,
+            32
+          ]
+        },
+        {
+          "localized_name": "shaped_normal_image",
+          "name": "shaped_normal_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "semantic_seg_image (ADE20K)",
+          "name": "semantic_seg_image",
+          "type": "IMAGE",
+          "links": [
+            33
+          ]
+        },
+        {
+          "localized_name": "shading_ao_image (relight/tile)",
+          "name": "shading_ao_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "shaped_openpose_image",
+          "name": "shaped_openpose_image",
+          "type": "IMAGE",
+          "links": [
+            30
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DControlPreprocessor"
+      },
+      "title": "3D Poser | Control Preprocessor (SoftEdge + Depth)",
+      "widgets_values": [
+        0.5,
+        2.2,
+        0.72,
+        1.0,
+        "full_scene",
+        1.0,
+        "opengl_y_up",
+        "wall_and_floor",
+        true
+      ]
+    },
+    {
+      "id": 18,
+      "type": "ZImageFunControlnet",
+      "pos": [
+        2032.0,
+        20
+      ],
+      "size": [
+        340.0,
+        210.0
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 27
+        },
+        {
+          "localized_name": "model_patch",
+          "name": "model_patch",
+          "type": "MODEL_PATCH",
+          "link": 28
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 29
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "shape": 7,
+          "link": 26
+        },
+        {
+          "localized_name": "inpaint_image",
+          "name": "inpaint_image",
+          "type": "IMAGE",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "localized_name": "mask",
+          "name": "mask",
+          "type": "MASK",
+          "shape": 7,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            17
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ZImageFunControlnet"
+      },
+      "title": "ZImageFunControlnet (3D SoftEdge: Crisp Char / Soft Prop)",
+      "widgets_values": [
+        0.42,
+        0.0,
+        0.6
+      ]
+    },
+    {
+      "id": 19,
+      "type": "PreviewImage",
+      "pos": [
+        1224.0,
+        714.0
+      ],
+      "size": [
+        240.0,
+        240.0
+      ],
+      "flags": {},
+      "order": 25,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "title": "Preview: 3D SoftEdge (Char/Prop)",
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 31
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "PreviewImage",
+      "pos": [
+        1224.0,
+        1002.0
+      ],
+      "size": [
+        240.0,
+        240.0
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "title": "Preview: Shaped Depth (Frustum)",
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 32
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "PreviewImage",
+      "pos": [
+        1224.0,
+        1290.0
+      ],
+      "size": [
+        240.0,
+        240.0
+      ],
+      "flags": {},
+      "order": 28,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "title": "Preview: ADE20K Semantic Seg",
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 33
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — FULL-SCENE SHOWCASE (Z-IMAGE TURBO + CONTROL PREPROCESSOR)\n\n1. Pose 1-4 characters + built-in furniture or .obj/.glb props in 3D Poser.\n2. Edit the scene prompt (3D Poser's prompt_hint is concatenated automatically).\n3. Press Send + Run.\n\nModels (replaceable): IntoRealismZIT5.safetensors (UNET), uncensoredQwen34BLLMForZ_fp8.safetensors (lumina2 CLIP), ae.safetensors (VAE), Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2601-8steps.safetensors.\nTip: Keep soft_edge_image at 0.35-0.45 (end <= 0.65) to avoid white contour halos.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],
@@ -1123,14 +1412,6 @@
       "VAE"
     ],
     [
-      5,
-      2,
-      1,
-      7,
-      3,
-      "IMAGE"
-    ],
-    [
       6,
       7,
       0,
@@ -1153,14 +1434,6 @@
       8,
       2,
       "VAE"
-    ],
-    [
-      9,
-      2,
-      2,
-      8,
-      3,
-      "IMAGE"
     ],
     [
       10,
@@ -1220,7 +1493,7 @@
     ],
     [
       17,
-      8,
+      18,
       0,
       14,
       0,
@@ -1271,6 +1544,86 @@
       15,
       0,
       16,
+      0,
+      "IMAGE"
+    ],
+    [
+      24,
+      1,
+      6,
+      17,
+      0,
+      "POSER3D_CONTROL_PACK"
+    ],
+    [
+      25,
+      17,
+      1,
+      8,
+      3,
+      "IMAGE"
+    ],
+    [
+      27,
+      8,
+      0,
+      18,
+      0,
+      "MODEL"
+    ],
+    [
+      28,
+      6,
+      0,
+      18,
+      1,
+      "MODEL_PATCH"
+    ],
+    [
+      29,
+      5,
+      0,
+      18,
+      2,
+      "VAE"
+    ],
+    [
+      26,
+      17,
+      0,
+      18,
+      3,
+      "IMAGE"
+    ],
+    [
+      30,
+      17,
+      5,
+      7,
+      3,
+      "IMAGE"
+    ],
+    [
+      31,
+      17,
+      0,
+      19,
+      0,
+      "IMAGE"
+    ],
+    [
+      32,
+      17,
+      1,
+      20,
+      0,
+      "IMAGE"
+    ],
+    [
+      33,
+      17,
+      3,
+      21,
       0,
       "IMAGE"
     ]

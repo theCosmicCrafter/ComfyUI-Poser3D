@@ -22,7 +22,7 @@ from pathlib import Path
 from PIL import Image
 
 SEQUENCE_SCHEMA = "poser3d-sequence-pack/v1"
-ALLOWED_PASSES = ("openpose", "depth", "normal", "shaded_mesh", "line_art")
+ALLOWED_PASSES = ("openpose", "depth", "normal", "shaded_mesh", "line_art", "optical_flow")
 MAX_SEQUENCE_FRAMES = 2048
 MAX_FRAME_BASE64_CHARS = 24_000_000
 MAX_FRAME_PIXELS = 4096 * 4096

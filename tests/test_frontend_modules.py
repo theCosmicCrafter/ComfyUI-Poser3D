@@ -211,6 +211,190 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn('id="depth-floor-toggle"', html)
         self.assertIn("depth_floor:", ser)
 
+    def test_camera_relative_facing_occlusion_and_deduplicated_depth_shader(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+
+        self.assertEqual(
+            cp.count("function makeSceneFloorDepthMaterial("),
+            1,
+            "makeSceneFloorDepthMaterial must be defined exactly once",
+        )
+        self.assertIn("frustumFloorNear", cp)
+        self.assertIn("mix(0.06, 0.88, t)", cp)
+        self.assertIn("objectLabels[index] > 0", cp)
+        self.assertIn("renderOverlays", cp)
+
+        self.assertIn("function cameraRelativeYawDegrees(", app)
+        self.assertIn("cameraYawDegrees: cameraRelativeYawDegrees", app)
+        self.assertIn("window.Poser3DFacing?.cameraYawDegrees", ser)
+        self.assertIn("window.Poser3DFacing?.cameraYawDegrees", cp)
+
+        self.assertIn("const frontDot = forward.dot(toCam);", cp)
+        self.assertIn("const rightDot = lateral.dot(toCam);", cp)
+        self.assertIn("function isPointOccluded(", cp)
+        self.assertIn("occlusionCtx", cp)
+
+    def test_head_bone_orientation_foot_landmarks_and_optical_flow(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        seq = (FRONTEND_DIR / "modules" / "sequenceTimeline.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn("function computeBoneWorldDeltaQuat(", cp)
+        self.assertIn("function footKeypointsForSide(", cp)
+        self.assertIn("foot_keypoints_2d:", cp)
+        self.assertIn("function makeOpticalFlowMaterial(", cp)
+        self.assertIn("function captureMotionSnapshot(", cp)
+        self.assertIn("optical_flow:", cp)
+
+        self.assertIn('"optical_flow"', seq)
+        self.assertIn("captureMotionSnapshot", seq)
+        self.assertIn('id="seq-pass-optical_flow"', html)
+
+    def test_pr19_review_fixes_present_in_frontend_modules(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        si = (FRONTEND_DIR / "modules" / "smartImport.js").read_text(encoding="utf-8")
+
+        self.assertIn("flowGeom.index = null;", cp)
+        self.assertIn("flowGeom.attributes = { prevWorldPos: prevAttr };", cp)
+        self.assertIn("var solvedPos = b.position.clone();", rig)
+        self.assertIn("refreshHandPresets: refreshHandPresetSelect", rig)
+        self.assertIn("function getExistingLights()", lp)
+        self.assertIn("const lights = getExistingLights();", lp)
+        self.assertIn('if (schema !== "poser3d-scene/v1")', si)
+
+    def test_lighting_shadow_controls_and_pass_wired(self):
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn("function setKeyDirection(", lp)
+        self.assertIn("function cameraRelativeLighting(", lp)
+        self.assertIn("lighting_shadow:", cp)
+        self.assertIn("camera_relative:", ser)
+        self.assertIn('id="light-azimuth"', html)
+        self.assertIn('id="light-elevation"', html)
+
+    def test_lighting_shadow_exposure_normalization_and_storage_helper(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        app_js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        pp = (FRONTEND_DIR / "modules" / "photoPose.js").read_text(encoding="utf-8")
+
+        self.assertIn("savedLights.push({ light: obj, intensity: obj.intensity, castShadow: obj.castShadow });", cp)
+        self.assertIn("const dirScale = maxDir > 1.25 ? (1.25 / maxDir) : 1.0;", cp)
+        self.assertIn("new THREE.PlaneGeometry(120, 120)", cp)
+        self.assertIn("renderer.shadowMap.needsUpdate = true;", cp)
+        self.assertIn("scene.background = new THREE.Color(allLightsDisabled ? 0x000000 : 0x46464a);", cp)
+        self.assertIn("scene.background = prevBg;", cp)
+        self.assertIn("function poser3dStorageSet(key, value)", app_js)
+        self.assertIn("window.poser3dStorageSet = poser3dStorageSet;", app_js)
+        self.assertIn("renderCamera.isOrthographicCamera = !!camera.isOrthographicCamera;", app_js)
+        self.assertIn("renderCamera.updateProjectionMatrix = function () {", lp)
+        self.assertIn("Number(obj.intensity) > 0", lp)
+        self.assertIn("const horizKey = new THREE.Vector3(keyDirWorld.x, 0, keyDirWorld.z);", lp)
+        self.assertIn("setKeyDirection?.(this.value, undefined,", html)
+        self.assertIn("setKeyDirection?.(undefined, this.value,", html)
+        self.assertIn("const restoredKeyPosition = Boolean(light.studio_preset?.lights?.key?.position);", ser)
+        self.assertIn('document.getElementById("photo-adjust-panel")', pp)
+
+    def test_pr19_milestone1_hardening_guards_present(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        app_js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        pp = (FRONTEND_DIR / "modules" / "photoPose.js").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+
+        self.assertIn("captureBoneSnapshot:", rig)
+        self.assertIn("applyAdvancedHandState(side, customPreset)", rig)
+        self.assertIn('opt.value = "custom:" + n;', rig)
+        self.assertIn("var safeThumbCurl = [0, 1, 2].map(function (idx)", rig)
+        self.assertIn("isMatchingActiveTarget()", pp)
+        self.assertIn("poser3d:active-item-changed", pp)
+        self.assertIn("renderCamera.zoom = camera.zoom;", app_js)
+        self.assertIn("poser3dLockedOrthoHalfHeight", app_js)
+        self.assertIn("cam.isOrthographicCamera", app_js)
+        self.assertIn("camera.isOrthographicCamera", cp)
+        self.assertIn("isEffectivelyVisible(entry.light)", cp)
+        self.assertIn("isLightEffectivelyVisible(obj)", lp)
+        self.assertIn("setPlanViewEnabled(false", lp)
+        self.assertIn("ortho_half_height:", ser)
+
+    def test_studio_tools_and_devin_edge_cases_wired(self):
+        st = (FRONTEND_DIR / "modules" / "studioTools.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        tc = (FRONTEND_DIR / "modules" / "turntableCapture.js").read_text(encoding="utf-8")
+        app_js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+
+        for fn_name in ("setPassPeek", "setLightGizmoVisible", "groundObject", "groundAll", "applyStagePreset", "setExportHidden"):
+            self.assertIn(fn_name, st)
+        self.assertIn("golden_hour:", lp)
+        self.assertIn("cyberpunk_neon:", lp)
+        self.assertIn("moonlight_noir:", lp)
+        self.assertIn("poser3dOrthoTargetOverride", lp)
+        self.assertIn("domLight.target.getWorldPosition", lp)
+        self.assertIn("poser3dOrthoTargetOverride", tc)
+        self.assertIn("ortho_half_height:", app_js)
+        self.assertIn("if (!useBaseSnapshot)", rig)
+        self.assertIn("rawDef[idx]", rig)
+        self.assertIn('id="btn-camera-ortho"', html)
+        self.assertIn('id="pass-peek-select"', html)
+        self.assertIn('id="btn-drop-floor"', html)
+        self.assertIn('id="stage-preset-select"', html)
+        self.assertIn('id="btn-light-gizmo"', html)
+        self.assertIn('src="modules/studioTools.js?v=0.6.4"', html)
+
+    def test_popout_window_sync_and_notes_wired(self):
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        app_js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        ext_js = (FRONTEND_DIR.parent / "web" / "Poser3DUI.js").read_text(encoding="utf-8")
+
+        self.assertIn('id="btn-popout-window"', html)
+        self.assertIn('id="popout-link-badge"', html)
+        self.assertIn("Pop Out ↗", html)
+        self.assertIn("poser3d-window-sync", html if False else app_js)
+        self.assertIn("POPOUT_SESSION_ID", app_js)
+        self.assertIn("linkedPopoutWindow", app_js)
+        self.assertIn("poser3d:popout_ready", app_js)
+        self.assertIn("poser3d:popout_handoff", app_js)
+        self.assertIn("poser3d:popout_sent", app_js)
+        self.assertIn("poser3d_popout_session_", app_js)
+        self.assertIn("poser3d:trigger_queue", app_js)
+        self.assertIn("poser3d:trigger_queue", ext_js)
+        self.assertNotIn('new BroadcastChannel("poser3d-window-sync")', ext_js)
+
+    def test_studio_ui_redesign_tabbed_dock_and_accordions(self):
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        css = (FRONTEND_DIR / "style.css").read_text(encoding="utf-8")
+        st = (FRONTEND_DIR / "modules" / "studioTools.js").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+
+        self.assertIn('id="btn-poses-toggle"', html)
+        self.assertIn('data-dock-tab="scene"', html)
+        self.assertIn('data-dock-tab="camera"', html)
+        self.assertIn('data-dock-tab="light"', html)
+        self.assertIn('data-dock-tab="backdrop"', html)
+        self.assertIn('class="scene-accordion"', html)
+        self.assertIn('class="plp-accordion"', rig)
+        self.assertIn("setPoseLibraryOpen:", rig)
+        self.assertIn("v.isPoserCharacter === true", st)
+        self.assertIn("if (ch.locked) continue;", st)
+        self.assertIn("setActiveDockTab", st)
+        self.assertIn("syncDockReserve", st)
+        self.assertIn("function setOrthographic(enabled, options = {})", lp)
+        self.assertIn("left: 50%;", css)
+        self.assertIn(".dock-ribbon .dock-group--row", css)
+
 
 if __name__ == "__main__":
     unittest.main()

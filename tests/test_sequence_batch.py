@@ -147,6 +147,24 @@ class Poser3DSequenceBatchNodeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     Poser3DSequenceBatch.execute(pass_name="depth", node_id="seq_node")
 
+    def test_sequence_store_and_batch_support_optical_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SequenceStore(root_dir=tmp)
+            manifest = store.begin_session(
+                node_id="flow_node",
+                fps=24,
+                frame_count=2,
+                width=32,
+                height=32,
+                passes=["optical_flow"],
+                mode="keyframes",
+            )
+            sid = manifest["sequence_id"]
+            store.write_frame(sid, 0, {"optical_flow": _make_png_b64((0, 0, 0), (32, 32))})
+            store.write_frame(sid, 1, {"optical_flow": _make_png_b64((255, 64, 0), (32, 32))})
+            fin = store.finish_session(sid, node_id="flow_node")
+            self.assertEqual(fin["available_passes"], ["optical_flow"])
+
 
 if __name__ == "__main__":
     unittest.main()

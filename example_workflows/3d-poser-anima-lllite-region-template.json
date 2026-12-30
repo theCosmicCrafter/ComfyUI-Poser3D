@@ -1,15 +1,15 @@
 {
-  "id": "132e4c6f-7da8-4f7d-b3ea-3daf3a26ecf0",
+  "id": "07787a14-db1c-4ab0-a669-010b2d3f0e8a",
   "revision": 0,
-  "last_node_id": 19,
-  "last_link_id": 26,
+  "last_node_id": 16,
+  "last_link_id": 18,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -56,7 +56,7 @@
           "name": "prompt_hint",
           "type": "STRING",
           "links": [
-            8
+            5
           ]
         },
         {
@@ -64,7 +64,7 @@
           "name": "width",
           "type": "INT",
           "links": [
-            17
+            9
           ]
         },
         {
@@ -72,7 +72,7 @@
           "name": "height",
           "type": "INT",
           "links": [
-            18
+            10
           ]
         },
         {
@@ -80,7 +80,7 @@
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
           "links": [
-            26
+            18
           ]
         }
       ],
@@ -97,12 +97,12 @@
       "id": 2,
       "type": "UNETLoader",
       "pos": [
-        18,
-        900
+        800,
+        20
       ],
       "size": [
-        270,
-        82
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 1,
@@ -140,301 +140,26 @@
           ]
         }
       ],
-      "title": "MOSS Image SFT model",
+      "title": "Anima base model",
       "widgets_values": [
-        "moss_image_sft_int8_convrot.safetensors",
+        "anima_baseV10.safetensors",
         "default"
       ],
       "widgets_values_named": {
-        "unet_name": "moss_image_sft_int8_convrot.safetensors",
+        "unet_name": "anima_baseV10.safetensors",
         "weight_dtype": "default"
       }
     },
     {
       "id": 3,
-      "type": "LoraLoaderModelOnly",
-      "pos": [
-        396,
-        900
-      ],
-      "size": [
-        270,
-        82
-      ],
-      "flags": {},
-      "order": 8,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "LoraLoaderModelOnly"
-      },
-      "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 1
-        },
-        {
-          "localized_name": "lora_name",
-          "name": "lora_name",
-          "type": "COMBO",
-          "widget": {
-            "name": "lora_name"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "strength_model",
-          "name": "strength_model",
-          "type": "FLOAT",
-          "widget": {
-            "name": "strength_model"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
-          "links": [
-            2
-          ]
-        }
-      ],
-      "title": "MOSS color/depth control adapter",
-      "widgets_values": [
-        "MOSS Image\\moss-color-depth-control.safetensors",
-        1
-      ],
-      "widgets_values_named": {
-        "lora_name": "MOSS Image\\moss-color-depth-control.safetensors",
-        "strength_model": 1
-      }
-    },
-    {
-      "id": 4,
-      "type": "TemporalScoreRescaling",
-      "pos": [
-        396,
-        1044
-      ],
-      "size": [
-        313.5435546875,
-        82
-      ],
-      "flags": {},
-      "order": 11,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "TemporalScoreRescaling"
-      },
-      "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 2
-        },
-        {
-          "localized_name": "tsr_k",
-          "name": "tsr_k",
-          "type": "FLOAT",
-          "widget": {
-            "name": "tsr_k"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "tsr_sigma",
-          "name": "tsr_sigma",
-          "type": "FLOAT",
-          "widget": {
-            "name": "tsr_sigma"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "patched_model",
-          "name": "patched_model",
-          "type": "MODEL",
-          "links": [
-            3
-          ]
-        }
-      ],
-      "title": "MOSS temporal score rescaling",
-      "widgets_values": [
-        0.95,
-        1
-      ],
-      "widgets_values_named": {
-        "tsr_k": 0.95,
-        "tsr_sigma": 1
-      }
-    },
-    {
-      "id": 5,
-      "type": "ModelSamplingAuraFlow",
-      "pos": [
-        396,
-        1188
-      ],
-      "size": [
-        270,
-        82
-      ],
-      "flags": {},
-      "order": 13,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "ModelSamplingAuraFlow"
-      },
-      "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 3
-        },
-        {
-          "localized_name": "shift",
-          "name": "shift",
-          "type": "FLOAT",
-          "widget": {
-            "name": "shift"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "sampling",
-          "name": "sampling",
-          "shape": 7,
-          "type": "COMBO",
-          "widget": {
-            "name": "sampling"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
-          "links": [
-            4
-          ]
-        }
-      ],
-      "title": "MOSS sampling shift",
-      "widgets_values": [
-        5,
-        "flow"
-      ],
-      "widgets_values_named": {
-        "shift": 5,
-        "sampling": "flow"
-      }
-    },
-    {
-      "id": 6,
-      "type": "SkipLayerGuidanceDiTSimple",
-      "pos": [
-        396,
-        1314
-      ],
-      "size": [
-        295.4009765625,
-        130
-      ],
-      "flags": {},
-      "order": 15,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "SkipLayerGuidanceDiTSimple"
-      },
-      "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 4
-        },
-        {
-          "localized_name": "double_layers",
-          "name": "double_layers",
-          "type": "STRING",
-          "widget": {
-            "name": "double_layers"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "single_layers",
-          "name": "single_layers",
-          "type": "STRING",
-          "widget": {
-            "name": "single_layers"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "start_percent",
-          "name": "start_percent",
-          "type": "FLOAT",
-          "widget": {
-            "name": "start_percent"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "end_percent",
-          "name": "end_percent",
-          "type": "FLOAT",
-          "widget": {
-            "name": "end_percent"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
-          "links": [
-            19
-          ]
-        }
-      ],
-      "title": "MOSS skip-layer guidance",
-      "widgets_values": [
-        "",
-        "24",
-        0,
-        1
-      ],
-      "widgets_values_named": {
-        "double_layers": "",
-        "single_layers": "24",
-        "start_percent": 0,
-        "end_percent": 1
-      }
-    },
-    {
-      "id": 7,
       "type": "CLIPLoader",
       "pos": [
-        18,
-        1044
+        800,
+        486.0
       ],
       "size": [
-        270,
-        106
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 2,
@@ -478,33 +203,33 @@
           "name": "CLIP",
           "type": "CLIP",
           "links": [
-            9,
-            10
+            6,
+            7
           ]
         }
       ],
-      "title": "MOSS text encoder",
+      "title": "Anima text encoder",
       "widgets_values": [
-        "qwen3.5_9b_int8_convrot.safetensors",
-        "moss_image",
+        "qwen_3_06b_base.safetensors",
+        "stable_diffusion",
         "default"
       ],
       "widgets_values_named": {
-        "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
-        "type": "moss_image",
+        "clip_name": "qwen_3_06b_base.safetensors",
+        "type": "stable_diffusion",
         "device": "default"
       }
     },
     {
-      "id": 8,
+      "id": 4,
       "type": "VAELoader",
       "pos": [
-        18,
-        1170
+        800,
+        654.0
       ],
       "size": [
-        270,
-        58
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 3,
@@ -529,359 +254,99 @@
           "name": "VAE",
           "type": "VAE",
           "links": [
-            14,
-            24
+            16
           ]
         }
       ],
-      "title": "Flux 2/MOSS VAE",
+      "title": "Anima/Qwen VAE",
       "widgets_values": [
-        "flux2-vae_small.safetensors"
+        "qwen_image_vae.safetensors"
       ],
       "widgets_values_named": {
-        "vae_name": "flux2-vae_small.safetensors"
+        "vae_name": "qwen_image_vae.safetensors"
       }
     },
     {
-      "id": 9,
-      "type": "Poser3DRegionComposer",
+      "id": 5,
+      "type": "ModelPatchLoader",
       "pos": [
-        450,
-        324
+        800,
+        822.0
       ],
       "size": [
-        300.45703125,
-        142
-      ],
-      "flags": {},
-      "order": 7,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "Poser3DRegionComposer"
-      },
-      "inputs": [
-        {
-          "localized_name": "object_masks",
-          "name": "object_masks",
-          "type": "MASK",
-          "link": 5
-        },
-        {
-          "localized_name": "control_pack_json",
-          "name": "control_pack_json",
-          "type": "STRING",
-          "link": 6
-        },
-        {
-          "localized_name": "palette",
-          "name": "palette",
-          "type": "COMBO",
-          "widget": {
-            "name": "palette"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "later_objects_on_top",
-          "name": "later_objects_on_top",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "later_objects_on_top"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "region_image",
-          "name": "region_image",
-          "type": "IMAGE",
-          "links": [
-            15
-          ]
-        },
-        {
-          "localized_name": "combined_mask",
-          "name": "combined_mask",
-          "type": "MASK",
-          "links": null
-        },
-        {
-          "localized_name": "region_json",
-          "name": "region_json",
-          "type": "STRING",
-          "links": null
-        },
-        {
-          "localized_name": "object_count",
-          "name": "object_count",
-          "type": "INT",
-          "links": null
-        }
-      ],
-      "title": "3D Poser MOSS region map",
-      "widgets_values": [
-        "vivid",
-        true
-      ],
-      "widgets_values_named": {
-        "palette": "vivid",
-        "later_objects_on_top": true
-      }
-    },
-    {
-      "id": 10,
-      "type": "CLIPTextEncode",
-      "pos": [
-        1134,
-        720
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 12,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "CLIPTextEncode"
-      },
-      "inputs": [
-        {
-          "localized_name": "text",
-          "name": "text",
-          "type": "STRING",
-          "widget": {
-            "name": "text"
-          },
-          "link": 11
-        },
-        {
-          "localized_name": "clip",
-          "name": "clip",
-          "type": "CLIP",
-          "link": 9
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "CONDITIONING",
-          "name": "CONDITIONING",
-          "type": "CONDITIONING",
-          "links": [
-            12
-          ]
-        }
-      ],
-      "title": "Positive conditioning",
-      "widgets_values": [
-        ""
-      ],
-      "widgets_values_named": {
-        "text": ""
-      }
-    },
-    {
-      "id": 11,
-      "type": "CLIPTextEncode",
-      "pos": [
-        1134,
-        882
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 9,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "CLIPTextEncode"
-      },
-      "inputs": [
-        {
-          "localized_name": "text",
-          "name": "text",
-          "type": "STRING",
-          "widget": {
-            "name": "text"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "clip",
-          "name": "clip",
-          "type": "CLIP",
-          "link": 10
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "CONDITIONING",
-          "name": "CONDITIONING",
-          "type": "CONDITIONING",
-          "links": [
-            13
-          ]
-        }
-      ],
-      "title": "Negative conditioning",
-      "widgets_values": [
-        "mannequin, doll, articulated doll joints, exposed joint seams, robot, cyborg, exoskeleton, skeleton, exposed bones, anatomy diagram, medical illustration, control diagram, annotation, labels, border, frame, crop marks, watermark, text artifacts, broken anatomy, incorrect pose, extra limbs, missing limbs, bad hands, distorted perspective, low quality, blurry"
-      ],
-      "widgets_values_named": {
-        "text": "mannequin, doll, articulated doll joints, exposed joint seams, robot, cyborg, exoskeleton, skeleton, exposed bones, anatomy diagram, medical illustration, control diagram, annotation, labels, border, frame, crop marks, watermark, text artifacts, broken anatomy, incorrect pose, extra limbs, missing limbs, bad hands, distorted perspective, low quality, blurry"
-      }
-    },
-    {
-      "id": 12,
-      "type": "PrimitiveStringMultiline",
-      "pos": [
-        468,
-        684
-      ],
-      "size": [
-        400,
-        200
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 4,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "PrimitiveStringMultiline"
+        "Node name for S&R": "ModelPatchLoader"
       },
       "inputs": [
         {
-          "localized_name": "value",
-          "name": "value",
-          "type": "STRING",
+          "localized_name": "name",
+          "name": "name",
+          "type": "COMBO",
           "widget": {
-            "name": "value"
+            "name": "name"
           },
           "link": null
         }
       ],
       "outputs": [
         {
-          "localized_name": "STRING",
-          "name": "STRING",
-          "type": "STRING",
+          "localized_name": "MODEL_PATCH",
+          "name": "MODEL_PATCH",
+          "type": "MODEL_PATCH",
           "links": [
-            7
+            2
           ]
         }
       ],
-      "title": "Subject / style prompt",
+      "title": "Anima 3D pose adapter",
       "widgets_values": [
-        "full-body cinematic portrait of a real adult woman in the exact posed scene, transform the control mannequin completely into a natural human subject with skin, hair, facial features, hands, and simple dark clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, high quality, coherent anatomy"
+        "anima_3dpose_6200.safetensors"
       ],
       "widgets_values_named": {
-        "value": "full-body cinematic portrait of a real adult woman in the exact posed scene, transform the control mannequin completely into a natural human subject with skin, hair, facial features, hands, and simple dark clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, high quality, coherent anatomy"
+        "name": "anima_3dpose_6200.safetensors"
       }
     },
     {
-      "id": 13,
-      "type": "StringConcatenate",
+      "id": 6,
+      "type": "AnimaLLLiteApply",
       "pos": [
-        792,
-        684
+        1264.0,
+        288.0
       ],
       "size": [
-        400,
-        200
+        280.0,
+        166.0
       ],
       "flags": {},
-      "order": 10,
+      "order": 9,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "StringConcatenate"
+        "Node name for S&R": "AnimaLLLiteApply"
       },
       "inputs": [
         {
-          "localized_name": "string_a",
-          "name": "string_a",
-          "type": "STRING",
-          "widget": {
-            "name": "string_a"
-          },
-          "link": 7
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 1
         },
         {
-          "localized_name": "string_b",
-          "name": "string_b",
-          "type": "STRING",
-          "widget": {
-            "name": "string_b"
-          },
-          "link": 8
+          "localized_name": "model_patch",
+          "name": "model_patch",
+          "type": "MODEL_PATCH",
+          "link": 2
         },
         {
-          "localized_name": "delimiter",
-          "name": "delimiter",
-          "type": "STRING",
-          "widget": {
-            "name": "delimiter"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "STRING",
-          "name": "STRING",
-          "type": "STRING",
-          "links": [
-            11
-          ]
-        }
-      ],
-      "title": "Prompt + 3D Poser scene hint",
-      "widgets_values": [
-        "",
-        "",
-        "\n"
-      ],
-      "widgets_values_named": {
-        "string_a": "",
-        "string_b": "",
-        "delimiter": "\n"
-      }
-    },
-    {
-      "id": 14,
-      "type": "MOSSImageControl",
-      "pos": [
-        1512,
-        504
-      ],
-      "size": [
-        324.405859375,
-        186
-      ],
-      "flags": {},
-      "order": 14,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "MOSSImageControl"
-      },
-      "inputs": [
-        {
-          "localized_name": "positive",
-          "name": "positive",
-          "type": "CONDITIONING",
-          "link": 12
-        },
-        {
-          "localized_name": "negative",
-          "name": "negative",
-          "type": "CONDITIONING",
-          "link": 13
-        },
-        {
-          "localized_name": "vae",
-          "name": "vae",
-          "type": "VAE",
-          "link": 14
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 3
         },
         {
           "localized_name": "strength",
@@ -911,66 +376,269 @@
           "link": null
         },
         {
-          "localized_name": "color_map",
-          "name": "color_map",
+          "localized_name": "mask",
+          "name": "mask",
           "shape": 7,
-          "type": "IMAGE",
-          "link": 15
-        },
-        {
-          "localized_name": "depth_map",
-          "name": "depth_map",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": 16
+          "type": "MASK",
+          "link": null
         }
       ],
       "outputs": [
         {
-          "localized_name": "positive",
-          "name": "positive",
-          "type": "CONDITIONING",
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
           "links": [
-            20
-          ]
-        },
-        {
-          "localized_name": "negative",
-          "name": "negative",
-          "type": "CONDITIONING",
-          "links": [
-            21
+            11
           ]
         }
       ],
-      "title": "MOSS native color+depth control",
+      "title": "Apply exact shaded-mesh pose control",
       "widgets_values": [
         1,
         0,
-        0.6
+        1
       ],
       "widgets_values_named": {
         "strength": 1,
         "start_percent": 0,
-        "end_percent": 0.6
+        "end_percent": 1
       }
     },
     {
-      "id": 15,
-      "type": "EmptyFlux2LatentImage",
+      "id": 7,
+      "type": "CLIPTextEncode",
       "pos": [
-        1116,
-        1044
+        1728.0,
+        20
       ],
       "size": [
-        270,
-        106
+        400.0,
+        220.0
       ],
       "flags": {},
-      "order": 6,
+      "order": 11,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyFlux2LatentImage"
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 8
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "title": "Positive conditioning",
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "text": ""
+      }
+    },
+    {
+      "id": 8,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1264.0,
+        20
+      ],
+      "size": [
+        400.0,
+        220.0
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "title": "Negative conditioning",
+      "widgets_values": [
+        "mannequin, doll, articulated doll joints, exposed joint seams, robot, cyborg, exoskeleton, skeleton, exposed bones, anatomy diagram, medical illustration, control diagram, annotation, labels, border, frame, crop marks, watermark, text artifacts, broken anatomy, incorrect pose, extra limbs, missing limbs, bad hands, distorted perspective, low quality, blurry"
+      ],
+      "widgets_values_named": {
+        "text": "mannequin, doll, articulated doll joints, exposed joint seams, robot, cyborg, exoskeleton, skeleton, exposed bones, anatomy diagram, medical illustration, control diagram, annotation, labels, border, frame, crop marks, watermark, text artifacts, broken anatomy, incorrect pose, extra limbs, missing limbs, bad hands, distorted perspective, low quality, blurry"
+      }
+    },
+    {
+      "id": 9,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        800,
+        990.0
+      ],
+      "size": [
+        400.0,
+        200.0
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "Subject / style prompt",
+      "widgets_values": [
+        "full-body anime illustration of a young adult woman in the exact posed scene, transform the shaded control mannequin completely into a natural anime character with skin, hair, facial features, hands, and stylish clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, clean line art, high quality, coherent anatomy"
+      ],
+      "widgets_values_named": {
+        "value": "full-body anime illustration of a young adult woman in the exact posed scene, transform the shaded control mannequin completely into a natural anime character with skin, hair, facial features, hands, and stylish clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, clean line art, high quality, coherent anatomy"
+      }
+    },
+    {
+      "id": 10,
+      "type": "StringConcatenate",
+      "pos": [
+        1264.0,
+        502.0
+      ],
+      "size": [
+        400.0,
+        200.0
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StringConcatenate"
+      },
+      "inputs": [
+        {
+          "localized_name": "string_a",
+          "name": "string_a",
+          "type": "STRING",
+          "widget": {
+            "name": "string_a"
+          },
+          "link": 4
+        },
+        {
+          "localized_name": "string_b",
+          "name": "string_b",
+          "type": "STRING",
+          "widget": {
+            "name": "string_b"
+          },
+          "link": 5
+        },
+        {
+          "localized_name": "delimiter",
+          "name": "delimiter",
+          "type": "STRING",
+          "widget": {
+            "name": "delimiter"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "title": "Prompt + 3D Poser scene hint",
+      "widgets_values": [
+        "",
+        "",
+        "\n"
+      ],
+      "widgets_values_named": {
+        "string_a": "",
+        "string_b": "",
+        "delimiter": "\n"
+      }
+    },
+    {
+      "id": 11,
+      "type": "EmptyLatentImage",
+      "pos": [
+        800,
+        1238.0
+      ],
+      "size": [
+        280.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
       },
       "inputs": [
         {
@@ -980,7 +648,7 @@
           "widget": {
             "name": "width"
           },
-          "link": 17
+          "link": 9
         },
         {
           "localized_name": "height",
@@ -989,7 +657,7 @@
           "widget": {
             "name": "height"
           },
-          "link": 18
+          "link": 10
         },
         {
           "localized_name": "batch_size",
@@ -1007,7 +675,7 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            22
+            14
           ]
         }
       ],
@@ -1024,18 +692,18 @@
       }
     },
     {
-      "id": 16,
+      "id": 12,
       "type": "KSampler",
       "pos": [
-        1872,
-        612
+        2192.0,
+        20
       ],
       "size": [
-        270,
-        262
+        340.0,
+        262.0
       ],
       "flags": {},
-      "order": 16,
+      "order": 12,
       "mode": 0,
       "properties": {
         "Node name for S&R": "KSampler"
@@ -1045,7 +713,7 @@
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 19
+          "link": 11
         },
         {
           "localized_name": "seed",
@@ -1096,19 +764,19 @@
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 20
+          "link": 12
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 21
+          "link": 13
         },
         {
           "localized_name": "latent_image",
           "name": "latent_image",
           "type": "LATENT",
-          "link": 22
+          "link": 14
         },
         {
           "localized_name": "denoise",
@@ -1126,43 +794,43 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            23
+            15
           ]
         }
       ],
-      "title": "MOSS sampler",
+      "title": "Anima sampler",
       "widgets_values": [
         123456789,
         "randomize",
-        25,
-        2.5,
-        "er_sde",
+        30,
+        4,
+        "euler",
         "simple",
         1
       ],
       "widgets_values_named": {
         "seed": 123456789,
         "control_after_generate": "randomize",
-        "steps": 25,
-        "cfg": 2.5,
-        "sampler_name": "er_sde",
+        "steps": 30,
+        "cfg": 4,
+        "sampler_name": "euler",
         "scheduler": "simple",
         "denoise": 1
       }
     },
     {
-      "id": 17,
+      "id": 13,
       "type": "VAEDecode",
       "pos": [
-        2214,
-        612
+        2596.0,
+        20
       ],
       "size": [
-        140,
-        46
+        280.0,
+        120.0
       ],
       "flags": {},
-      "order": 17,
+      "order": 13,
       "mode": 0,
       "properties": {
         "Node name for S&R": "VAEDecode"
@@ -1172,13 +840,13 @@
           "localized_name": "samples",
           "name": "samples",
           "type": "LATENT",
-          "link": 23
+          "link": 15
         },
         {
           "localized_name": "vae",
           "name": "vae",
           "type": "VAE",
-          "link": 24
+          "link": 16
         }
       ],
       "outputs": [
@@ -1187,24 +855,24 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            25
+            17
           ]
         }
       ]
     },
     {
-      "id": 18,
+      "id": 14,
       "type": "SaveImage",
       "pos": [
-        2466,
-        612
+        2940.0,
+        20
       ],
       "size": [
-        270,
-        58
+        270.0,
+        240.0
       ],
       "flags": {},
-      "order": 5,
+      "order": 6,
       "mode": 0,
       "properties": {},
       "inputs": [
@@ -1212,7 +880,7 @@
           "localized_name": "images",
           "name": "images",
           "type": "IMAGE",
-          "link": 25
+          "link": 17
         },
         {
           "localized_name": "filename_prefix",
@@ -1233,22 +901,22 @@
         }
       ],
       "widgets_values": [
-        "3DPoser/moss_region_depth"
+        "3DPoser/anima_lllite_pose"
       ],
       "widgets_values_named": {
-        "filename_prefix": "3DPoser/moss_region_depth"
+        "filename_prefix": "3DPoser/anima_lllite_pose"
       }
     },
     {
-      "id": 19,
+      "id": 15,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        778,
-        38
+        800,
+        188.0
       ],
       "size": [
-        300,
-        250
+        340.0,
+        250.0
       ],
       "flags": {},
       "order": 1,
@@ -1261,7 +929,7 @@
           "localized_name": "control_pack",
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
-          "link": 26
+          "link": 18
         }
       ],
       "outputs": [
@@ -1269,7 +937,9 @@
           "localized_name": "shaded_mesh_image",
           "name": "shaded_mesh_image",
           "type": "IMAGE",
-          "links": null
+          "links": [
+            3
+          ]
         },
         {
           "localized_name": "openpose_image",
@@ -1281,9 +951,7 @@
           "localized_name": "depth_image",
           "name": "depth_image",
           "type": "IMAGE",
-          "links": [
-            16
-          ]
+          "links": null
         },
         {
           "localized_name": "normal_image",
@@ -1301,9 +969,7 @@
           "localized_name": "object_masks",
           "name": "object_masks",
           "type": "MASK",
-          "links": [
-            5
-          ]
+          "links": null
         },
         {
           "localized_name": "alpha_mask",
@@ -1321,10 +987,32 @@
           "localized_name": "control_pack_json",
           "name": "control_pack_json",
           "type": "STRING",
-          "links": [
-            6
-          ]
+          "links": null
         }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — ANIMA 3D-POSE LLLITE\n\n1. Pose your character(s) in 3D Poser and press Send + Run.\n2. Feeds bright shaded_mesh_image on black into anima_3dpose_6200 (30 steps, CFG 4, euler/simple).\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],
@@ -1333,207 +1021,143 @@
       1,
       2,
       0,
-      3,
+      6,
       0,
       "MODEL"
     ],
     [
       2,
-      3,
-      0,
-      4,
-      0,
-      "MODEL"
-    ],
-    [
-      3,
-      4,
-      0,
-      5,
-      0,
-      "MODEL"
-    ],
-    [
-      4,
       5,
       0,
       6,
-      0,
-      "MODEL"
-    ],
-    [
-      5,
-      19,
-      5,
-      9,
-      0,
-      "MASK"
-    ],
-    [
-      6,
-      19,
-      8,
-      9,
       1,
-      "STRING"
+      "MODEL_PATCH"
     ],
     [
-      7,
-      12,
-      0,
-      13,
-      0,
-      "STRING"
-    ],
-    [
-      8,
-      1,
       3,
-      13,
-      1,
-      "STRING"
+      15,
+      0,
+      6,
+      2,
+      "IMAGE"
     ],
     [
+      4,
       9,
-      7,
       0,
       10,
+      0,
+      "STRING"
+    ],
+    [
+      5,
+      1,
+      3,
+      10,
+      1,
+      "STRING"
+    ],
+    [
+      6,
+      3,
+      0,
+      7,
       1,
       "CLIP"
     ],
     [
-      10,
       7,
+      3,
       0,
-      11,
+      8,
       1,
       "CLIP"
     ],
     [
-      11,
-      13,
-      0,
+      8,
       10,
+      0,
+      7,
       0,
       "STRING"
     ],
     [
-      12,
-      10,
-      0,
-      14,
-      0,
-      "CONDITIONING"
-    ],
-    [
-      13,
-      11,
-      0,
-      14,
-      1,
-      "CONDITIONING"
-    ],
-    [
-      14,
-      8,
-      0,
-      14,
-      2,
-      "VAE"
-    ],
-    [
-      15,
       9,
-      0,
-      14,
-      6,
-      "IMAGE"
-    ],
-    [
-      16,
-      19,
-      2,
-      14,
-      7,
-      "IMAGE"
-    ],
-    [
-      17,
       1,
       4,
-      15,
+      11,
       0,
       "INT"
     ],
     [
-      18,
+      10,
       1,
       5,
-      15,
+      11,
       1,
       "INT"
     ],
     [
-      19,
+      11,
       6,
       0,
-      16,
+      12,
       0,
       "MODEL"
     ],
     [
-      20,
-      14,
+      12,
+      7,
       0,
-      16,
+      12,
       6,
       "CONDITIONING"
     ],
     [
-      21,
-      14,
-      1,
-      16,
+      13,
+      8,
+      0,
+      12,
       7,
       "CONDITIONING"
     ],
     [
-      22,
+      14,
+      11,
+      0,
+      12,
+      8,
+      "LATENT"
+    ],
+    [
       15,
+      12,
       0,
-      16,
-      8,
-      "LATENT"
-    ],
-    [
-      23,
-      16,
-      0,
-      17,
+      13,
       0,
       "LATENT"
     ],
     [
-      24,
-      8,
+      16,
+      4,
       0,
-      17,
+      13,
       1,
       "VAE"
     ],
     [
-      25,
       17,
+      13,
       0,
-      18,
+      14,
       0,
       "IMAGE"
     ],
     [
-      26,
+      18,
       1,
       6,
-      19,
+      15,
       0,
       "POSER3D_CONTROL_PACK"
     ]

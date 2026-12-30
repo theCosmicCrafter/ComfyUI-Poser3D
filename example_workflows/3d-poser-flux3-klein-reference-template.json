@@ -1,15 +1,15 @@
 {
-  "id": "07787a14-db1c-4ab0-a669-010b2d3f0e8a",
+  "id": "3e51fe8e-9e6e-42b6-a2bc-ebf194bb35e2",
   "revision": 0,
-  "last_node_id": 15,
-  "last_link_id": 18,
+  "last_node_id": 16,
+  "last_link_id": 20,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -37,7 +37,9 @@
           "localized_name": "pose_image",
           "name": "pose_image",
           "type": "IMAGE",
-          "links": null
+          "links": [
+            9
+          ]
         },
         {
           "localized_name": "background_image",
@@ -56,31 +58,27 @@
           "name": "prompt_hint",
           "type": "STRING",
           "links": [
-            5
+            2
           ]
         },
         {
           "localized_name": "width",
           "name": "width",
           "type": "INT",
-          "links": [
-            9
-          ]
+          "links": null
         },
         {
           "localized_name": "height",
           "name": "height",
           "type": "INT",
-          "links": [
-            10
-          ]
+          "links": null
         },
         {
           "localized_name": "control_pack",
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
           "links": [
-            18
+            20
           ]
         }
       ],
@@ -97,12 +95,12 @@
       "id": 2,
       "type": "UNETLoader",
       "pos": [
-        18,
-        900
+        800,
+        20
       ],
       "size": [
-        270,
-        82
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 1,
@@ -136,17 +134,17 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            1
+            10
           ]
         }
       ],
-      "title": "Anima base model",
+      "title": "Flux 3 Klein model",
       "widgets_values": [
-        "anima_baseV10.safetensors",
+        "flux3-image-klein-int8-convrot.safetensors",
         "default"
       ],
       "widgets_values_named": {
-        "unet_name": "anima_baseV10.safetensors",
+        "unet_name": "flux3-image-klein-int8-convrot.safetensors",
         "weight_dtype": "default"
       }
     },
@@ -154,12 +152,12 @@
       "id": 3,
       "type": "CLIPLoader",
       "pos": [
-        18,
-        1044
+        800,
+        486.0
       ],
       "size": [
-        270,
-        106
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 2,
@@ -203,20 +201,20 @@
           "name": "CLIP",
           "type": "CLIP",
           "links": [
-            6,
-            7
+            3,
+            4
           ]
         }
       ],
-      "title": "Anima text encoder",
+      "title": "Flux 3 text encoder",
       "widgets_values": [
-        "qwen_3_06b_base.safetensors",
-        "stable_diffusion",
+        "qwen3vl_4b_int8_convrot.safetensors",
+        "flux3",
         "default"
       ],
       "widgets_values_named": {
-        "clip_name": "qwen_3_06b_base.safetensors",
-        "type": "stable_diffusion",
+        "clip_name": "qwen3vl_4b_int8_convrot.safetensors",
+        "type": "flux3",
         "device": "default"
       }
     },
@@ -224,12 +222,12 @@
       "id": 4,
       "type": "VAELoader",
       "pos": [
-        18,
-        1170
+        800,
+        654.0
       ],
       "size": [
-        270,
-        58
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 3,
@@ -254,170 +252,32 @@
           "name": "VAE",
           "type": "VAE",
           "links": [
+            8,
             16
           ]
         }
       ],
-      "title": "Anima/Qwen VAE",
+      "title": "Flux 2 VAE",
       "widgets_values": [
-        "qwen_image_vae.safetensors"
+        "flux2-vae.safetensors"
       ],
       "widgets_values_named": {
-        "vae_name": "qwen_image_vae.safetensors"
+        "vae_name": "flux2-vae.safetensors"
       }
     },
     {
       "id": 5,
-      "type": "ModelPatchLoader",
+      "type": "CLIPTextEncode",
       "pos": [
-        432,
-        522
+        1728.0,
+        20
       ],
       "size": [
-        270,
-        58
-      ],
-      "flags": {},
-      "order": 4,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "ModelPatchLoader"
-      },
-      "inputs": [
-        {
-          "localized_name": "name",
-          "name": "name",
-          "type": "COMBO",
-          "widget": {
-            "name": "name"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "MODEL_PATCH",
-          "name": "MODEL_PATCH",
-          "type": "MODEL_PATCH",
-          "links": [
-            2
-          ]
-        }
-      ],
-      "title": "Anima 3D pose adapter",
-      "widgets_values": [
-        "anima_3dpose_6200.safetensors"
-      ],
-      "widgets_values_named": {
-        "name": "anima_3dpose_6200.safetensors"
-      }
-    },
-    {
-      "id": 6,
-      "type": "AnimaLLLiteApply",
-      "pos": [
-        792,
-        522
-      ],
-      "size": [
-        270,
-        166
+        400.0,
+        220.0
       ],
       "flags": {},
       "order": 9,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "AnimaLLLiteApply"
-      },
-      "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 1
-        },
-        {
-          "localized_name": "model_patch",
-          "name": "model_patch",
-          "type": "MODEL_PATCH",
-          "link": 2
-        },
-        {
-          "localized_name": "image",
-          "name": "image",
-          "type": "IMAGE",
-          "link": 3
-        },
-        {
-          "localized_name": "strength",
-          "name": "strength",
-          "type": "FLOAT",
-          "widget": {
-            "name": "strength"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "start_percent",
-          "name": "start_percent",
-          "type": "FLOAT",
-          "widget": {
-            "name": "start_percent"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "end_percent",
-          "name": "end_percent",
-          "type": "FLOAT",
-          "widget": {
-            "name": "end_percent"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "mask",
-          "name": "mask",
-          "shape": 7,
-          "type": "MASK",
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
-          "links": [
-            11
-          ]
-        }
-      ],
-      "title": "Apply exact shaded-mesh pose control",
-      "widgets_values": [
-        1,
-        0,
-        1
-      ],
-      "widgets_values_named": {
-        "strength": 1,
-        "start_percent": 0,
-        "end_percent": 1
-      }
-    },
-    {
-      "id": 7,
-      "type": "CLIPTextEncode",
-      "pos": [
-        1134,
-        720
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 11,
       "mode": 0,
       "properties": {
         "Node name for S&R": "CLIPTextEncode"
@@ -430,13 +290,13 @@
           "widget": {
             "name": "text"
           },
-          "link": 8
+          "link": 5
         },
         {
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 6
+          "link": 3
         }
       ],
       "outputs": [
@@ -445,7 +305,7 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            12
+            6
           ]
         }
       ],
@@ -458,18 +318,18 @@
       }
     },
     {
-      "id": 8,
+      "id": 6,
       "type": "CLIPTextEncode",
       "pos": [
-        1134,
-        882
+        1264.0,
+        188.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        220.0
       ],
       "flags": {},
-      "order": 8,
+      "order": 7,
       "mode": 0,
       "properties": {
         "Node name for S&R": "CLIPTextEncode"
@@ -488,7 +348,7 @@
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 7
+          "link": 4
         }
       ],
       "outputs": [
@@ -497,7 +357,7 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            13
+            7
           ]
         }
       ],
@@ -510,18 +370,18 @@
       }
     },
     {
-      "id": 9,
+      "id": 7,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        468,
-        702
+        800,
+        822.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
-      "order": 5,
+      "order": 4,
       "mode": 0,
       "properties": {
         "Node name for S&R": "PrimitiveStringMultiline"
@@ -543,31 +403,31 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            4
+            1
           ]
         }
       ],
       "title": "Subject / style prompt",
       "widgets_values": [
-        "full-body anime illustration of a young adult woman in the exact posed scene, transform the shaded control mannequin completely into a natural anime character with skin, hair, facial features, hands, and stylish clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, clean line art, high quality, coherent anatomy"
+        "full-body cinematic portrait of a real adult woman in the exact posed scene, transform the control mannequin completely into a natural human subject with skin, hair, facial features, hands, and simple dark clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, high quality, coherent anatomy"
       ],
       "widgets_values_named": {
-        "value": "full-body anime illustration of a young adult woman in the exact posed scene, transform the shaded control mannequin completely into a natural anime character with skin, hair, facial features, hands, and stylish clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, clean line art, high quality, coherent anatomy"
+        "value": "full-body cinematic portrait of a real adult woman in the exact posed scene, transform the control mannequin completely into a natural human subject with skin, hair, facial features, hands, and simple dark clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, high quality, coherent anatomy"
       }
     },
     {
-      "id": 10,
+      "id": 8,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        702
+        1264.0,
+        456.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
-      "order": 10,
+      "order": 8,
       "mode": 0,
       "properties": {
         "Node name for S&R": "StringConcatenate"
@@ -580,7 +440,7 @@
           "widget": {
             "name": "string_a"
           },
-          "link": 4
+          "link": 1
         },
         {
           "localized_name": "string_b",
@@ -589,7 +449,7 @@
           "widget": {
             "name": "string_b"
           },
-          "link": 5
+          "link": 2
         },
         {
           "localized_name": "delimiter",
@@ -607,7 +467,7 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            8
+            5
           ]
         }
       ],
@@ -624,86 +484,221 @@
       }
     },
     {
-      "id": 11,
-      "type": "EmptyLatentImage",
+      "id": 9,
+      "type": "StimmaFlux3References",
       "pos": [
-        1116,
-        1026
+        2192.0,
+        20
       ],
       "size": [
-        270,
-        106
+        280.0,
+        286.0
       ],
       "flags": {},
-      "order": 7,
+      "order": 10,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "StimmaFlux3References"
       },
       "inputs": [
         {
-          "localized_name": "width",
-          "name": "width",
-          "type": "INT",
-          "widget": {
-            "name": "width"
-          },
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 6
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 8
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "shape": 7,
+          "type": "CONDITIONING",
+          "link": 7
+        },
+        {
+          "localized_name": "image_1",
+          "name": "image_1",
+          "shape": 7,
+          "type": "IMAGE",
           "link": 9
         },
         {
-          "localized_name": "height",
-          "name": "height",
-          "type": "INT",
-          "widget": {
-            "name": "height"
-          },
+          "localized_name": "image_2",
+          "name": "image_2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "image_3",
+          "name": "image_3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "image_4",
+          "name": "image_4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "image_5",
+          "name": "image_5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "image_6",
+          "name": "image_6",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "image_7",
+          "name": "image_7",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "image_8",
+          "name": "image_8",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "image_9",
+          "name": "image_9",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "image_10",
+          "name": "image_10",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "reference_batch",
+          "name": "reference_batch",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            12
+          ]
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "links": [
+            13
+          ]
+        },
+        {
+          "localized_name": "edit_latent",
+          "name": "edit_latent",
+          "type": "LATENT",
+          "links": [
+            14
+          ]
+        },
+        {
+          "localized_name": "crop",
+          "name": "crop",
+          "type": "STIMMA_CROP",
+          "links": [
+            18
+          ]
+        }
+      ],
+      "title": "Flux 3 exact-scene reference"
+    },
+    {
+      "id": 10,
+      "type": "StimmaFlux3Sampling",
+      "pos": [
+        1264.0,
+        20
+      ],
+      "size": [
+        280.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StimmaFlux3Sampling"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
           "link": 10
         },
         {
-          "localized_name": "batch_size",
-          "name": "batch_size",
-          "type": "INT",
+          "localized_name": "alpha",
+          "name": "alpha",
+          "type": "FLOAT",
           "widget": {
-            "name": "batch_size"
+            "name": "alpha"
           },
           "link": null
         }
       ],
       "outputs": [
         {
-          "localized_name": "LATENT",
-          "name": "LATENT",
-          "type": "LATENT",
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
           "links": [
-            14
+            11
           ]
         }
       ],
-      "title": "Pose-sized latent",
+      "title": "Flux 3 sampling patch",
       "widgets_values": [
-        1024,
-        1024,
-        1
+        16
       ],
       "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
+        "alpha": 16
       }
     },
     {
-      "id": 12,
+      "id": 11,
       "type": "KSampler",
       "pos": [
-        1512,
-        684
+        2536.0,
+        20
       ],
       "size": [
-        270,
-        262
+        340.0,
+        262.0
       ],
       "flags": {},
-      "order": 12,
+      "order": 11,
       "mode": 0,
       "properties": {
         "Node name for S&R": "KSampler"
@@ -798,12 +793,12 @@
           ]
         }
       ],
-      "title": "Anima sampler",
+      "title": "Flux 3 sampler",
       "widgets_values": [
         123456789,
         "randomize",
-        30,
-        4,
+        16,
+        1,
         "euler",
         "simple",
         1
@@ -811,26 +806,26 @@
       "widgets_values_named": {
         "seed": 123456789,
         "control_after_generate": "randomize",
-        "steps": 30,
-        "cfg": 4,
+        "steps": 16,
+        "cfg": 1,
         "sampler_name": "euler",
         "scheduler": "simple",
         "denoise": 1
       }
     },
     {
-      "id": 13,
+      "id": 12,
       "type": "VAEDecode",
       "pos": [
-        1854,
-        684
+        2940.0,
+        20
       ],
       "size": [
-        140,
-        46
+        280.0,
+        120.0
       ],
       "flags": {},
-      "order": 13,
+      "order": 12,
       "mode": 0,
       "properties": {
         "Node name for S&R": "VAEDecode"
@@ -861,18 +856,62 @@
       ]
     },
     {
+      "id": 13,
+      "type": "StimmaCropToReference",
+      "pos": [
+        3284.0,
+        20
+      ],
+      "size": [
+        280.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "StimmaCropToReference"
+      },
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 17
+        },
+        {
+          "localized_name": "crop",
+          "name": "crop",
+          "shape": 7,
+          "type": "STIMMA_CROP",
+          "link": 18
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            19
+          ]
+        }
+      ],
+      "title": "Crop reference padding"
+    },
+    {
       "id": 14,
       "type": "SaveImage",
       "pos": [
-        2088,
-        684
+        3628.0,
+        20
       ],
       "size": [
-        270,
-        58
+        270.0,
+        240.0
       ],
       "flags": {},
-      "order": 6,
+      "order": 5,
       "mode": 0,
       "properties": {},
       "inputs": [
@@ -880,7 +919,7 @@
           "localized_name": "images",
           "name": "images",
           "type": "IMAGE",
-          "link": 17
+          "link": 19
         },
         {
           "localized_name": "filename_prefix",
@@ -901,22 +940,22 @@
         }
       ],
       "widgets_values": [
-        "3DPoser/anima_lllite_pose"
+        "3DPoser/flux3_klein_reference"
       ],
       "widgets_values_named": {
-        "filename_prefix": "3DPoser/anima_lllite_pose"
+        "filename_prefix": "3DPoser/flux3_klein_reference"
       }
     },
     {
       "id": 15,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        778,
-        38
+        800,
+        188.0
       ],
       "size": [
-        300,
-        250
+        340.0,
+        250.0
       ],
       "flags": {},
       "order": 1,
@@ -929,7 +968,7 @@
           "localized_name": "control_pack",
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
-          "link": 18
+          "link": 20
         }
       ],
       "outputs": [
@@ -937,9 +976,7 @@
           "localized_name": "shaded_mesh_image",
           "name": "shaded_mesh_image",
           "type": "IMAGE",
-          "links": [
-            3
-          ]
+          "links": null
         },
         {
           "localized_name": "openpose_image",
@@ -990,126 +1027,150 @@
           "links": null
         }
       ]
+    },
+    {
+      "id": 16,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — FLUX 3 KLEIN REFERENCE GUIDANCE\n\n1. Pose your scene in 3D Poser and press Send + Run.\n2. Uses pose_image as a composition/layout reference in StimmaFlux3References.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
+      ]
     }
   ],
   "links": [
     [
       1,
-      2,
+      7,
       0,
-      6,
+      8,
       0,
-      "MODEL"
+      "STRING"
     ],
     [
       2,
-      5,
-      0,
-      6,
       1,
-      "MODEL_PATCH"
+      3,
+      8,
+      1,
+      "STRING"
     ],
     [
       3,
-      15,
+      3,
+      0,
+      5,
+      1,
+      "CLIP"
+    ],
+    [
+      4,
+      3,
       0,
       6,
+      1,
+      "CLIP"
+    ],
+    [
+      5,
+      8,
+      0,
+      5,
+      0,
+      "STRING"
+    ],
+    [
+      6,
+      5,
+      0,
+      9,
+      0,
+      "CONDITIONING"
+    ],
+    [
+      7,
+      6,
+      0,
+      9,
       2,
+      "CONDITIONING"
+    ],
+    [
+      8,
+      4,
+      0,
+      9,
+      1,
+      "VAE"
+    ],
+    [
+      9,
+      1,
+      0,
+      9,
+      3,
       "IMAGE"
     ],
     [
-      4,
-      9,
+      10,
+      2,
       0,
       10,
       0,
-      "STRING"
-    ],
-    [
-      5,
-      1,
-      3,
-      10,
-      1,
-      "STRING"
-    ],
-    [
-      6,
-      3,
-      0,
-      7,
-      1,
-      "CLIP"
-    ],
-    [
-      7,
-      3,
-      0,
-      8,
-      1,
-      "CLIP"
-    ],
-    [
-      8,
-      10,
-      0,
-      7,
-      0,
-      "STRING"
-    ],
-    [
-      9,
-      1,
-      4,
-      11,
-      0,
-      "INT"
-    ],
-    [
-      10,
-      1,
-      5,
-      11,
-      1,
-      "INT"
+      "MODEL"
     ],
     [
       11,
-      6,
+      10,
       0,
-      12,
+      11,
       0,
       "MODEL"
     ],
     [
       12,
-      7,
+      9,
       0,
-      12,
+      11,
       6,
       "CONDITIONING"
     ],
     [
       13,
-      8,
-      0,
-      12,
+      9,
+      1,
+      11,
       7,
       "CONDITIONING"
     ],
     [
       14,
+      9,
+      2,
       11,
-      0,
-      12,
       8,
       "LATENT"
     ],
     [
       15,
-      12,
+      11,
       0,
-      13,
+      12,
       0,
       "LATENT"
     ],
@@ -1117,12 +1178,28 @@
       16,
       4,
       0,
-      13,
+      12,
       1,
       "VAE"
     ],
     [
       17,
+      12,
+      0,
+      13,
+      0,
+      "IMAGE"
+    ],
+    [
+      18,
+      9,
+      3,
+      13,
+      1,
+      "STIMMA_CROP"
+    ],
+    [
+      19,
       13,
       0,
       14,
@@ -1130,7 +1207,7 @@
       "IMAGE"
     ],
     [
-      18,
+      20,
       1,
       6,
       15,

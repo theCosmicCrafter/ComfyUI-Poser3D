@@ -75,6 +75,38 @@ class PromptHintTests(unittest.TestCase):
         self.assertIn("Preserve the arrangement, scale, orientation, and occlusions", hint)
         self.assertNotIn("human figure", hint)
 
+    def test_backend_prompt_hint_includes_camera_viewpoint_room_placement_and_occlusion(self):
+        hint = node_module.Poser3D.build_prompt_hint({
+            "camera": {"elevation": 24.0},
+            "objects": [
+                {
+                    "is_character": True,
+                    "character_index": 1,
+                    "visible": True,
+                    "facing_label": "rear three-quarter view",
+                    "spatial": {
+                        "in_frame": True,
+                        "normalized_bbox": {"x0": 0.08, "y0": 0.05, "x1": 0.62, "y1": 0.80},
+                        "depth_range": {"near": 6.82},
+                    },
+                },
+                {
+                    "is_character": False,
+                    "name": "Armchair Jesse",
+                    "semantic_tag": "seating",
+                    "visible": True,
+                    "spatial": {
+                        "in_frame": True,
+                        "normalized_bbox": {"x0": 0.02, "y0": 0.32, "x1": 0.60, "y1": 0.82},
+                        "depth_range": {"near": 6.61},
+                    },
+                },
+            ],
+        })
+        self.assertIn("Camera viewpoint: high-angle camera looking downward, rear three-quarter angle viewed from behind and to the side", hint)
+        self.assertIn("Room placement: subject and scene elements positioned on the left side of the frame", hint)
+        self.assertIn("Occlusion guidance: foreground seating stands closer to the camera", hint)
+
 
 class PoseControlSchemaTests(unittest.TestCase):
     def test_node_schemas_are_valid_and_renamed(self):

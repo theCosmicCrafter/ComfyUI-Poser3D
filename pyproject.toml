@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-poser3d"
-version = "0.3.0"
+version = "0.6.4"
 description = "Multi-character 3D posing and camera-aligned pose-control outputs for ComfyUI"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -27,7 +27,7 @@ dependencies = []
 PublisherId = "thecosmiccrafter"
 DisplayName = "3D Poser"
 Icon = ""
-includes = ["frontend", "assets", "web", "workflows", "docs"]
+includes = ["frontend", "assets", "web", "example_workflows", "docs"]
 
 [tool.ruff]
 line-length = 120

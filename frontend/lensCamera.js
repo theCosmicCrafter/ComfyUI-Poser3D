@@ -461,7 +461,7 @@
         function collapseForCompactViewport(event) {
             if (event.matches) panel.classList.add("lens-panel--collapsed");
         }
-        if (compactLensMedia.matches) {
+        if (compactLensMedia.matches || window.innerWidth <= 1920) {
             panel.classList.add("lens-panel--collapsed");
         }
         function watchCompactMedia(media) {

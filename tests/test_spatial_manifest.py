@@ -115,6 +115,91 @@ class SpatialManifestTests(unittest.TestCase):
         self.assertEqual(entry["description"], "test object metadata")
         self.assertIs(entry["locked"], True)
 
+    def test_flip_keypoint_frame_mirrors_foot_keypoints_2d(self):
+        frame = {
+            "people": [{
+                "pose_keypoints_2d": [2.0, 3.0, 1.0],
+                "foot_keypoints_2d": [1.0, 5.0, 1.0, 0.0, 0.0, 0.0],
+            }]
+        }
+        flipped = node_module.Poser3D.flip_keypoint_frame(frame, 10)
+        self.assertEqual(flipped["people"][0]["pose_keypoints_2d"], [7.0, 3.0, 1.0])
+        self.assertEqual(flipped["people"][0]["foot_keypoints_2d"], [8.0, 5.0, 1.0, 0.0, 0.0, 0.0])
+
+    def test_prompt_hint_uses_locked_render_camera_elevation(self):
+        meta = {
+            "camera": {"elevation": 55.0},
+            "render_camera": {"locked": True, "elevation": 2.0},
+            "objects": [{"is_character": True, "visible": True, "character_index": 1, "facing_label": "front view"}],
+        }
+        hint = node_module.Poser3D.build_prompt_hint(meta)
+        self.assertIn("eye-level camera angle", hint)
+        self.assertNotIn("overhead", hint)
+
+    def test_lighting_shadow_decodes_and_prompt_hint_includes_lighting_guidance(self):
+        meta = {
+            "camera": {"elevation": 10.0},
+            "lighting": {
+                "camera_relative": {
+                    "key_side": "front-left",
+                    "light_label": "upper front-left",
+                    "shadow_label": "rear-right",
+                }
+            },
+            "objects": [{"is_character": True, "visible": True, "character_index": 1, "facing_label": "front view"}],
+        }
+        hint = node_module.Poser3D.build_prompt_hint(meta)
+        self.assertIn("directional key light from the upper front-left, casting grounded shadows toward the rear-right", hint)
+
+    def test_flipped_prompt_hint_preserves_lens_focal_length_guidance(self):
+        meta = {
+            "camera": {"elevation": 5.0},
+            "lens": {"focal_length_mm": 100},
+            "objects": [
+                {
+                    "is_character": True,
+                    "visible": True,
+                    "character_index": 1,
+                    "facing_label": "front view",
+                    "spatial": {"in_frame": True, "normalized_bbox": {"x0": 0.35, "y0": 0.3, "x1": 0.65, "y1": 0.7, "height": 0.4}},
+                }
+            ],
+        }
+        hint = node_module.Poser3D.build_prompt_hint(meta)
+        self.assertIn("100mm telephoto lens perspective", hint)
+        self.assertNotIn("Wide-angle establishing full-scene shot", hint)
+
+    def test_locked_render_camera_fov_and_orthographic_prompt_hint(self):
+        # Locked render camera overrides changed editor lens focal length
+        meta_locked = {
+            "camera": {"elevation": 5.0},
+            "lens": {"focal_length_mm": 24},
+            "render_camera": {"locked": True, "fov": 27.0},
+            "objects": [
+                {
+                    "is_character": True,
+                    "visible": True,
+                    "character_index": 1,
+                    "facing_label": "front view",
+                    "spatial": {"in_frame": True, "normalized_bbox": {"x0": 0.35, "y0": 0.25, "x1": 0.65, "y1": 0.75, "height": 0.5}},
+                }
+            ],
+        }
+        hint_locked = node_module.Poser3D.build_prompt_hint(meta_locked)
+        self.assertIn("50mm lens perspective", hint_locked)
+        self.assertNotIn("24mm", hint_locked)
+
+        # Orthographic mode omits perspective lens wording
+        meta_ortho = {
+            "camera": {"elevation": 5.0},
+            "camera_views": {"orthographic": True},
+            "lens": {"focal_length_mm": 35},
+            "objects": meta_locked["objects"],
+        }
+        hint_ortho = node_module.Poser3D.build_prompt_hint(meta_ortho)
+        self.assertIn("in orthographic projection", hint_ortho)
+        self.assertNotIn("lens perspective", hint_ortho)
+
 
 if __name__ == "__main__":
     unittest.main()

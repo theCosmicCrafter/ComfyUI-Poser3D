@@ -1,3 +1,10 @@
+function poser3dStorageSet(key, value) {
+    try {
+        localStorage.setItem(key, String(value));
+    } catch (_) {}
+}
+window.poser3dStorageSet = poser3dStorageSet;
+
 // ============================================================
 // RENDERER + SCENE + CAMERA
 // ============================================================
@@ -25,9 +32,15 @@ function syncRenderCameraFromEditor() {
     renderCamera.quaternion.copy(camera.quaternion);
     renderCamera.up.copy(camera.up);
     renderCamera.fov = camera.fov;
+    renderCamera.zoom = camera.zoom;
     renderCamera.aspect = camera.aspect;
     renderCamera.near = camera.near;
     renderCamera.far = camera.far;
+    renderCamera.isOrthographicCamera = !!camera.isOrthographicCamera;
+    renderCamera.isPerspectiveCamera = !renderCamera.isOrthographicCamera;
+    if (renderCamera.userData) {
+        delete renderCamera.userData.poser3dLockedOrthoHalfHeight;
+    }
     renderCamera.updateProjectionMatrix();
     renderCamera.updateMatrixWorld(true);
 }
@@ -42,6 +55,18 @@ function setRenderCameraLocked(locked, options = {}) {
     const next = locked === true;
     if (next && !renderCameraLocked) syncRenderCameraFromEditor();
     renderCameraLocked = next;
+    if (renderCamera.userData) {
+        if (next && renderCamera.isOrthographicCamera) {
+            const lockedHalfH = renderCamera.top > 0
+                ? renderCamera.top
+                : Number(renderCamera.userData.poser3dLastOrthoHalfHeight || 0);
+            if (lockedHalfH > 0) {
+                renderCamera.userData.poser3dLockedOrthoHalfHeight = lockedHalfH;
+            }
+        } else if (!next) {
+            delete renderCamera.userData.poser3dLockedOrthoHalfHeight;
+        }
+    }
     syncRenderCameraState();
     window.LensCamera?.refreshUI?.({ notify: false });
     const button = document.getElementById("btn-render-camera-lock");
@@ -68,6 +93,10 @@ function renderCameraState() {
         position: exactVectorState(renderCamera.position),
         quaternion: exactQuaternionState(renderCamera.quaternion),
         fov: renderCamera.fov,
+        zoom: renderCamera.zoom || 1,
+        ortho_half_height: renderCamera.isOrthographicCamera
+            ? (renderCamera.userData?.poser3dLockedOrthoHalfHeight || renderCamera.top || 0)
+            : undefined,
         aspect: renderCamera.aspect
     };
 }
@@ -136,6 +165,13 @@ dirLight.position.set(4, 10, 6);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.width = 2048;
 dirLight.shadow.mapSize.height = 2048;
+dirLight.shadow.camera.left = -7;
+dirLight.shadow.camera.right = 7;
+dirLight.shadow.camera.top = 7;
+dirLight.shadow.camera.bottom = -7;
+dirLight.shadow.camera.near = 0.5;
+dirLight.shadow.camera.far = 30;
+dirLight.shadow.camera.updateProjectionMatrix();
 dirLight.shadow.bias = -0.001;
 scene.add(dirLight);
 
@@ -366,6 +402,68 @@ function objectYawDegrees(item) {
     return normalizeYawDegrees(THREE.MathUtils.radToDeg(Math.atan2(forward.x, forward.z)));
 }
 
+function characterWorldForwardXZ(item) {
+    const forward = new THREE.Vector3(0, 0, 1);
+    if (!item?.root) return forward;
+    item.root.updateWorldMatrix(true, true);
+    if (item.isPoserCharacter) {
+        let hips = null;
+        let neck = null;
+        let leftShoulder = null;
+        let rightShoulder = null;
+        item.root.traverse((obj) => {
+            if (!obj.isBone) return;
+            const norm = String(obj.name || "").toLowerCase().replace(/^mixamorig\d*:/, "").replace(/[\s_:\-.]/g, "");
+            if (!hips && (norm === "hips" || norm === "pelvis" || norm === "j_bip_c_hips" || norm === "jbipchips")) hips = obj;
+            else if (!neck && (norm === "neck" || norm === "neck01" || norm === "jbipcneck")) neck = obj;
+            else if (!leftShoulder && (norm === "shoulderl" || norm === "leftshoulder" || norm === "upperarml" || norm === "jbiplupperarm")) leftShoulder = obj;
+            else if (!rightShoulder && (norm === "shoulderr" || norm === "rightshoulder" || norm === "upperarmr" || norm === "jbiprupperarm")) rightShoulder = obj;
+        });
+        if (hips && neck && leftShoulder && rightShoulder) {
+            const pHips = hips.getWorldPosition(new THREE.Vector3());
+            const pNeck = neck.getWorldPosition(new THREE.Vector3());
+            const pL = leftShoulder.getWorldPosition(new THREE.Vector3());
+            const pR = rightShoulder.getWorldPosition(new THREE.Vector3());
+            const up = pNeck.sub(pHips);
+            const lateral = pR.sub(pL);
+            if (up.lengthSq() > 1e-6 && lateral.lengthSq() > 1e-6) {
+                up.normalize();
+                lateral.normalize();
+                const torsoFwd = new THREE.Vector3().crossVectors(up, lateral);
+                torsoFwd.y = 0;
+                if (torsoFwd.lengthSq() > 1e-6) return torsoFwd.normalize();
+            }
+        }
+    }
+    const worldQuat = item.root.getWorldQuaternion(new THREE.Quaternion());
+    forward.applyQuaternion(worldQuat);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) return new THREE.Vector3(0, 0, 1);
+    return forward.normalize();
+}
+
+function cameraRelativeYawDegrees(item, activeCamera) {
+    const cam = activeCamera || (typeof renderCamera !== "undefined" ? renderCamera : null) || camera;
+    if (!item?.root || !cam) return objectYawDegrees(item);
+    item.root.updateWorldMatrix(true, true);
+    cam.updateMatrixWorld(true);
+    let toCam;
+    if (cam.isOrthographicCamera) {
+        toCam = cam.getWorldDirection(new THREE.Vector3()).negate();
+    } else {
+        const charPos = item.root.getWorldPosition(new THREE.Vector3());
+        const camPos = cam.getWorldPosition(new THREE.Vector3());
+        toCam = camPos.sub(charPos);
+    }
+    toCam.y = 0;
+    if (toCam.lengthSq() < 1e-6) return objectYawDegrees(item);
+    toCam.normalize();
+    const fwd = characterWorldForwardXZ(item);
+    const dot = THREE.MathUtils.clamp(toCam.dot(fwd), -1, 1);
+    const crossY = toCam.z * fwd.x - toCam.x * fwd.z;
+    return normalizeYawDegrees(THREE.MathUtils.radToDeg(Math.atan2(crossY, dot)));
+}
+
 function facingLabel(degrees) {
     const magnitude = Math.abs(normalizeYawDegrees(degrees));
     if (magnitude <= 15) return "front view";
@@ -451,6 +549,7 @@ window.Poser3DFacing = {
     refresh: updateFacingControls,
     setFacing: setObjectFacing,
     yawDegrees: objectYawDegrees,
+    cameraYawDegrees: cameraRelativeYawDegrees,
     label: facingLabel
 };
 
@@ -1537,6 +1636,7 @@ if (lightSlider) {
         poser3dStorageSet("poser3d_light", val);
         if (lightValEl) lightValEl.innerText = val.toFixed(1);
         markSceneDirty();
+        window.dispatchEvent(new CustomEvent("poser3d:lighting-changed"));
     });
 }
 
@@ -1562,6 +1662,7 @@ function renderForExport() {
         const layoutAidVisibility = [...layoutAidHelpers.values()].map((helper) => helper.visible);
         renderCameraHelper.visible = false;
         [...layoutAidHelpers.values()].forEach((helper) => { helper.visible = false; });
+        window.Poser3DStudioTools?.setExportHidden?.(true);
         try {
             if (bgExportEnabled) {
                 // Include the background in the output
@@ -1574,6 +1675,7 @@ function renderForExport() {
                 scene.background = savedBg;
             }
         } finally {
+            window.Poser3DStudioTools?.setExportHidden?.(false);
             renderCameraHelper.visible = helperWasVisible;
             [...layoutAidHelpers.values()].forEach((helper, index) => { helper.visible = layoutAidVisibility[index]; });
         }
@@ -1653,6 +1755,169 @@ function ensureNodeId(timeoutMs = 800) {
 ensureNodeId(); // warm up as soon as the editor loads
 
 // ============================================================
+// POP-OUT SEPARATE BROWSER WINDOW SYNC
+// ============================================================
+const POSER3D_WINDOW_ID = `p3d_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+const POPOUT_SESSION_ID = (() => {
+    try {
+        return new URLSearchParams(window.location.search).get("session_id") || "";
+    } catch {
+        return "";
+    }
+})();
+const IS_POPOUT_WINDOW = (() => {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        return params.get("popout") === "1" || window.self === window.top;
+    } catch {
+        return true;
+    }
+})();
+const poser3dSyncChannel = typeof BroadcastChannel === "function"
+    ? new BroadcastChannel("poser3d-window-sync")
+    : null;
+const popoutSessionStorageKey = (nid) => "poser3d_popout_session_" + (nid || "default");
+let linkedPopoutWindow = null;
+let linkedPopoutSessionId = "";
+let pendingPopoutHandoffScene = null;
+
+(() => {
+    const btnPopout = document.getElementById("btn-popout-window");
+    const popoutBadge = document.getElementById("popout-link-badge");
+    let popoutHandoffReceived = false;
+
+    const applyPopoutHandoff = (scene) => {
+        if (popoutHandoffReceived || !scene || typeof scene !== "object") return;
+        popoutHandoffReceived = true;
+        if (typeof beginSceneRestore === "function") {
+            beginSceneRestore(scene, { markDirty: false });
+        } else if (typeof restoreSceneState === "function") {
+            restoreSceneState(scene);
+        }
+        showStatus?.("Loaded scene from ComfyUI node");
+    };
+
+    if (IS_POPOUT_WINDOW) {
+        if (btnPopout) btnPopout.hidden = true;
+        if (popoutBadge) {
+            popoutBadge.hidden = false;
+            popoutBadge.textContent = (POSER3D_NODE_ID && POPOUT_SESSION_ID)
+                ? `Linked · Node #${POSER3D_NODE_ID}`
+                : "Standalone window";
+        }
+        if (POPOUT_SESSION_ID) {
+            const requestHandoff = () => {
+                if (popoutHandoffReceived) return;
+                const payload = {
+                    type: "poser3d:popout_ready",
+                    sender_id: POSER3D_WINDOW_ID,
+                    session_id: POPOUT_SESSION_ID,
+                    node_id: POSER3D_NODE_ID
+                };
+                poser3dSyncChannel?.postMessage(payload);
+                try {
+                    window.opener?.postMessage?.(payload, window.location.origin);
+                } catch { /* cross-origin or closed opener */ }
+            };
+            setTimeout(requestHandoff, 120);
+            setTimeout(requestHandoff, 450);
+        }
+    } else if (btnPopout) {
+        ensureNodeId().then((nid) => {
+            if (!linkedPopoutSessionId) {
+                try {
+                    linkedPopoutSessionId = sessionStorage.getItem(popoutSessionStorageKey(nid)) || "";
+                } catch { /* storage disabled */ }
+            }
+        });
+        btnPopout.addEventListener("click", async () => {
+            if (linkedPopoutWindow && !linkedPopoutWindow.closed) {
+                linkedPopoutWindow.focus();
+                return;
+            }
+            const nid = await ensureNodeId();
+            linkedPopoutSessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            try {
+                sessionStorage.setItem(popoutSessionStorageKey(nid), linkedPopoutSessionId);
+            } catch { /* storage disabled */ }
+            pendingPopoutHandoffScene = typeof buildSceneMetadata === "function"
+                ? buildSceneMetadata(nid, { includePortableAssets: true })
+                : null;
+            const url = `/poser3d_ui/index.html?node_id=${encodeURIComponent(nid || "")}&popout=1&session_id=${encodeURIComponent(linkedPopoutSessionId)}`;
+            const targetName = `poser3d_node_${linkedPopoutSessionId}`;
+            const win = window.open(url, targetName);
+            if (win) {
+                linkedPopoutWindow = win;
+            } else if (typeof showStatus === "function") {
+                showStatus("Pop-up blocked — allow pop-ups or open /poser3d_ui/index.html directly.", "error");
+            }
+        });
+    }
+
+    const handleSyncMessage = (msg, sourceWindow) => {
+        if (!msg || msg.sender_id === POSER3D_WINDOW_ID) return;
+        if (IS_POPOUT_WINDOW && POPOUT_SESSION_ID && msg.type === "poser3d:popout_handoff") {
+            if (msg.session_id === POPOUT_SESSION_ID) {
+                applyPopoutHandoff(msg.scene);
+            }
+            return;
+        }
+        if (!IS_POPOUT_WINDOW && linkedPopoutSessionId && msg.session_id === linkedPopoutSessionId) {
+            if (msg.type === "poser3d:popout_ready") {
+                const handoffScene = pendingPopoutHandoffScene || (
+                    typeof buildSceneMetadata === "function"
+                        ? buildSceneMetadata(POSER3D_NODE_ID, { includePortableAssets: true })
+                        : null
+                );
+                if (handoffScene) {
+                    const reply = {
+                        type: "poser3d:popout_handoff",
+                        sender_id: POSER3D_WINDOW_ID,
+                        session_id: linkedPopoutSessionId,
+                        scene: handoffScene
+                    };
+                    poser3dSyncChannel?.postMessage(reply);
+                    try {
+                        sourceWindow?.postMessage?.(reply, window.location.origin);
+                    } catch { /* ignore */ }
+                }
+                return;
+            }
+            if (msg.type === "poser3d:popout_sent") {
+                sceneDirtySinceLastSync = false;
+                autoSyncQueued = false;
+                if (msg.scene) {
+                    pendingPopoutHandoffScene = msg.scene;
+                }
+                if (msg.scene && window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: "poser3d:scene_state", scene: msg.scene }, "*");
+                }
+                if (msg.scene && typeof beginSceneRestore === "function") {
+                    beginSceneRestore(msg.scene, { markDirty: false });
+                } else if (msg.scene && typeof restoreSceneState === "function") {
+                    restoreSceneState(msg.scene);
+                }
+                return;
+            }
+            if (msg.type === "poser3d:trigger_queue") {
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: "poser3d:trigger_queue", node_id: POSER3D_NODE_ID }, "*");
+                }
+            }
+        }
+    };
+
+    if (poser3dSyncChannel) {
+        poser3dSyncChannel.addEventListener("message", (event) => handleSyncMessage(event.data, null));
+    }
+    window.addEventListener("message", (event) => {
+        if (event.origin === window.location.origin && event.data?.type?.startsWith("poser3d:popout_")) {
+            handleSyncMessage(event.data, event.source);
+        }
+    });
+})();
+
+// ============================================================
 // ============================================================
 // SEND TO NODE MEMORY
 // ============================================================
@@ -1702,7 +1967,18 @@ async function sendMemoryToNode() {
     });
     if (!res.ok) throw new Error("3D Poser POST failed");
     if (!window.Poser3DIsRestoring?.()) {
-        window.parent?.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
+        if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
+        }
+        if (IS_POPOUT_WINDOW && POPOUT_SESSION_ID && poser3dSyncChannel) {
+            poser3dSyncChannel.postMessage({
+                type: "poser3d:popout_sent",
+                sender_id: POSER3D_WINDOW_ID,
+                session_id: POPOUT_SESSION_ID,
+                node_id: node_id,
+                scene: workflowSceneMetadata
+            });
+        }
     }
     return sendReport;
 }
@@ -1838,12 +2114,25 @@ if (btnGenerate) {
                 showSendReport();
                 return;
             }
-            const parentApp = window.parent?.comfyAPI?.app?.app || window.parent?.app;
+            const parentApp = window.parent?.comfyAPI?.app?.app
+                || window.parent?.app
+                || window.opener?.parent?.comfyAPI?.app?.app
+                || window.opener?.parent?.app
+                || window.opener?.comfyAPI?.app?.app
+                || window.opener?.app;
             if (parentApp?.queuePrompt) {
                 parentApp.queuePrompt(0, 1);
                 showStatus("Workflow queued!");
+            } else if (IS_POPOUT_WINDOW && POPOUT_SESSION_ID && poser3dSyncChannel) {
+                poser3dSyncChannel.postMessage({
+                    type: "poser3d:trigger_queue",
+                    sender_id: POSER3D_WINDOW_ID,
+                    session_id: POPOUT_SESSION_ID,
+                    node_id: await ensureNodeId()
+                });
+                showStatus("Sent & queued in ComfyUI!");
             } else {
-                showStatus("ComfyUI context not detected.", "error");
+                showStatus("Pose sent to ComfyUI! Click Queue Prompt in ComfyUI to render.");
             }
         } catch {
             showStatus("Failed to update node", "error");
@@ -1976,9 +2265,41 @@ function setBackgroundOpacity(value, options = {}) {
     return bgOpacity;
 }
 
+function loadBackgroundFromDataUrl(dataUrl, fileName) {
+    if (typeof dataUrl !== "string" || !dataUrl) return false;
+    const previousBackgroundId = currentBgAsset?.id || null;
+    currentBgBase64 = dataUrl;
+    currentBgAsset = {
+        id: `background-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        kind: "background",
+        name: String(fileName || "background").replace(/\.[^/.]+$/, "") || "background",
+        file_name: fileName || "background.png",
+        mime_type: "image/png",
+        size: Math.floor(dataUrl.length * 0.75),
+        portable: true,
+        omitted_reason: "",
+        data_url: dataUrl
+    };
+    if (previousBackgroundId && previousBackgroundId !== currentBgAsset.id) {
+        retainOrphanedAsset(previousBackgroundId);
+    }
+    portableAssets.set(currentBgAsset.id, currentBgAsset);
+    const loadId = currentBgAsset.id;
+    new THREE.TextureLoader().load(dataUrl, (texture) => {
+        if (!currentBgAsset || currentBgAsset.id !== loadId) return;
+        currentBgAsset.width = texture.image?.naturalWidth || texture.image?.width || null;
+        currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
+        applyBackgroundTextureWithOpacity(texture.image || texture);
+        updateBackgroundControls(true);
+        markSceneDirty();
+    });
+    return true;
+}
+
 window.Poser3DBackground = {
     getOpacity: () => bgOpacity,
-    setOpacity: setBackgroundOpacity
+    setOpacity: setBackgroundOpacity,
+    loadDataUrl: loadBackgroundFromDataUrl
 };
 
 if (bgOpacitySlider) {

@@ -1,0 +1,2315 @@
+{
+  "id": "6b4d4f1a-5f2a-4c8d-b71d-8f9e4c3b2a10",
+  "revision": 0,
+  "last_node_id": 30,
+  "last_link_id": 56,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Poser3D",
+      "pos": [
+        20,
+        20
+      ],
+      "size": [
+        720,
+        840
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "flip_horizontal",
+          "name": "flip_horizontal",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "flip_horizontal"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "pose_image",
+          "name": "pose_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "background_image",
+          "name": "background_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "scene_json",
+          "name": "scene_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "prompt_hint",
+          "name": "prompt_hint",
+          "type": "STRING",
+          "links": [
+            11
+          ]
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            15
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            16
+          ]
+        },
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "links": [
+            1,
+            24,
+            51
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3D"
+      },
+      "widgets_values": [
+        false,
+        ""
+      ],
+      "widgets_values_named": {
+        "flip_horizontal": false,
+        "Poser3DViewer": ""
+      }
+    },
+    {
+      "id": 2,
+      "type": "Poser3DControlPackExpander",
+      "pos": [
+        800,
+        20
+      ],
+      "size": [
+        340.0,
+        260.0
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "shaded_mesh_image (3D body adapter)",
+          "name": "shaded_mesh_image (3D body adapter)",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "openpose_image (primary pose control)",
+          "name": "openpose_image (primary pose control)",
+          "type": "IMAGE",
+          "links": [
+            5
+          ]
+        },
+        {
+          "localized_name": "depth_image (secondary volume cue)",
+          "name": "depth_image (secondary volume cue)",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "localized_name": "normal_image (optional volume cue)",
+          "name": "normal_image (optional volume cue)",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "color_id_image (region/segment cue)",
+          "name": "color_id_image (region/segment cue)",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "object_masks (region/inpaint batch)",
+          "name": "object_masks (region/inpaint batch)",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "alpha_mask (foreground inpaint)",
+          "name": "alpha_mask (foreground inpaint)",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "pose_keypoints_json (interop/advanced)",
+          "name": "pose_keypoints_json (interop/advanced)",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "control_pack_json (metadata only)",
+          "name": "control_pack_json (metadata only)",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "line_art_image (edge/pose control)",
+          "name": "line_art_image (edge/pose control)",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DControlPackExpander"
+      }
+    },
+    {
+      "id": 3,
+      "type": "UNETLoader",
+      "pos": [
+        800,
+        328.0
+      ],
+      "size": [
+        320.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "unet_name",
+          "name": "unet_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "unet_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "weight_dtype",
+          "name": "weight_dtype",
+          "type": "COMBO",
+          "widget": {
+            "name": "weight_dtype"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            2,
+            46
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "title": "Z-Image Turbo Diffusion Model",
+      "widgets_values": [
+        "ZImageTurbo\\IntoRealismZIT5.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "ZImageTurbo\\IntoRealismZIT5.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 4,
+      "type": "CLIPLoader",
+      "pos": [
+        800,
+        764.0
+      ],
+      "size": [
+        320.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip_name",
+          "name": "clip_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "clip_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "type",
+          "name": "type",
+          "type": "COMBO",
+          "widget": {
+            "name": "type"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "device",
+          "name": "device",
+          "type": "COMBO",
+          "widget": {
+            "name": "device"
+          },
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CLIP",
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            12,
+            14,
+            25,
+            44
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "title": "Z-Image Text Encoder (Lumina2 / Qwen3-4B)",
+      "widgets_values": [
+        "uncensoredQwen34BLLMForZ_fp8.safetensors",
+        "lumina2",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "uncensoredQwen34BLLMForZ_fp8.safetensors",
+        "type": "lumina2",
+        "device": "default"
+      }
+    },
+    {
+      "id": 5,
+      "type": "VAELoader",
+      "pos": [
+        800,
+        932.0
+      ],
+      "size": [
+        320.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            4,
+            8,
+            22,
+            40,
+            49,
+            56
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "ae.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "ae.safetensors"
+      }
+    },
+    {
+      "id": 6,
+      "type": "ModelPatchLoader",
+      "pos": [
+        800,
+        1100.0
+      ],
+      "size": [
+        360.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "name",
+          "name": "name",
+          "type": "COMBO",
+          "widget": {
+            "name": "name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL_PATCH",
+          "name": "MODEL_PATCH",
+          "type": "MODEL_PATCH",
+          "links": [
+            3,
+            7,
+            55
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ModelPatchLoader"
+      },
+      "title": "Z-Image-Turbo-Fun-Controlnet-Union-2.1",
+      "widgets_values": [
+        "Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2601-8steps.safetensors"
+      ],
+      "widgets_values_named": {
+        "name": "Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2601-8steps.safetensors"
+      }
+    },
+    {
+      "id": 7,
+      "type": "ZImageFunControlnet",
+      "pos": [
+        1224.0,
+        20
+      ],
+      "size": [
+        340.0,
+        210.0
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 2
+        },
+        {
+          "localized_name": "model_patch",
+          "name": "model_patch",
+          "type": "MODEL_PATCH",
+          "link": 3
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 4
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 5,
+          "shape": 7
+        },
+        {
+          "localized_name": "inpaint_image",
+          "name": "inpaint_image",
+          "type": "IMAGE",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "localized_name": "mask",
+          "name": "mask",
+          "type": "MASK",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "localized_name": "strength",
+          "name": "strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "start_percent",
+          "name": "start_percent",
+          "type": "FLOAT",
+          "widget": {
+            "name": "start_percent"
+          },
+          "link": null,
+          "shape": 7
+        },
+        {
+          "localized_name": "end_percent",
+          "name": "end_percent",
+          "type": "FLOAT",
+          "widget": {
+            "name": "end_percent"
+          },
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            6
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ZImageFunControlnet"
+      },
+      "title": "ZImageFunControlnet (OpenPose Pose Control)",
+      "widgets_values": [
+        0.6,
+        0.0,
+        0.8
+      ],
+      "widgets_values_named": {
+        "strength": 0.6,
+        "start_percent": 0.0,
+        "end_percent": 0.8
+      }
+    },
+    {
+      "id": 8,
+      "type": "ZImageFunControlnet",
+      "pos": [
+        1628.0,
+        20
+      ],
+      "size": [
+        340.0,
+        210.0
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 6
+        },
+        {
+          "localized_name": "model_patch",
+          "name": "model_patch",
+          "type": "MODEL_PATCH",
+          "link": 7
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 8
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 52,
+          "shape": 7
+        },
+        {
+          "localized_name": "inpaint_image",
+          "name": "inpaint_image",
+          "type": "IMAGE",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "localized_name": "mask",
+          "name": "mask",
+          "type": "MASK",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "localized_name": "strength",
+          "name": "strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "start_percent",
+          "name": "start_percent",
+          "type": "FLOAT",
+          "widget": {
+            "name": "start_percent"
+          },
+          "link": null,
+          "shape": 7
+        },
+        {
+          "localized_name": "end_percent",
+          "name": "end_percent",
+          "type": "FLOAT",
+          "widget": {
+            "name": "end_percent"
+          },
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            54
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ZImageFunControlnet"
+      },
+      "title": "ZImageFunControlnet (Optional Scene Depth: 0.0 portrait / 0.35-0.45 scene)",
+      "widgets_values": [
+        0.45,
+        0.0,
+        0.65
+      ],
+      "widgets_values_named": {
+        "strength": 0.45,
+        "start_percent": 0.0,
+        "end_percent": 0.65
+      }
+    },
+    {
+      "id": 9,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        800,
+        1268.0
+      ],
+      "size": [
+        340.0,
+        190.0
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "title": "Scene / Character Prompt",
+      "widgets_values": [
+        "Cinematic 35mm film photograph of a dark-skinned elf woman with glowing pale eyes, flowing black hair, gold hoop earrings, cream sleeveless high-slit tunic and dark teal sash inside a twilight stone courtyard colonnade with warm lantern light, full body, 50mm lens"
+      ]
+    },
+    {
+      "id": 10,
+      "type": "StringConcatenate",
+      "pos": [
+        1224.0,
+        278.0
+      ],
+      "size": [
+        340.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "string_a",
+          "name": "string_a",
+          "type": "STRING",
+          "widget": {
+            "name": "string_a"
+          },
+          "link": 10
+        },
+        {
+          "localized_name": "string_b",
+          "name": "string_b",
+          "type": "STRING",
+          "widget": {
+            "name": "string_b"
+          },
+          "link": 11
+        },
+        {
+          "localized_name": "delimiter",
+          "name": "delimiter",
+          "type": "STRING",
+          "widget": {
+            "name": "delimiter"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "StringConcatenate"
+      },
+      "widgets_values": [
+        "",
+        "",
+        "\n\n"
+      ]
+    },
+    {
+      "id": 11,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1628.0,
+        278.0
+      ],
+      "size": [
+        340.0,
+        220.0
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 12
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            27,
+            47
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "title": "Positive Prompt",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 12,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1224.0,
+        982.0
+      ],
+      "size": [
+        340.0,
+        220.0
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 14
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            19,
+            48
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "title": "Negative Prompt",
+      "widgets_values": [
+        "mannequin, doll, articulated doll joints, robot, skeleton, watermark, text, labels, border, bad anatomy, extra limbs, missing limbs, mutated hands, blurry, low quality"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "EmptySD3LatentImage",
+      "pos": [
+        800,
+        1982.0
+      ],
+      "size": [
+        340.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 15
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 16
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            20
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "EmptySD3LatentImage"
+      },
+      "widgets_values": [
+        832,
+        1248,
+        1
+      ]
+    },
+    {
+      "id": 14,
+      "type": "KSampler",
+      "pos": [
+        2436.0,
+        20
+      ],
+      "size": [
+        340.0,
+        262.0
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 17
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 33
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 19
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 20
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            21
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "widgets_values": [
+        970101,
+        "fixed",
+        10,
+        1.0,
+        "euler",
+        "simple",
+        1.0
+      ]
+    },
+    {
+      "id": 15,
+      "type": "VAEDecode",
+      "pos": [
+        2840.0,
+        20
+      ],
+      "size": [
+        280.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 21
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 22
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            34,
+            38
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 16,
+      "type": "SaveImage",
+      "pos": [
+        5004.0,
+        20
+      ],
+      "size": [
+        320.0,
+        270.0
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 43
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "Poser3D/ZImage_FunControl"
+      ]
+    },
+    {
+      "id": 17,
+      "type": "Poser3DFramingMask",
+      "pos": [
+        800,
+        496.0
+      ],
+      "size": [
+        340.0,
+        220.0
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "link": 24
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "subject_mask (character prompt)",
+          "name": "subject_mask",
+          "type": "MASK",
+          "links": [
+            28,
+            35
+          ]
+        },
+        {
+          "localized_name": "background_mask (environment prompt)",
+          "name": "background_mask",
+          "type": "MASK",
+          "links": [
+            30
+          ]
+        },
+        {
+          "localized_name": "bbox_json (margins & coords)",
+          "name": "bbox_json",
+          "type": "STRING",
+          "links": [
+            36
+          ]
+        },
+        {
+          "localized_name": "preview_image",
+          "name": "preview_image",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DFramingMask"
+      },
+      "title": "3D Poser | Framing Mask (1:1 Position Lock)",
+      "widgets_values": [
+        "hybrid",
+        0.06,
+        0.1,
+        0.06,
+        32
+      ]
+    },
+    {
+      "id": 18,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        800,
+        1506.0
+      ],
+      "size": [
+        340.0,
+        190.0
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            26
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "title": "Environment / Background Prompt (Empty Margins Only)",
+      "widgets_values": [
+        "Wide establishing cinematic photograph of an ancient twilight stone temple hall, dark stone floor stretching into the foreground, carved wooden pillars at the outer edges, warm lantern glow, natural film grain, 35mm wide-angle photography, no extra people"
+      ]
+    },
+    {
+      "id": 19,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1224.0,
+        446.0
+      ],
+      "size": [
+        340.0,
+        220.0
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 25
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 26
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            29
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "title": "Background Positive Prompt",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 20,
+      "type": "Poser3DFramingConditioning",
+      "pos": [
+        2032.0,
+        20
+      ],
+      "size": [
+        340.0,
+        240.0
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "subject_cond",
+          "name": "subject_cond",
+          "type": "CONDITIONING",
+          "link": 27
+        },
+        {
+          "localized_name": "background_cond",
+          "name": "background_cond",
+          "type": "CONDITIONING",
+          "link": 29
+        },
+        {
+          "localized_name": "subject_mask",
+          "name": "subject_mask",
+          "type": "MASK",
+          "link": 28
+        },
+        {
+          "localized_name": "background_mask",
+          "name": "background_mask",
+          "type": "MASK",
+          "link": 30
+        },
+        {
+          "localized_name": "global_cond",
+          "name": "global_cond",
+          "type": "CONDITIONING",
+          "link": 31,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "conditioning",
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "links": [
+            33
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DFramingConditioning"
+      },
+      "title": "3D Poser | Framing Lock Conditioning",
+      "widgets_values": [
+        0.45,
+        0.2,
+        1.0,
+        1.0
+      ],
+      "widgets_values_named": {
+        "lock_end_percent": 0.45,
+        "global_bleed": 0.2,
+        "subject_strength": 1.0,
+        "background_strength": 1.0
+      }
+    },
+    {
+      "id": 21,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        800,
+        1744.0
+      ],
+      "size": [
+        340.0,
+        190.0
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            37
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "title": "Unified Wide-Shot Prompt (Stage 2 Unifier)",
+      "widgets_values": [
+        "Wide-angle establishing full-scene cinematic photograph inside a vast twilight stone temple hall, full-body character positioned in the middle distance at exact posed scale, wide stone floor in the foreground, tall pillars and ceiling above, dramatic warm lantern lighting, 35mm wide-angle lens, natural film grain"
+      ]
+    },
+    {
+      "id": 22,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1224.0,
+        714.0
+      ],
+      "size": [
+        340.0,
+        220.0
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 44
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 37
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            31
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "title": "Unified Wide Positive Prompt",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 23,
+      "type": "Poser3DSubjectCrop",
+      "pos": [
+        3184.0,
+        20
+      ],
+      "size": [
+        320.0,
+        180.0
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 34
+        },
+        {
+          "localized_name": "bbox_json",
+          "name": "bbox_json",
+          "type": "STRING",
+          "link": 36
+        },
+        {
+          "localized_name": "subject_mask",
+          "name": "subject_mask",
+          "type": "MASK",
+          "link": 35
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "cropped_image",
+          "name": "cropped_image",
+          "type": "IMAGE",
+          "links": [
+            39
+          ]
+        },
+        {
+          "localized_name": "cropped_mask",
+          "name": "cropped_mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "cropped_control",
+          "name": "cropped_control",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "crop_info_json",
+          "name": "crop_info_json",
+          "type": "STRING",
+          "links": [
+            45
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DSubjectCrop"
+      },
+      "title": "3D Poser | Subject Detail Crop (Pass 2)",
+      "widgets_values": [
+        768,
+        0.15
+      ]
+    },
+    {
+      "id": 24,
+      "type": "VAEEncode",
+      "pos": [
+        3568.0,
+        20
+      ],
+      "size": [
+        280.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "pixels",
+          "name": "pixels",
+          "type": "IMAGE",
+          "link": 39
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 40
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            41
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEEncode"
+      }
+    },
+    {
+      "id": 25,
+      "type": "KSampler",
+      "pos": [
+        3912.0,
+        20
+      ],
+      "size": [
+        340.0,
+        262.0
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 46
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 47
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 48
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 41
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            42
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "title": "Pass 2 Subject Detail Sampler",
+      "widgets_values": [
+        970102,
+        "fixed",
+        8,
+        1.0,
+        "euler",
+        "simple",
+        0.38
+      ]
+    },
+    {
+      "id": 26,
+      "type": "VAEDecode",
+      "pos": [
+        4316.0,
+        20
+      ],
+      "size": [
+        280.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 42
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 49
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            50
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      }
+    },
+    {
+      "id": 27,
+      "type": "Poser3DSubjectComposite",
+      "pos": [
+        4660.0,
+        20
+      ],
+      "size": [
+        280.0,
+        140.0
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "base_image",
+          "name": "base_image",
+          "type": "IMAGE",
+          "link": 38
+        },
+        {
+          "localized_name": "refined_crop",
+          "name": "refined_crop",
+          "type": "IMAGE",
+          "link": 50
+        },
+        {
+          "localized_name": "crop_info_json",
+          "name": "crop_info_json",
+          "type": "STRING",
+          "link": 45
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            43
+          ]
+        },
+        {
+          "localized_name": "composite_mask",
+          "name": "composite_mask",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DSubjectComposite"
+      },
+      "title": "3D Poser | Subject Detail Composite",
+      "widgets_values": [
+        24
+      ]
+    },
+    {
+      "id": 28,
+      "type": "Poser3DControlPreprocessor",
+      "pos": [
+        800,
+        2150.0
+      ],
+      "size": [
+        340.0,
+        270.0
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "link": 51
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "soft_edge_image (HED/SoftEdge 3D-shaped)",
+          "name": "soft_edge_image",
+          "type": "IMAGE",
+          "links": [
+            53
+          ]
+        },
+        {
+          "localized_name": "shaped_depth_image",
+          "name": "shaped_depth_image",
+          "type": "IMAGE",
+          "links": [
+            52
+          ]
+        },
+        {
+          "localized_name": "shaped_normal_image",
+          "name": "shaped_normal_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "semantic_seg_image (ADE20K)",
+          "name": "semantic_seg_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "shading_ao_image (relight/tile)",
+          "name": "shading_ao_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "shaped_openpose_image",
+          "name": "shaped_openpose_image",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DControlPreprocessor"
+      },
+      "title": "3D Poser | Control Preprocessor (SoftEdge + Depth)",
+      "widgets_values": [
+        0.5,
+        2.5,
+        0.7,
+        1.15,
+        "full_scene",
+        1.0,
+        "opengl_y_up",
+        "wall_and_floor",
+        false
+      ]
+    },
+    {
+      "id": 29,
+      "type": "ZImageFunControlnet",
+      "pos": [
+        2032.0,
+        308.0
+      ],
+      "size": [
+        340.0,
+        210.0
+      ],
+      "flags": {},
+      "order": 28,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 54
+        },
+        {
+          "localized_name": "model_patch",
+          "name": "model_patch",
+          "type": "MODEL_PATCH",
+          "link": 55
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 56
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "shape": 7,
+          "link": 53
+        },
+        {
+          "localized_name": "inpaint_image",
+          "name": "inpaint_image",
+          "type": "IMAGE",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "localized_name": "mask",
+          "name": "mask",
+          "type": "MASK",
+          "shape": 7,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            17
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ZImageFunControlnet"
+      },
+      "title": "ZImageFunControlnet (3D SoftEdge: Crisp Char / Soft Prop)",
+      "widgets_values": [
+        0.4,
+        0.0,
+        0.6
+      ]
+    },
+    {
+      "id": 30,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — Z-IMAGE TURBO FRAMING LOCK (WIDE / DISTANT SHOTS)\n\n1. Frame a wide or distant subject in 3D Poser and press Send + Run.\n2. Poser3DFramingMask + Poser3DFramingConditioning lock subject vs. background regions for 1:1 canvas position.\n3. Pair with OpenPose + Shaped Depth + SoftEdge from Control Preprocessor.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      6,
+      2,
+      0,
+      "POSER3D_CONTROL_PACK"
+    ],
+    [
+      2,
+      3,
+      0,
+      7,
+      0,
+      "MODEL"
+    ],
+    [
+      3,
+      6,
+      0,
+      7,
+      1,
+      "MODEL_PATCH"
+    ],
+    [
+      4,
+      5,
+      0,
+      7,
+      2,
+      "VAE"
+    ],
+    [
+      5,
+      2,
+      1,
+      7,
+      3,
+      "IMAGE"
+    ],
+    [
+      6,
+      7,
+      0,
+      8,
+      0,
+      "MODEL"
+    ],
+    [
+      7,
+      6,
+      0,
+      8,
+      1,
+      "MODEL_PATCH"
+    ],
+    [
+      8,
+      5,
+      0,
+      8,
+      2,
+      "VAE"
+    ],
+    [
+      10,
+      9,
+      0,
+      10,
+      0,
+      "STRING"
+    ],
+    [
+      11,
+      1,
+      3,
+      10,
+      1,
+      "STRING"
+    ],
+    [
+      12,
+      4,
+      0,
+      11,
+      0,
+      "CLIP"
+    ],
+    [
+      13,
+      10,
+      0,
+      11,
+      1,
+      "STRING"
+    ],
+    [
+      14,
+      4,
+      0,
+      12,
+      0,
+      "CLIP"
+    ],
+    [
+      15,
+      1,
+      4,
+      13,
+      0,
+      "INT"
+    ],
+    [
+      16,
+      1,
+      5,
+      13,
+      1,
+      "INT"
+    ],
+    [
+      17,
+      29,
+      0,
+      14,
+      0,
+      "MODEL"
+    ],
+    [
+      19,
+      12,
+      0,
+      14,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      20,
+      13,
+      0,
+      14,
+      3,
+      "LATENT"
+    ],
+    [
+      21,
+      14,
+      0,
+      15,
+      0,
+      "LATENT"
+    ],
+    [
+      22,
+      5,
+      0,
+      15,
+      1,
+      "VAE"
+    ],
+    [
+      24,
+      1,
+      6,
+      17,
+      0,
+      "POSER3D_CONTROL_PACK"
+    ],
+    [
+      25,
+      4,
+      0,
+      19,
+      0,
+      "CLIP"
+    ],
+    [
+      26,
+      18,
+      0,
+      19,
+      1,
+      "STRING"
+    ],
+    [
+      27,
+      11,
+      0,
+      20,
+      0,
+      "CONDITIONING"
+    ],
+    [
+      28,
+      17,
+      0,
+      20,
+      2,
+      "MASK"
+    ],
+    [
+      29,
+      19,
+      0,
+      20,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      30,
+      17,
+      1,
+      20,
+      3,
+      "MASK"
+    ],
+    [
+      33,
+      20,
+      0,
+      14,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      31,
+      22,
+      0,
+      20,
+      4,
+      "CONDITIONING"
+    ],
+    [
+      34,
+      15,
+      0,
+      23,
+      0,
+      "IMAGE"
+    ],
+    [
+      35,
+      17,
+      0,
+      23,
+      2,
+      "MASK"
+    ],
+    [
+      36,
+      17,
+      2,
+      23,
+      1,
+      "STRING"
+    ],
+    [
+      37,
+      21,
+      0,
+      22,
+      1,
+      "STRING"
+    ],
+    [
+      38,
+      15,
+      0,
+      27,
+      0,
+      "IMAGE"
+    ],
+    [
+      39,
+      23,
+      0,
+      24,
+      0,
+      "IMAGE"
+    ],
+    [
+      40,
+      5,
+      0,
+      24,
+      1,
+      "VAE"
+    ],
+    [
+      41,
+      24,
+      0,
+      25,
+      3,
+      "LATENT"
+    ],
+    [
+      42,
+      25,
+      0,
+      26,
+      0,
+      "LATENT"
+    ],
+    [
+      43,
+      27,
+      0,
+      16,
+      0,
+      "IMAGE"
+    ],
+    [
+      44,
+      4,
+      0,
+      22,
+      0,
+      "CLIP"
+    ],
+    [
+      45,
+      23,
+      3,
+      27,
+      2,
+      "STRING"
+    ],
+    [
+      46,
+      3,
+      0,
+      25,
+      0,
+      "MODEL"
+    ],
+    [
+      47,
+      11,
+      0,
+      25,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      48,
+      12,
+      0,
+      25,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      49,
+      5,
+      0,
+      26,
+      1,
+      "VAE"
+    ],
+    [
+      50,
+      26,
+      0,
+      27,
+      1,
+      "IMAGE"
+    ],
+    [
+      51,
+      1,
+      6,
+      28,
+      0,
+      "POSER3D_CONTROL_PACK"
+    ],
+    [
+      52,
+      28,
+      1,
+      8,
+      3,
+      "IMAGE"
+    ],
+    [
+      54,
+      8,
+      0,
+      29,
+      0,
+      "MODEL"
+    ],
+    [
+      55,
+      6,
+      0,
+      29,
+      1,
+      "MODEL_PATCH"
+    ],
+    [
+      56,
+      5,
+      0,
+      29,
+      2,
+      "VAE"
+    ],
+    [
+      53,
+      28,
+      0,
+      29,
+      3,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.85,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

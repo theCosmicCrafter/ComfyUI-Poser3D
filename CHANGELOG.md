@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.6.4-beta — 2026-12-30
+
+### Added (Studio UI Redesign, Pop-Out Sync & Studio Tools)
+
+- **Zero-Overlap 2-Row Tabbed Dock & Scene/Pose Accordions** (`frontend/index.html`, `frontend/style.css`, `frontend/modules/studioTools.js`, `frontend/skeletonRig.js`): reorganized the editor chrome into a compact 2-row tabbed dock (`Scene / Camera / Light / Backdrop`), collapsible Scene-hierarchy and Pose-Library accordions, and a centered `#camera-hud` pill.
+- **Pop-Out Separate Browser Window Sync** (`frontend/app.js`, `web/Poser3DUI.js`): added **Pop Out ↗** full-screen posing with `BroadcastChannel("poser3d-window-sync")` + `sessionStorage` link persistence across ComfyUI reloads and one-click **Send** / **Send + Run** back to the originating ComfyUI node.
+- **In-Editor Studio Tools** (`frontend/modules/studioTools.js`, `frontend/modules/lightingPresets.js`): added live **Control Pass Peek** with draggable **Split-Wipe**, interactive **3D Light & Shadow Gizmo**, one-click **Drop Floor** (`y=0`), **Multi-Character Staging Presets**, **Orthographic Camera** toggle, and color-gel presets (`golden_hour`, `cyberpunk_neon`, `moonlight_noir`).
+- **Normalized `lighting_shadow` Exposure** (`frontend/controlPasses.js`): tuned ambient + key-light balance and expanded the floor shadow catcher (`120m`) so `lighting_shadow_image` renders with `0%` clipped highlights and crisp grounded floor shadows.
+
+### Added (Directional Lighting & Cast-Shadow Control)
+
+- **Interactive Key-Light Direction Controls** (`frontend/index.html`, `frontend/modules/lightingPresets.js`, `frontend/app.js`): added **Az (`-180°..180°`)** and **El (`5°..85°`)** sliders in the Lighting dock, widened the `dirLight` shadow frustum (`±7 m`) for full multi-character scenes, and serialized `key_direction` + `camera_relative` lighting metadata.
+- **`lighting_shadow` Pass & `Poser3DControlPreprocessor` Output** (`frontend/controlPasses.js`, `node.py`, `companions.py`): renders matte-clay objects + shadow-catching floor using the scene's active studio lights and WebGL `PCFSoftShadowMap` shadows, exposed as slot 6 (`lighting_shadow_image`) on `Poser3DControlPreprocessor` (falling back to `shading_ao` when absent) and supporting `flip_horizontal`.
+- **Camera-Relative Lighting Guidance in `prompt_hint`** (`frontend/modules/serialization.js`, `node.py`): emits `"Lighting guidance: directional key light from the ..., casting grounded shadows toward the ..."` (mirroring `left` ↔ `right` on `flip_horizontal=True`).
+- **ComfyUI `example_workflows/` Standardization** (`example_workflows/`): migrated `workflows/` to `example_workflows/` for native ComfyUI **Browse Templates** discovery, added onboarding `Note` cards, zero-overlap topological layouts, `640×426` `.jpg` gallery thumbnails, and the new `3d-poser-zimage-lighting-shadow-relight-template.json`.
+
+## v0.6.3-beta — 2026-12-30
+
+### Added (Complete Scene Control & Zero-ML Preprocessor Suite)
+
+- **Zero-ML `3D Poser | Control Preprocessor`** (`companions.py`): computes 3D-geometry-exact `soft_edge_image` (independent `character_edge_softness`, `prop_edge_softness`, `prop_edge_weight`, and `edge_gain`), `shaped_depth_image` (`full_scene`, `foreground_only`, `full_scene_inverted`, `foreground_only_inverted`, plus `depth_gamma`), `shaped_normal_image` (`opengl_y_up` / `directx_y_down`), `semantic_seg_image` (ADE20K palette with `wall_and_floor` or `black` background), `shading_ao_image` (relight/tile AO pass), and `shaped_openpose_image` with optional **`BODY_25` 6-point foot landmarks** (`openpose_feet`).
+- **Horizon-free `edge_control_image`** (`companions.py`, `frontend/controlPasses.js`): appended white-on-black Canny/Union edge pass on `Poser3DControlPackExpander` derived from `line_art_image` without artificial floor/horizon seams.
+- **Camera-angle & spatial accuracy upgrades** (`frontend/controlPasses.js`, `frontend/modules/serialization.js`, `node.py`):
+  - Camera-relative facing labels (`front`, `rear three-quarter`, `back`, `left/right profile`) emitted in `prompt_hint` and scene metadata.
+  - Back-facing and pixel-clipped OpenPose visibility gating so occluded or back-turned limbs do not project phantom front-facing skeletons.
+  - Head-bone-aware OpenPose eye/ear/nose projection tracking neck/head bone glance orientation.
+  - Continuous perspective frustum floor depth (`depthFloorEnabled`) giving Z-Image and Flux depth ControlNets clean ground-plane grounding.
+- **4-Region `Poser3DFramingConditioning`** (`companions.py`): extends subject/background framing lock with optional `region_2_mask` / `region_2_cond` and `region_3_mask` / `region_3_cond` plus `global_cond` bleed control.
+- **3D WebGL Optical Flow (`optical_flow`)** (`frontend/controlPasses.js`, `frontend/modules/sequenceTimeline.js`, `sequence_store.py`, `companions.py`): dense Middlebury HSV frame-to-frame camera + mesh motion vectors exported alongside `openpose`, `depth`, `normal`, `shaded_mesh`, and `line_art` into `Poser3DSequenceBatch`.
+- **Sample workflow templates & public showcase** (`workflows/`, `docs/images/`): added `3d-poser-full-scene-obj-preprocessor-template.json`, `3d-poser-flux-preprocessor-suite-template.json`, and `3d-poser-video-optical-flow-sequence-template.json`, upgraded `3d-poser-control-pack-validation.json`, `3d-poser-zimage-turbo-fun-controlnet-template.json`, and `3d-poser-zimage-framing-locked-template.json` to wire `Poser3DControlPreprocessor`, and added full-scene `.obj` + furniture preset showcase renders in `docs/images/`.
+
 ## v0.3.0-beta — 2026-12-19
 
 ### Added (Editor & Architecture)

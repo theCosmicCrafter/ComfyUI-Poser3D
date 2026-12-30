@@ -1943,6 +1943,7 @@
             '</div>';
 
         document.body.appendChild(panel);
+        refreshHandPresetSelect();
 
         // --- Event Listeners ---
         var sx = document.getElementById("bcp-slider-x");
@@ -2094,6 +2095,7 @@
         panel.addEventListener("mousedown", function (e) { e.stopPropagation(); });
 
         document.body.appendChild(panel);
+        refreshHandPresetSelect();
         createLayoutControls();
     }
 
@@ -3181,8 +3183,35 @@
 
     function applyHandPreset(name, side) {
         if (lockedObjectBlocked()) return false;
-        var presetName = canonicalHandPresetName(name);
+        var rawName = String(name || "").trim();
+        var isExplicitCustom = rawName.indexOf("custom:") === 0;
+        var lookupName = isExplicitCustom ? rawName.slice(7).trim() : rawName;
+        var presetName = isExplicitCustom ? null : canonicalHandPresetName(lookupName);
         var preset = presetName && HAND_PRESETS[presetName];
+        if (!preset) {
+            var customMap = window.Poser3DPosePresets?.listCustomHands?.() || {};
+            var customPreset = lookupName && Object.prototype.hasOwnProperty.call(customMap, lookupName) ? customMap[lookupName] : null;
+            if (customPreset && typeof customPreset === "object") {
+                if (customPreset.fingers || customPreset.palmSpread !== undefined) {
+                    return Boolean(applyAdvancedHandState(side, customPreset));
+                }
+                if (customPreset.defaultCurl || customPreset.thumbCurl) {
+                    var rawDef = Array.isArray(customPreset.defaultCurl) ? customPreset.defaultCurl : [];
+                    var safeDefaultCurl = [0, 1, 2].map(function (idx) {
+                        var v = Number(rawDef[idx]);
+                        return Number.isFinite(v) ? v : 0;
+                    });
+                    var rawThumb = Array.isArray(customPreset.thumbCurl) ? customPreset.thumbCurl : [];
+                    var safeThumbCurl = [0, 1, 2].map(function (idx) {
+                        return rawThumb[idx] !== undefined ? rawThumb[idx] : [0, 0, 0];
+                    });
+                    preset = Object.assign({}, customPreset, {
+                        defaultCurl: safeDefaultCurl,
+                        thumbCurl: safeThumbCurl
+                    });
+                }
+            }
+        }
         if (!preset || skeletonBones.length === 0) return false;
         var sides = side === "left" || side === "right" ? [side] : ["left", "right"];
         var applied = 0;
@@ -3496,16 +3525,41 @@
         return true;
     }
 
-    function applyBuiltinPose(name) {
+    function applyBuiltinPose(name, options) {
         if (lockedObjectBlocked()) return false;
         var preset = BUILTIN_POSES[name];
         if (!preset || skeletonBones.length === 0) return;
+        options = options || {};
+        var allowedBones = (options.regions && window.Poser3DPosePresets?.bonesForRegions)
+            ? window.Poser3DPosePresets.bonesForRegions(options.regions)
+            : null;
+        var blendStrength = Number.isFinite(Number(options.strength))
+            ? Math.max(0, Math.min(1, Number(options.strength)))
+            : 1;
+        var preSnapshot = (allowedBones || blendStrength < 0.999)
+            ? skeletonBones.map(function (bone) {
+                return {
+                    bone: bone,
+                    pos: bone.position.clone(),
+                    quat: bone.quaternion.clone(),
+                    scl: bone.scale.clone()
+                };
+            })
+            : null;
 
         // Presets are complete poses, not deltas layered over whatever pose is
         // currently loaded. Reset first so repeated application is deterministic.
         resetAllBones();
         var ctx = measurePoseSkeleton();
         if (!ctx) {
+            if (preSnapshot) {
+                preSnapshot.forEach(function (entry) {
+                    entry.bone.position.copy(entry.pos);
+                    entry.bone.quaternion.copy(entry.quat);
+                    entry.bone.scale.copy(entry.scl);
+                });
+                forceSkeletonUpdate();
+            }
             if (typeof showStatus === "function") showStatus("Pose preset requires the standard body rig", "error");
             return;
         }
@@ -3535,6 +3589,25 @@
         });
 
         orientPoseFeet(preset, ctx, footReferences);
+        if (preSnapshot) {
+            preSnapshot.forEach(function (entry) {
+                var b = entry.bone;
+                if (allowedBones && !allowedBones.has(b.name)) {
+                    b.position.copy(entry.pos);
+                    b.quaternion.copy(entry.quat);
+                    b.scale.copy(entry.scl);
+                } else if (blendStrength < 0.999) {
+                    var solvedPos = b.position.clone();
+                    var solvedQuat = b.quaternion.clone();
+                    var solvedScl = b.scale.clone();
+                    if (!useBaseSnapshot) {
+                        b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                        b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
+                    }
+                    b.quaternion.copy(entry.quat).slerp(solvedQuat, blendStrength).normalize();
+                }
+            });
+        }
         propagateBoneChange();
         syncIKTargets();
         updateSlidersFromBone();
@@ -3659,61 +3732,68 @@
         var panel = document.createElement("div");
         panel.id = "pose-library-panel";
         panel.className = "pose-library-panel";
-        panel.innerHTML = 
+        panel.innerHTML =
             '<div class="plp-header">Pose library</div>' +
-            '<div class="plp-section">' +
-                '<div class="plp-title">Bone groups (Shift+Click)</div>' +
-                '<div class="plp-input-row">' +
-                    '<input type="text" id="plp-group-input" placeholder="e.g. Right arm" autocomplete="off" />' +
-                    '<button id="plp-save-group-btn" title="Save selected bones">Save</button>' +
+            '<details class="plp-accordion" open>' +
+                '<summary class="plp-accordion-summary">Quick Poses</summary>' +
+                '<div class="plp-section" style="border-bottom:none;">' +
+                    '<div class="plp-input-row">' +
+                        '<input type="text" id="plp-pose-input" placeholder="e.g. Closed fist" autocomplete="off" />' +
+                        '<button id="plp-save-pose-btn" title="Save current pose">Save</button>' +
+                    '</div>' +
+                    '<div class="plp-input-row plp-filter-row">' +
+                        '<input type="text" id="plp-pose-filter" placeholder="Filter poses…" autocomplete="off" />' +
+                        '<button id="btn-mirror-pose" title="Mirror the current pose left/right">Mirror</button>' +
+                    '</div>' +
+                    '<ul id="plp-pose-list" class="plp-list plp-pose-list"></ul>' +
                 '</div>' +
-                '<ul id="plp-group-list" class="plp-list"></ul>' +
-            '</div>' +
-            '<div class="plp-section" style="border-bottom:none;">' +
-                '<div class="plp-title">Poses (full body)</div>' +
-                '<div class="plp-input-row">' +
-                    '<input type="text" id="plp-pose-input" placeholder="e.g. Closed fist" autocomplete="off" />' +
-                    '<button id="plp-save-pose-btn" title="Save current pose">Save</button>' +
+            '</details>' +
+            '<details class="plp-accordion">' +
+                '<summary class="plp-accordion-summary">Hand Shapes &amp; Fingers</summary>' +
+                '<div class="plp-section" style="border-bottom:none;">' +
+                    '<div class="plp-input-row">' +
+                        '<select id="hand-preset-select" title="Hand shape preset">' +
+                            '<option>Open</option><option selected>Relaxed</option><option>Fist</option><option>Point</option><option>Thumbs Up</option>' +
+                        '</select>' +
+                        '<select id="hand-preset-side" title="Which hand to pose">' +
+                            '<option value="both">Both</option><option value="left">Left</option><option value="right">Right</option>' +
+                        '</select>' +
+                        '<button id="btn-apply-hand-preset" title="Apply the selected hand shape">Apply</button>' +
+                    '</div>' +
+                    '<div class="plp-title" style="margin-top:4px;">Procedural hand state</div>' +
+                    '<div class="plp-input-row" title="Choose a finger, then adjust its curl">' +
+                        '<select id="hand-state-finger" title="Finger to adjust">' +
+                            '<option value="all">All fingers</option><option value="thumb">Thumb</option><option value="index">Index</option><option value="middle">Middle</option><option value="ring">Ring</option><option value="pinky">Pinky</option>' +
+                        '</select>' +
+                        '<span style="align-self:center;font-size:10px;color:var(--text-muted);">Curl</span>' +
+                        '<input type="range" id="hand-state-curl" min="0" max="100" value="0" title="Finger curl" />' +
+                    '</div>' +
+                    '<div class="plp-input-row" title="Per-finger lateral spread">' +
+                        '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Spread</span>' +
+                        '<input type="range" id="hand-state-spread" min="-100" max="100" value="0" title="Selected finger spread" />' +
+                    '</div>' +
+                    '<div class="plp-input-row" title="Negative cups the palm; positive fans it open">' +
+                        '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Palm</span>' +
+                        '<input type="range" id="hand-state-palm" min="-100" max="100" value="0" title="Palm cup/spread" />' +
+                    '</div>' +
                 '</div>' +
-                '<div class="plp-input-row plp-filter-row">' +
-                    '<input type="text" id="plp-pose-filter" placeholder="Filter poses…" autocomplete="off" />' +
+            '</details>' +
+            '<details class="plp-accordion">' +
+                '<summary class="plp-accordion-summary">Bone Groups &amp; JSON</summary>' +
+                '<div class="plp-section" style="border-bottom:none;">' +
+                    '<div class="plp-title">Bone groups (Shift+Click)</div>' +
+                    '<div class="plp-input-row">' +
+                        '<input type="text" id="plp-group-input" placeholder="e.g. Right arm" autocomplete="off" />' +
+                        '<button id="plp-save-group-btn" title="Save selected bones">Save</button>' +
+                    '</div>' +
+                    '<ul id="plp-group-list" class="plp-list"></ul>' +
+                    '<div class="plp-input-row" style="margin-top:8px;">' +
+                        '<button id="btn-export-pose-json" title="Export current pose as JSON" style="flex:1;">Export JSON</button>' +
+                        '<button id="btn-import-pose-json" title="Import pose or pose library JSON" style="flex:1;">Import JSON</button>' +
+                        '<input type="file" id="pose-json-file-input" accept=".json,application/json" style="display:none;" />' +
+                    '</div>' +
                 '</div>' +
-                '<div class="plp-title">Hand shapes</div>' +
-                '<div class="plp-input-row">' +
-                    '<select id="hand-preset-select" title="Hand shape preset">' +
-                        '<option>Open</option><option selected>Relaxed</option><option>Fist</option><option>Point</option><option>Thumbs Up</option>' +
-                    '</select>' +
-                    '<select id="hand-preset-side" title="Which hand to pose">' +
-                        '<option value="both">Both</option><option value="left">Left</option><option value="right">Right</option>' +
-                    '</select>' +
-                    '<button id="btn-apply-hand-preset" title="Apply the selected hand shape">Apply</button>' +
-                '</div>' +
-                '<div class="plp-title" style="margin-top:6px;">Procedural hand state</div>' +
-                '<div class="plp-input-row" title="Choose a finger, then adjust its curl">' +
-                    '<select id="hand-state-finger" title="Finger to adjust">' +
-                        '<option value="all">All fingers</option><option value="thumb">Thumb</option><option value="index">Index</option><option value="middle">Middle</option><option value="ring">Ring</option><option value="pinky">Pinky</option>' +
-                    '</select>' +
-                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);">Curl</span>' +
-                    '<input type="range" id="hand-state-curl" min="0" max="100" value="0" title="Finger curl" />' +
-                '</div>' +
-                '<div class="plp-input-row" title="Per-finger lateral spread">' +
-                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Spread</span>' +
-                    '<input type="range" id="hand-state-spread" min="-100" max="100" value="0" title="Selected finger spread" />' +
-                '</div>' +
-                '<div class="plp-input-row" title="Negative cups the palm; positive fans it open">' +
-                    '<span style="align-self:center;font-size:10px;color:var(--text-muted);min-width:38px;">Palm</span>' +
-                    '<input type="range" id="hand-state-palm" min="-100" max="100" value="0" title="Palm cup/spread" />' +
-                '</div>' +
-                '<div class="plp-input-row">' +
-                    '<button id="btn-mirror-pose" title="Mirror the current pose left/right" style="flex:1;">Mirror pose</button>' +
-                '</div>' +
-                '<div class="plp-input-row">' +
-                    '<button id="btn-export-pose-json" title="Export current pose as JSON" style="flex:1;">Export JSON</button>' +
-                    '<button id="btn-import-pose-json" title="Import pose or pose library JSON" style="flex:1;">Import JSON</button>' +
-                    '<input type="file" id="pose-json-file-input" accept=".json,application/json" style="display:none;" />' +
-                '</div>' +
-                '<ul id="plp-pose-list" class="plp-list plp-pose-list"></ul>' +
-            '</div>' +
+            '</details>' +
             '<div class="bcp-global-row">' +
                 '<div class="plp-title">GLOBAL POSITIONING</div>' +
                 '<div class="plp-input-row">' +
@@ -3723,6 +3803,7 @@
             '</div>';
 
         document.body.appendChild(panel);
+        refreshHandPresetSelect();
 
         panel.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
         panel.addEventListener("mousedown", function (e) { e.stopPropagation(); });
@@ -3903,6 +3984,10 @@
             panel.classList.add("active");
         } else {
             panel.classList.remove("active");
+        }
+        var posesHeaderBtn = document.getElementById("btn-poses-toggle");
+        if (posesHeaderBtn) {
+            posesHeaderBtn.setAttribute("aria-pressed", String(panel.classList.contains("active") && !panel.classList.contains("plp-user-hidden")));
         }
 
         var gList = document.getElementById("plp-group-list");
@@ -4191,12 +4276,32 @@
         return { ok: false, reason: "unsupported-kind", error: "Unsupported pose payload." };
     }
 
-    function applyEstimatedPose(estimate) {
+    function applyEstimatedPose(estimate, options) {
         if (lockedObjectBlocked()) return { ok: false, reason: "object-locked" };
         if (!estimate || !estimate.keypoints || skeletonBones.length === 0) {
             return { ok: false, reason: "No skeleton or keypoints available" };
         }
-        var kps = estimate.keypoints;
+        options = options || {};
+        var mirrored = options.mirrored === true;
+        var rawKps = estimate.keypoints;
+        var kps = rawKps;
+        if (mirrored) {
+            kps = {};
+            Object.keys(rawKps).forEach(function (kpName) {
+                var pt = rawKps[kpName];
+                if (!Array.isArray(pt) || pt.length < 3) return;
+                var mapped = kpName.startsWith("left_")
+                    ? "right_" + kpName.slice(5)
+                    : (kpName.startsWith("right_") ? "left_" + kpName.slice(6) : kpName);
+                kps[mapped] = [1 - Number(pt[0]), Number(pt[1]), Number(pt[2])];
+            });
+        }
+        var flipDepth = options.flipDepth || {};
+        var depthScale = Number.isFinite(Number(options.depthScale)) ? Math.max(0, Math.min(2.5, Number(options.depthScale))) : 1;
+        var blendStrength = Number.isFinite(Number(options.strength)) ? Math.max(0, Math.min(1, Number(options.strength))) : 1;
+        var allowedBones = (options.regions && window.Poser3DPosePresets?.bonesForRegions)
+            ? window.Poser3DPosePresets.bonesForRegions(options.regions)
+            : null;
         var hasKp = function (name, minConf) {
             var pt = kps[name];
             return !!(pt && pt.length >= 3 && pt[2] >= (minConf || 0.3));
@@ -4218,14 +4323,19 @@
             return { ok: false, reason: "Pose matching requires the standard mannequin rig" };
         }
 
-        var snapshot = skeletonBones.map(function (bone) {
-            return {
-                bone: bone,
-                pos: bone.position.clone(),
-                quat: bone.quaternion.clone(),
-                scl: bone.scale.clone()
-            };
-        });
+        var useBaseSnapshot = Array.isArray(options.baseSnapshot)
+            && options.baseSnapshot.length > 0
+            && options.baseSnapshot.every(function (entry) { return entry && entry.bone && skeletonBones.includes(entry.bone); });
+        var snapshot = useBaseSnapshot
+            ? options.baseSnapshot
+            : skeletonBones.map(function (bone) {
+                return {
+                    bone: bone,
+                    pos: bone.position.clone(),
+                    quat: bone.quaternion.clone(),
+                    scl: bone.scale.clone()
+                };
+            });
         var restoreSnapshot = function () {
             snapshot.forEach(function (entry) {
                 entry.bone.position.copy(entry.pos);
@@ -4279,14 +4389,14 @@
         };
 
         var hipsBone = findSkeletonBone("hips");
-        var yawRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, Number(estimate.yaw_deg) || 0)));
+        var yawRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, (Number(estimate.yaw_deg) || 0) * (mirrored ? -1 : 1))));
         var torsoRotated = false;
         if (hipsBone && Math.abs(yawRad) > 0.03) {
             applyWorldRotationDelta(hipsBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, yawRad * 0.45));
             torsoRotated = true;
         }
         var spineBone = findSkeletonBone("spine") || findSkeletonBone("chest");
-        var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, Number(estimate.torso_lean_deg) || 0)));
+        var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, (Number(estimate.torso_lean_deg) || 0) * (mirrored ? -1 : 1))));
         if (spineBone && Math.abs(leanRad) > 0.02) {
             applyWorldRotationDelta(spineBone, new THREE.Quaternion().setFromAxisAngle(ctx.forward, -leanRad * 0.6));
             torsoRotated = true;
@@ -4310,10 +4420,10 @@
             }
         };
 
-        solveLimb("upperarm_l", "forearm_l", "hand_l", "left_elbow", "left_wrist", poseDirection(ctx, [0.5, -0.2, -0.6]), 0.12);
-        solveLimb("upperarm_r", "forearm_r", "hand_r", "right_elbow", "right_wrist", poseDirection(ctx, [-0.5, -0.2, -0.6]), 0.12);
-        solveLimb("thigh_l", "shin_l", "foot_l", "left_knee", "left_ankle", poseDirection(ctx, [0.1, 0.0, 1.0]), 0.04);
-        solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, 1.0]), 0.04);
+        solveLimb("upperarm_l", "forearm_l", "hand_l", "left_elbow", "left_wrist", poseDirection(ctx, [0.5, -0.2, flipDepth.leftArm ? 0.6 : -0.6]), 0.12 * depthScale * (flipDepth.leftArm ? -1 : 1));
+        solveLimb("upperarm_r", "forearm_r", "hand_r", "right_elbow", "right_wrist", poseDirection(ctx, [-0.5, -0.2, flipDepth.rightArm ? 0.6 : -0.6]), 0.12 * depthScale * (flipDepth.rightArm ? -1 : 1));
+        solveLimb("thigh_l", "shin_l", "foot_l", "left_knee", "left_ankle", poseDirection(ctx, [0.1, 0.0, flipDepth.leftLeg ? -1.0 : 1.0]), 0.04 * depthScale * (flipDepth.leftLeg ? -1 : 1));
+        solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, flipDepth.rightLeg ? -1.0 : 1.0]), 0.04 * depthScale * (flipDepth.rightLeg ? -1 : 1));
 
         var headBone = findSkeletonBone("head");
         var headRotated = false;
@@ -4329,6 +4439,26 @@
         if (appliedLimbs === 0 && !torsoRotated && !headRotated) {
             restoreSnapshot();
             return { ok: false, reason: "No limb chains could be solved" };
+        }
+
+        if (allowedBones || blendStrength < 0.999) {
+            snapshot.forEach(function (entry) {
+                var b = entry.bone;
+                if (allowedBones && !allowedBones.has(b.name)) {
+                    b.position.copy(entry.pos);
+                    b.quaternion.copy(entry.quat);
+                    b.scale.copy(entry.scl);
+                } else if (blendStrength < 0.999) {
+                    var solvedPos = b.position.clone();
+                    var solvedQuat = b.quaternion.clone();
+                    var solvedScl = b.scale.clone();
+                    if (!useBaseSnapshot) {
+                        b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                        b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
+                    }
+                    b.quaternion.copy(entry.quat).slerp(solvedQuat, blendStrength).normalize();
+                }
+            });
         }
 
         invalidateAdvancedHandBaselines();
@@ -4356,7 +4486,7 @@
 
     function withoutHelpers(draw) {
         var objects = [];
-        [transformCtrl, skeletonGroup, ikTargetGroup, window.Poser3DAutoposeLite?.getOverlayGroup?.()].forEach(function(obj) {
+        [transformCtrl, skeletonGroup, ikTargetGroup, window.Poser3DAutoposeLite?.getOverlayGroup?.(), window.Poser3DViewportGuides?.getOverlayGroup?.()].forEach(function(obj) {
             if (obj && objects.indexOf(obj) === -1) objects.push(obj);
         });
         var states = objects.map(function(obj) { return obj.visible; });
@@ -4366,6 +4496,43 @@
         } finally {
             objects.forEach(function(obj, i) { obj.visible = states[i]; });
         }
+    }
+
+    function refreshHandPresetSelect() {
+        var sel = document.getElementById("hand-preset-select");
+        if (!sel) return false;
+        var prev = sel.value || "Relaxed";
+        var builtinNames = Object.keys(HAND_PRESETS);
+        var customMap = window.Poser3DPosePresets?.listCustomHands?.() || {};
+        var customNames = Object.keys(customMap);
+        sel.innerHTML = "";
+        builtinNames.forEach(function (n) {
+            var opt = document.createElement("option");
+            opt.value = n;
+            opt.textContent = n;
+            sel.appendChild(opt);
+        });
+        if (customNames.length > 0) {
+            var grp = document.createElement("optgroup");
+            grp.label = "Custom Hands";
+            customNames.forEach(function (n) {
+                var opt = document.createElement("option");
+                opt.value = "custom:" + n;
+                opt.textContent = n;
+                grp.appendChild(opt);
+            });
+            sel.appendChild(grp);
+        }
+        if (builtinNames.includes(prev)) {
+            sel.value = prev;
+        } else if (prev.indexOf("custom:") === 0 && customNames.includes(prev.slice(7))) {
+            sel.value = prev;
+        } else if (customNames.includes(prev)) {
+            sel.value = "custom:" + prev;
+        } else if (builtinNames.includes("Relaxed")) {
+            sel.value = "Relaxed";
+        }
+        return true;
     }
 
     // ============================================================
@@ -4382,7 +4549,18 @@
         getBuiltinPoseNames: function () { return Object.keys(BUILTIN_POSES); },
         applyBuiltinPose: applyBuiltinPose,
         applyEstimatedPose: applyEstimatedPose,
+        captureBoneSnapshot: function () {
+            return skeletonBones.map(function (bone) {
+                return {
+                    bone: bone,
+                    pos: bone.position.clone(),
+                    quat: bone.quaternion.clone(),
+                    scl: bone.scale.clone()
+                };
+            });
+        },
         applyHandPreset: applyHandPreset,
+        refreshHandPresets: refreshHandPresetSelect,
         applyAdvancedHandState: applyAdvancedHandState,
         getAdvancedHandState: getAdvancedHandState,
         solveIKTarget: solveIKTarget,
@@ -4394,6 +4572,24 @@
         getLastBuiltinPoseValidation: function () { return lastBuiltinPoseValidation; },
         isVisible: function () { return isSkelVisualEnabled; },
         isActive: function () { return isSkeletonActive; },
+        isPoseLibraryOpen: function () {
+            var panel = document.getElementById("pose-library-panel");
+            return Boolean(panel && panel.classList.contains("active") && !panel.classList.contains("plp-user-hidden"));
+        },
+        setPoseLibraryOpen: function (open) {
+            var panel = document.getElementById("pose-library-panel");
+            var wantOpen = Boolean(open);
+            if (wantOpen) {
+                if (panel) panel.classList.remove("plp-user-hidden");
+                switchSkeletonTab("pose");
+            } else {
+                if (panel) panel.classList.add("plp-user-hidden");
+                if (currentSkeletonTab === "pose") switchSkeletonTab("bone");
+            }
+            var btn = document.getElementById("btn-poses-toggle");
+            if (btn) btn.setAttribute("aria-pressed", String(wantOpen && Boolean(panel && panel.classList.contains("active"))));
+            return Boolean(panel && panel.classList.contains("active") && !panel.classList.contains("plp-user-hidden"));
+        },
         getSelectedBoneName: function () { return selectedBone ? selectedBone.name : null; },
         getSelectedBoneNames: function () { return selectedBonesGroup.map(function (bone) { return bone.name; }); },
         getPoseMetadata: getPoseMetadata,

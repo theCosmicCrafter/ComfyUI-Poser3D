@@ -14,6 +14,7 @@ Every auto-sync, **Send to node**, or **Send + Run** captures these passes from 
 | Linear camera depth | `depth_image` | Depth ControlNets; near is white, far is black |
 | Camera-space normals | `normal_image` | Normal ControlNets and geometric refinement |
 | Edge/crease line art | `line_art_image` | Line-art or edge-aware control adapters; white background with dark aligned geometry contours |
+| White-on-black edge control | `edge_control_image` | Horizon-free white-on-black edge control (inverted `line_art_image`) for Canny/HED/ControlNet-Union models |
 | Exact label raster | internal only | Backend mask generation; labels are stable integers |
 | Instance color visualization | `color_id_image` | Human-readable object separation and color-ID/region workflows |
 | Object masks | `object_masks` | MASK batch in documented object order |
@@ -82,6 +83,22 @@ Body keypoints use the standard 18-keypoint OpenPose ordering. Hand arrays use 2
 | Video backends | Reuse the same aligned control planes frame-by-frame or shot-by-shot | Temporal consistency requires the video backend/control stack; 3D Poser currently emits per-scene state, not an animation sequence |
 
 Model files are intentionally not bundled or auto-downloaded. Large control models should remain in the user's normal ComfyUI model directories and be selected explicitly.
+
+## Zero-ML Control Preprocessor (`3D Poser | Control Preprocessor`)
+
+Connect `control_pack` directly into **3D Poser | Control Preprocessor** (`Poser3DControlPreprocessor`) when you want shaped, diffusion-tuned control planes without running external ML preprocessors:
+
+- **`soft_edge_image`**: Separates character masks from furniture/prop masks so characters keep crisp silhouettes (`character_edge_softness=0.5`) while blocky placeholder furniture softens into natural HED/SoftEdge guides (`prop_edge_softness=2.2–2.5`, `prop_edge_weight=0.70–0.72`).
+- **`shaped_depth_image`**: Supports `full_scene` (with continuous frustum floor depth), `foreground_only`, and inverted variants with `depth_gamma` shaping.
+- **`shaped_normal_image`**: Switches between `opengl_y_up` and `directx_y_down` normal conventions inside the foreground mask.
+- **`semantic_seg_image`**: Emits an ADE20K-palette semantic segmentation map with optional `wall_and_floor` or `black` background.
+- **`shading_ao_image`**: Clean ambient-occlusion/shading guide for relight or tile ControlNets.
+- **`shaped_openpose_image`**: Optionally overlays 3D-projected `BODY_25` 6-point heel/toe foot vectors (`openpose_feet=true`).
+- **`lighting_shadow_image`**: Matte-clay objects + shadow-catching floor rendered with the scene's active studio lights and directional `PCFSoftShadowMap` cast shadows (falling back to `shading_ao_image` if not captured).
+
+## Video Sequence Optical Flow (`optical_flow`)
+
+In the Video Sequence Timeline, enabling the `optical_flow` pass computes dense 3D WebGL Middlebury HSV frame-to-frame motion vectors from camera and mesh motion, streamed into **3D Poser | Sequence Batch** (`pass_name="optical_flow"`).
 
 ## Rig and material behavior
 

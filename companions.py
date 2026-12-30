@@ -101,7 +101,7 @@ def normalize_pose_frame(value):
         if not isinstance(person, dict):
             continue
         clean = dict(person)
-        for key in ("pose_keypoints_2d", "face_keypoints_2d", "hand_left_keypoints_2d", "hand_right_keypoints_2d"):
+        for key in ("pose_keypoints_2d", "face_keypoints_2d", "hand_left_keypoints_2d", "hand_right_keypoints_2d", "foot_keypoints_2d"):
             clean[key] = normalize_keypoints(clean.get(key))
         normalized_people.append(clean)
     return {
@@ -135,6 +135,7 @@ class Poser3DControlPackExpander(io.ComfyNode):
                 io.String.Output("pose_keypoints_json", display_name="pose_keypoints_json (interop/advanced)", tooltip="OpenPose-compatible keypoint JSON with exact projected model joints. Prefer openpose_image for normal diffusion control."),
                 io.String.Output("control_pack_json", display_name="control_pack_json (metadata only)", tooltip="Binary-free control-pack manifest with object order, dimensions, labels, depth range, and pass availability. This is metadata, not a diffusion control input."),
                 io.Image.Output("line_art_image", display_name="line_art_image (edge/pose control)", tooltip="Camera-aligned ink edge/crease control image derived from the exact normal, depth, and object-label passes. Appended output; existing expander output order is unchanged."),
+                io.Image.Output("edge_control_image", display_name="edge_control_image (canny/union white-on-black)", tooltip="Horizon-free white-on-black edge control image (inverted line art) for Canny/HED/ControlNet-Union models such as Z-Image Turbo Fun ControlNet Union. Appended output; existing expander output order is unchanged."),
             ],
         )
 
@@ -152,6 +153,8 @@ class Poser3DControlPackExpander(io.ComfyNode):
         manifest_json = control_pack.get("control_pack_json")
         if not isinstance(manifest_json, str) or not manifest_json:
             manifest_json = json.dumps(control_pack.get("manifest", {}), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        line_art = control_pack.get("line_art", torch.zeros_like(control_pack["normal"]))
+        edge_control = (1.0 - line_art).clamp(0.0, 1.0) if float(line_art.max().item()) > 0.0 else torch.zeros_like(line_art)
         return io.NodeOutput(
             control_pack["shaded_mesh"],
             control_pack["openpose"],
@@ -162,7 +165,8 @@ class Poser3DControlPackExpander(io.ComfyNode):
             control_pack["alpha_mask"],
             keypoints_json,
             manifest_json,
-            control_pack.get("line_art", torch.zeros_like(control_pack["normal"])),
+            line_art,
+            edge_control,
         )
 
 
@@ -302,7 +306,7 @@ class Poser3DKeypointFormatter(io.ComfyNode):
             search_aliases=["3D Poser", "OpenPose", "DWPose", "POSE_KEYPOINT", "keypoints"],
             inputs=[
                 io.String.Input("pose_keypoints_json", multiline=True, force_input=True, tooltip="pose_keypoints_json from the Control Pack Expander."),
-                io.Combo.Input("output_format", options=["pose_keypoint", "openpose_json", "compact_json", "csv"], default="pose_keypoint", tooltip="Text representation to emit on formatted_json. The POSE_KEYPOINT output is always populated."),
+                io.Combo.Input("output_format", options=["pose_keypoint", "openpose_json", "body_25_json", "compact_json", "csv"], default="pose_keypoint", tooltip="Text representation to emit on formatted_json. The POSE_KEYPOINT output is always populated."),
             ],
             outputs=[
                 io.String.Output("formatted_json", display_name="formatted_json"),
@@ -313,6 +317,34 @@ class Poser3DKeypointFormatter(io.ComfyNode):
             ],
         )
 
+    @staticmethod
+    def _to_body_25_keypoints(person):
+        coco = person.get("pose_keypoints_2d") or []
+        feet = person.get("foot_keypoints_2d") or []
+        def pt(arr, idx):
+            off = idx * 3
+            if off + 2 < len(arr) and float(arr[off + 2]) > 0:
+                return [float(arr[off]), float(arr[off + 1]), float(arr[off + 2])]
+            return [0.0, 0.0, 0.0]
+
+        r_hip = pt(coco, 8)
+        l_hip = pt(coco, 11)
+        if r_hip[2] > 0 and l_hip[2] > 0:
+            mid_hip = [0.5 * (r_hip[0] + l_hip[0]), 0.5 * (r_hip[1] + l_hip[1]), min(r_hip[2], l_hip[2])]
+        else:
+            mid_hip = [0.0, 0.0, 0.0]
+
+        # BODY_25 order: 0..7 same as COCO, 8=MidHip, 9..14=RHip..LAnkle, 15..18=REye..LEar, 19..24=LBigToe..RHeel
+        body25 = []
+        for idx in range(8):
+            body25.extend(pt(coco, idx))
+        body25.extend(mid_hip)
+        for idx in range(8, 18):
+            body25.extend(pt(coco, idx))
+        for f_idx in range(6):
+            body25.extend(pt(feet, f_idx))
+        return body25
+
     @classmethod
     def execute(cls, pose_keypoints_json, output_format="pose_keypoint") -> io.NodeOutput:
         frame = normalize_pose_frame(pose_keypoints_json)
@@ -321,6 +353,19 @@ class Poser3DKeypointFormatter(io.ComfyNode):
         height = frame["canvas_height"]
         if output_format == "openpose_json":
             formatted = json.dumps(frame, ensure_ascii=False, indent=2)
+        elif output_format == "body_25_json":
+            b25_people = []
+            for person in frame["people"]:
+                entry = dict(person)
+                entry["pose_keypoints_2d"] = cls._to_body_25_keypoints(person)
+                b25_people.append(entry)
+            b25_frame = {
+                "version": "poser3d-openpose-body25/v1",
+                "canvas_width": width,
+                "canvas_height": height,
+                "people": b25_people,
+            }
+            formatted = json.dumps(b25_frame, ensure_ascii=False, indent=2)
         elif output_format == "csv":
             rows = ["person,keypoint_index,x,y,confidence"]
             for person_index, person in enumerate(frame["people"]):
@@ -695,7 +740,7 @@ class Poser3DSequenceBatch(io.ComfyNode):
             inputs=[
                 io.Combo.Input(
                     "pass_name",
-                    options=["openpose", "depth", "normal", "shaded_mesh", "line_art"],
+                    options=["openpose", "depth", "normal", "shaded_mesh", "line_art", "optical_flow"],
                     default="openpose",
                     tooltip="Control pass to load across the exported animation sequence.",
                 ),
@@ -1063,6 +1108,12 @@ class Poser3DFramingConditioning(io.ComfyNode):
                     optional=True,
                     tooltip="Unified full-scene wide-shot prompt conditioning used for global_bleed and post-lock unification. Falls back to subject_cond when unconnected.",
                 ),
+                io.Conditioning.Input("region_2_cond", optional=True, tooltip="Optional extra region 2 conditioning (e.g. throne/furniture or 2nd character)."),
+                io.Mask.Input("region_2_mask", optional=True, tooltip="Optional mask for region_2_cond."),
+                io.Float.Input("region_2_strength", default=1.0, min=0.0, max=2.0, step=0.05, optional=True, tooltip="Mask strength for region_2_cond during lock phase."),
+                io.Conditioning.Input("region_3_cond", optional=True, tooltip="Optional extra region 3 conditioning."),
+                io.Mask.Input("region_3_mask", optional=True, tooltip="Optional mask for region_3_cond."),
+                io.Float.Input("region_3_strength", default=1.0, min=0.0, max=2.0, step=0.05, optional=True, tooltip="Mask strength for region_3_cond during lock phase."),
             ],
             outputs=[
                 io.Conditioning.Output("conditioning", display_name="conditioning"),
@@ -1090,6 +1141,12 @@ class Poser3DFramingConditioning(io.ComfyNode):
         subject_strength=1.0,
         background_strength=1.0,
         global_cond=None,
+        region_2_cond=None,
+        region_2_mask=None,
+        region_2_strength=1.0,
+        region_3_cond=None,
+        region_3_mask=None,
+        region_3_strength=1.0,
     ) -> io.NodeOutput:
         s_mask = subject_mask.unsqueeze(0) if subject_mask.ndim < 3 else subject_mask
         b_mask = background_mask.unsqueeze(0) if background_mask.ndim < 3 else background_mask
@@ -1098,6 +1155,38 @@ class Poser3DFramingConditioning(io.ComfyNode):
         s_str = float(max(0.0, subject_strength))
         b_str = float(max(0.0, background_strength))
         unified = global_cond if global_cond is not None else subject_cond
+
+        extra_regions = []
+        extra_masks = []
+        for r_cond, r_mask, r_str in (
+            (region_2_cond, region_2_mask, region_2_strength),
+            (region_3_cond, region_3_mask, region_3_strength),
+        ):
+            r_str_val = float(max(0.0, r_str))
+            if r_cond is not None and r_mask is not None and r_str_val > 0.0:
+                rm = r_mask.unsqueeze(0) if r_mask.ndim < 3 else r_mask
+                extra_regions.append((r_cond, rm, r_str_val))
+                extra_masks.append(rm)
+
+        def _carve_masks(target_mask, masks_to_carve):
+            if not masks_to_carve:
+                return target_mask
+            union = None
+            for rm in masks_to_carve:
+                rm_resized = rm
+                if rm_resized.shape[-2:] != target_mask.shape[-2:]:
+                    rm_resized = F.interpolate(
+                        rm_resized.unsqueeze(1).float(),
+                        size=target_mask.shape[-2:],
+                        mode="bilinear",
+                        align_corners=False,
+                    ).squeeze(1)
+                rm_resized = rm_resized.to(device=target_mask.device, dtype=target_mask.dtype)
+                union = rm_resized if union is None else torch.maximum(union, rm_resized)
+            return (target_mask - union.clamp(0.0, 1.0)).clamp(0.0, 1.0)
+
+        s_mask = _carve_masks(s_mask, extra_masks)
+        b_mask = _carve_masks(b_mask, extra_masks)
 
         out_cond = []
         out_cond.extend(
@@ -1124,6 +1213,19 @@ class Poser3DFramingConditioning(io.ComfyNode):
                 },
             )
         )
+        for r_cond, rm, r_str in extra_regions:
+            out_cond.extend(
+                cls._clone_with(
+                    r_cond,
+                    {
+                        "mask": rm,
+                        "set_area_to_bounds": False,
+                        "mask_strength": float(max(0.0, r_str)),
+                        "start_percent": 0.0,
+                        "end_percent": lock_end,
+                    },
+                )
+            )
         if bleed > 0.0:
             out_cond.extend(
                 cls._clone_with(
@@ -1339,5 +1441,307 @@ class Poser3DSubjectComposite(io.ComfyNode):
         full_mask = torch.zeros((b, h, w), dtype=torch.float32, device=device)
         full_mask[:, cy0:cy1, cx0:cx1] = alpha_2d.unsqueeze(0)
         return io.NodeOutput(out_img.clamp(0.0, 1.0), full_mask)
+
+
+ADE20K_PALETTE = {
+    "wall": (120 / 255.0, 120 / 255.0, 120 / 255.0),
+    "floor": (80 / 255.0, 50 / 255.0, 50 / 255.0),
+    "person": (150 / 255.0, 5 / 255.0, 61 / 255.0),
+    "chair": (204 / 255.0, 70 / 255.0, 3 / 255.0),
+    "table": (255 / 255.0, 6 / 255.0, 82 / 255.0),
+    "sofa": (11 / 255.0, 102 / 255.0, 255 / 255.0),
+    "bed": (204 / 255.0, 5 / 255.0, 255 / 255.0),
+    "lamp": (224 / 255.0, 255 / 255.0, 8 / 255.0),
+    "prop": (224 / 255.0, 5 / 255.0, 255 / 255.0),
+}
+
+
+def _gaussian_blur_bchw(tensor: torch.Tensor, sigma: float) -> torch.Tensor:
+    """Separable 2D Gaussian blur for [B, C, H, W] float tensors without external deps."""
+    s = float(sigma)
+    if s <= 0.05:
+        return tensor
+    radius = max(1, min(24, int(round(s * 2.5))))
+    coords = torch.arange(-radius, radius + 1, dtype=tensor.dtype, device=tensor.device)
+    kernel_1d = torch.exp(-0.5 * (coords / s) ** 2)
+    kernel_1d = kernel_1d / kernel_1d.sum().clamp_min(1e-8)
+    c = tensor.shape[1]
+    k_h = kernel_1d.view(1, 1, 1, -1).expand(c, 1, 1, -1).contiguous()
+    k_v = kernel_1d.view(1, 1, -1, 1).expand(c, 1, -1, 1).contiguous()
+    x = F.pad(tensor, (radius, radius, 0, 0), mode="replicate")
+    x = F.conv2d(x, k_h, groups=c)
+    x = F.pad(x, (0, 0, radius, radius), mode="replicate")
+    return F.conv2d(x, k_v, groups=c)
+
+
+def _ade20k_category_for_object(obj: dict, person_object_ids: set[str] | None = None) -> str:
+    if not isinstance(obj, dict):
+        return "prop"
+    if obj.get("character_index") is not None or obj.get("is_character") is True:
+        return "person"
+    if person_object_ids:
+        oid = obj.get("object_id") or obj.get("id")
+        if oid is not None and str(oid) in person_object_ids:
+            return "person"
+    text = " ".join(
+        str(obj.get(k) or "")
+        for k in ("semantic_tag", "name", "role", "primitive_type")
+    ).lower()
+    if "character" in text or "mannequin" in text or "human" in text:
+        return "person"
+    if any(w in text for w in ("sofa", "couch", "loveseat", "bench")):
+        return "sofa"
+    if any(w in text for w in ("chair", "armchair", "stool", "throne", "seating")):
+        return "chair"
+    if any(w in text for w in ("table", "desk", "counter")):
+        return "table"
+    if any(w in text for w in ("bed", "mattress")):
+        return "bed"
+    if any(w in text for w in ("lamp", "light", "lantern", "sconce")):
+        return "lamp"
+    if any(w in text for w in ("wall", "partition")):
+        return "wall"
+    if any(w in text for w in ("floor", "ground", "rug", "carpet")):
+        return "floor"
+    return "prop"
+
+
+class Poser3DControlPreprocessor(io.ComfyNode):
+    """Zero-ML, 3D-geometry-exact control shaper for Poser3D control_pack batches."""
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="Poser3DControlPreprocessor",
+            display_name="3D Poser | Control Preprocessor",
+            category="3D/Pose/Control",
+            description="Shape Poser3D control passes into 3D-aware SoftEdge/HED (crisp character + soft prop), foreground/inverted depth, OpenGL/DirectX normals, ADE20K semantic segmentation, AO shading, and optional BODY_25 feet without external ML preprocessors.",
+            search_aliases=["3D Poser", "SoftEdge", "HED", "depth", "normal", "ADE20K", "BODY_25", "preprocessor"],
+            inputs=[
+                CONTROL_PACK_IO.Input("control_pack", tooltip="control_pack output from the 3D Poser node."),
+                io.Float.Input("character_edge_softness", default=0.5, min=0.0, max=12.0, step=0.1, tooltip="Gaussian softness on character edges (0.0-0.5 = crisp Canny-like)."),
+                io.Float.Input("prop_edge_softness", default=2.5, min=0.0, max=16.0, step=0.1, tooltip="Gaussian softness on non-character furniture/props (softens boxy placeholder props into natural HED guides)."),
+                io.Float.Input("prop_edge_weight", default=0.70, min=0.0, max=1.5, step=0.05, tooltip="Strength multiplier on non-character prop edges (0.0 = character edges only)."),
+                io.Float.Input("edge_gain", default=1.15, min=0.2, max=3.0, step=0.05, tooltip="Contrast multiplier on white-on-black SoftEdge output."),
+                io.Combo.Input("depth_mode", options=["full_scene", "foreground_only", "full_scene_inverted", "foreground_only_inverted"], default="full_scene", tooltip="Switch between full-scene floor depth and foreground-only normalized depth, or invert polarity."),
+                io.Float.Input("depth_gamma", default=1.0, min=0.3, max=3.0, step=0.05, tooltip="Mid-tone depth curve inside valid depth pixels."),
+                io.Combo.Input("normal_convention", options=["opengl_y_up", "directx_y_down"], default="opengl_y_up", tooltip="Normal map green-channel convention (DirectX flips Y inside foreground mask)."),
+                io.Combo.Input("seg_background", options=["wall_and_floor", "black"], default="wall_and_floor", tooltip="Background fill for semantic_seg_image (ADE20K wall/floor vs pure black)."),
+                io.Boolean.Input("openpose_feet", default=False, label_on="BODY_25 feet on", label_off="COCO-18 default", tooltip="Overlay 3D heel/toe foot vectors onto shaped_openpose_image when foot_keypoints_2d is present."),
+            ],
+            outputs=[
+                io.Image.Output("soft_edge_image", display_name="soft_edge_image (HED/SoftEdge 3D-shaped)"),
+                io.Image.Output("shaped_depth_image", display_name="shaped_depth_image"),
+                io.Image.Output("shaped_normal_image", display_name="shaped_normal_image"),
+                io.Image.Output("semantic_seg_image", display_name="semantic_seg_image (ADE20K)"),
+                io.Image.Output("shading_ao_image", display_name="shading_ao_image (relight/tile)"),
+                io.Image.Output("shaped_openpose_image", display_name="shaped_openpose_image"),
+                io.Image.Output("lighting_shadow_image", display_name="lighting_shadow_image (scene lights + cast shadows)"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        control_pack,
+        character_edge_softness=0.5,
+        prop_edge_softness=2.5,
+        prop_edge_weight=0.70,
+        edge_gain=1.15,
+        depth_mode="full_scene",
+        depth_gamma=1.0,
+        normal_convention="opengl_y_up",
+        seg_background="wall_and_floor",
+        openpose_feet=False,
+    ) -> io.NodeOutput:
+        if not isinstance(control_pack, dict) or not isinstance(control_pack.get("manifest"), dict):
+            raise ValueError("Connect the control_pack output from the 3D Poser node")
+
+        manifest = control_pack["manifest"]
+        objects = control_objects(manifest)
+        depth = control_pack["depth"].float()
+        normal = control_pack["normal"].float()
+        shaded = control_pack["shaded_mesh"].float()
+        openpose = control_pack["openpose"].float()
+        line_art = control_pack.get("line_art")
+        if not isinstance(line_art, torch.Tensor):
+            line_art = torch.zeros_like(normal)
+        else:
+            line_art = line_art.float()
+
+        b, h, w, _ = depth.shape
+        device = depth.device
+
+        alpha = control_pack.get("alpha_mask")
+        if isinstance(alpha, torch.Tensor):
+            alpha_b1hw = (alpha.unsqueeze(0) if alpha.ndim < 3 else alpha)[:, :1] if alpha.ndim == 4 else alpha.unsqueeze(1)
+            if alpha_b1hw.shape[0] == 1 and b > 1:
+                alpha_b1hw = alpha_b1hw.expand(b, -1, -1, -1)
+            alpha_b1hw = alpha_b1hw.to(device=device, dtype=torch.float32).clamp(0.0, 1.0)
+        else:
+            alpha_b1hw = (normal.sum(dim=-1) > 0.01).float().unsqueeze(1)
+
+        keypoints = control_pack.get("keypoints") if isinstance(control_pack.get("keypoints"), dict) else {}
+        people_list = keypoints.get("people") if isinstance(keypoints.get("people"), list) else []
+        person_object_ids = {
+            str(p.get("object_id"))
+            for p in people_list
+            if isinstance(p, dict) and p.get("object_id") is not None
+        }
+
+        obj_masks = control_pack.get("object_masks")
+        char_mask_1hw = torch.zeros((1, 1, h, w), dtype=torch.float32, device=device)
+        visible_prop_hw = torch.zeros((h, w), dtype=torch.bool, device=device)
+        if isinstance(obj_masks, torch.Tensor) and obj_masks.ndim == 3 and obj_masks.shape[0] > 0:
+            for idx in range(obj_masks.shape[0]):
+                obj_meta = objects[idx] if idx < len(objects) else {}
+                if _ade20k_category_for_object(obj_meta, person_object_ids) == "person":
+                    char_mask_1hw = torch.maximum(char_mask_1hw, obj_masks[idx:idx + 1].unsqueeze(1).to(device=device, dtype=torch.float32))
+                else:
+                    visible_prop_hw |= (obj_masks[idx].to(device=device) > 0.5)
+        elif any(_ade20k_category_for_object(o, person_object_ids) == "person" for o in objects):
+            char_mask_1hw = alpha_b1hw[:1]
+        else:
+            visible_prop_hw = alpha_b1hw[0, 0] > 0.5
+
+        char_b1hw = char_mask_1hw.expand(b, -1, -1, -1)
+        dilated_char = F.max_pool2d(char_b1hw, kernel_size=5, stride=1, padding=2)
+        dilated_alpha = F.max_pool2d(alpha_b1hw, kernel_size=5, stride=1, padding=2)
+        prop_only_b1hw = (dilated_alpha - dilated_char).clamp(0.0, 1.0)
+
+        # 1. SoftEdge / HED (white-on-black, per-category character vs prop softness)
+        has_line_art = bool((line_art.max() > 0.0).item())
+        if has_line_art:
+            edges_bchw = (1.0 - line_art[..., :3]).clamp(0.0, 1.0).movedim(-1, 1)
+            char_edges = _gaussian_blur_bchw(edges_bchw * dilated_char, float(character_edge_softness))
+            prop_edges = _gaussian_blur_bchw(edges_bchw * prop_only_b1hw, float(prop_edge_softness)) * float(max(0.0, prop_edge_weight))
+            soft_edge = (torch.maximum(char_edges, prop_edges) * float(max(0.0, edge_gain))).clamp(0.0, 1.0).movedim(1, -1)
+        else:
+            soft_edge = torch.zeros((b, h, w, 3), dtype=torch.float32, device=device)
+
+        # 2. Shaped Depth
+        shaped_depth = depth[..., :3].clone()
+        fg_only = str(depth_mode).startswith("foreground_only")
+        inverted = str(depth_mode).endswith("_inverted")
+        if fg_only:
+            fg_bool = alpha_b1hw.squeeze(1) > 0.5
+            for bi in range(b):
+                mask_i = fg_bool[bi]
+                if mask_i.any():
+                    vals = shaped_depth[bi, mask_i]
+                    d_min = vals.min()
+                    d_max = vals.max()
+                    span = (d_max - d_min).clamp_min(1e-5)
+                    normed = 0.30 + 0.66 * ((shaped_depth[bi] - d_min) / span).clamp(0.0, 1.0)
+                    shaped_depth[bi] = torch.where(mask_i.unsqueeze(-1), normed, torch.zeros_like(shaped_depth[bi]))
+                else:
+                    shaped_depth[bi].zero_()
+        valid_depth = (shaped_depth.mean(dim=-1, keepdim=True) > 0.012)
+        gamma = float(max(0.1, depth_gamma))
+        if abs(gamma - 1.0) > 1e-4:
+            shaped_depth = torch.where(valid_depth, shaped_depth.clamp_min(1e-6).pow(gamma), shaped_depth)
+        if inverted:
+            if fg_only:
+                shaped_depth = torch.where(valid_depth, (1.0 - shaped_depth).clamp(0.0, 1.0), torch.zeros_like(shaped_depth))
+            else:
+                shaped_depth = (1.0 - shaped_depth).clamp(0.0, 1.0)
+
+        # 3. Shaped Normal (OpenGL +Y vs DirectX -Y)
+        shaped_normal = normal[..., :3].clone()
+        if normal_convention == "directx_y_down":
+            fg_norm = (alpha_b1hw.squeeze(1) > 0.5) | (shaped_normal.sum(dim=-1) > 0.01)
+            flipped_g = (1.0 - shaped_normal[..., 1]).clamp(0.0, 1.0)
+            shaped_normal[..., 1] = torch.where(fg_norm, flipped_g, shaped_normal[..., 1])
+
+        # 4. Deterministic ADE20K Semantic Segmentation
+        seg = torch.zeros((b, h, w, 3), dtype=torch.float32, device=device)
+        if seg_background == "wall_and_floor":
+            wall_col = torch.tensor(ADE20K_PALETTE["wall"], dtype=torch.float32, device=device).view(1, 1, 1, 3)
+            floor_col = torch.tensor(ADE20K_PALETTE["floor"], dtype=torch.float32, device=device).view(1, 1, 1, 3)
+            seg[:] = wall_col
+            floor_mask = (alpha_b1hw.squeeze(1) < 0.5) & (depth[..., :3].mean(dim=-1) > 0.015)
+            seg = torch.where(floor_mask.unsqueeze(-1), floor_col, seg)
+        if isinstance(obj_masks, torch.Tensor) and obj_masks.ndim == 3 and obj_masks.shape[0] > 0:
+            # Paint farthest objects first so closer objects always layer on top
+            order = list(range(obj_masks.shape[0]))
+            def _near_depth(idx):
+                if idx < len(objects) and isinstance(objects[idx], dict):
+                    near = ((objects[idx].get("spatial") or {}).get("depth_range") or {}).get("near")
+                    if isinstance(near, (int, float)):
+                        return float(near)
+                return 0.0
+            order.sort(key=_near_depth, reverse=True)
+            for idx in order:
+                obj_meta = objects[idx] if idx < len(objects) else {}
+                cat = _ade20k_category_for_object(obj_meta, person_object_ids)
+                col = torch.tensor(ADE20K_PALETTE[cat], dtype=torch.float32, device=device).view(1, 1, 1, 3)
+                m = (obj_masks[idx].to(device=device) > 0.5).unsqueeze(0).unsqueeze(-1)
+                seg = torch.where(m, col, seg)
+
+        # 5. Shading / AO Pass
+        lum = (0.2126 * shaded[..., 0] + 0.7152 * shaded[..., 1] + 0.0722 * shaded[..., 2]).clamp(0.0, 1.0)
+        shading_ao = lum.unsqueeze(-1).expand(-1, -1, -1, 3).contiguous()
+
+        # 6. Shaped OpenPose (with optional BODY_25 foot vectors)
+        shaped_openpose = openpose[..., :3].clone()
+        if openpose_feet:
+            keypoints = control_pack.get("keypoints")
+            people = keypoints.get("people", []) if isinstance(keypoints, dict) else []
+            has_feet = any(isinstance(p, dict) and isinstance(p.get("foot_keypoints_2d"), list) and len(p["foot_keypoints_2d"]) >= 18 for p in people)
+            if has_feet:
+                arr = (shaped_openpose[0].detach().cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
+                pil_img = Image.fromarray(arr)
+                draw = ImageDraw.Draw(pil_img)
+                limb_r = max(1, int(round(3 * min(w, h) / 512.0)))
+                for p in people:
+                    if not isinstance(p, dict):
+                        continue
+                    pose = p.get("pose_keypoints_2d") or []
+                    feet = p.get("foot_keypoints_2d") or []
+                    if len(pose) < 42 or len(feet) < 18:
+                        continue
+                    def _pt(src, idx):
+                        o = idx * 3
+                        if o + 2 < len(src) and float(src[o + 2]) >= 1.0:
+                            return (float(src[o]), float(src[o + 1]))
+                        return None
+                    l_ank = _pt(pose, 13)
+                    r_ank = _pt(pose, 10)
+                    l_btoe, l_stoe, l_heel = _pt(feet, 0), _pt(feet, 1), _pt(feet, 2)
+                    r_btoe, r_stoe, r_heel = _pt(feet, 3), _pt(feet, 4), _pt(feet, 5)
+                    for ank, pts, col in (
+                        (l_ank, (l_btoe, l_stoe, l_heel), (0, 120, 255)),
+                        (r_ank, (r_btoe, r_stoe, r_heel), (0, 220, 170)),
+                    ):
+                        for fp in pts:
+                            if fp is not None:
+                                if ank is not None:
+                                    draw.line((ank[0], ank[1], fp[0], fp[1]), fill=col, width=limb_r)
+                                draw.ellipse((fp[0] - limb_r, fp[1] - limb_r, fp[0] + limb_r, fp[1] + limb_r), fill=col)
+                foot_tensor = torch.from_numpy(np.array(pil_img).astype(np.float32) / 255.0).to(device=device)
+                # Clip any foot pixels covered by Z-buffered foreground non-character props
+                if visible_prop_hw.any():
+                    foot_tensor = torch.where(visible_prop_hw.unsqueeze(-1), shaped_openpose[0], foot_tensor)
+                shaped_openpose = foot_tensor.unsqueeze(0).expand(b, -1, -1, -1).contiguous()
+
+        # 7. Studio Lighting & Cast Shadows (falls back to shading_ao if absent)
+        ls = control_pack.get("lighting_shadow")
+        has_ls = control_pack.get("has_lighting_shadow")
+        if isinstance(ls, torch.Tensor) and (has_ls is True or (has_ls is None and float(ls.max().item()) > 0.0)):
+            lighting_shadow = ls[..., :3].float().clamp(0.0, 1.0)
+            if lighting_shadow.shape[0] == 1 and b > 1:
+                lighting_shadow = lighting_shadow.expand(b, -1, -1, -1).contiguous()
+        else:
+            lighting_shadow = shading_ao
+
+        return io.NodeOutput(
+            soft_edge,
+            shaped_depth.clamp(0.0, 1.0),
+            shaped_normal.clamp(0.0, 1.0),
+            seg.clamp(0.0, 1.0),
+            shading_ao,
+            shaped_openpose.clamp(0.0, 1.0),
+            lighting_shadow.clamp(0.0, 1.0),
+        )
 
 

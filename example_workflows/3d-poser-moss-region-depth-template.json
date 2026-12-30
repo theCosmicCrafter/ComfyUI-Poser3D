@@ -1,15 +1,15 @@
 {
-  "id": "7d2a2235-c391-494d-8616-e24aafad4360",
+  "id": "132e4c6f-7da8-4f7d-b3ea-3daf3a26ecf0",
   "revision": 0,
-  "last_node_id": 14,
-  "last_link_id": 20,
+  "last_node_id": 20,
+  "last_link_id": 26,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -37,9 +37,7 @@
           "localized_name": "pose_image",
           "name": "pose_image",
           "type": "IMAGE",
-          "links": [
-            10
-          ]
+          "links": null
         },
         {
           "localized_name": "background_image",
@@ -58,7 +56,7 @@
           "name": "prompt_hint",
           "type": "STRING",
           "links": [
-            5
+            8
           ]
         },
         {
@@ -66,8 +64,7 @@
           "name": "width",
           "type": "INT",
           "links": [
-            2,
-            11
+            17
           ]
         },
         {
@@ -75,8 +72,7 @@
           "name": "height",
           "type": "INT",
           "links": [
-            3,
-            12
+            18
           ]
         },
         {
@@ -84,7 +80,7 @@
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
           "links": [
-            20
+            26
           ]
         }
       ],
@@ -101,12 +97,12 @@
       "id": 2,
       "type": "UNETLoader",
       "pos": [
-        18,
-        900
+        800,
+        20
       ],
       "size": [
-        270,
-        82
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 1,
@@ -144,32 +140,32 @@
           ]
         }
       ],
-      "title": "Ming Image Design model",
+      "title": "MOSS Image SFT model",
       "widgets_values": [
-        "MingImage\\ming_image_0.2_design_int8_convrot.safetensors",
+        "moss_image_sft_int8_convrot.safetensors",
         "default"
       ],
       "widgets_values_named": {
-        "unet_name": "MingImage\\ming_image_0.2_design_int8_convrot.safetensors",
+        "unet_name": "moss_image_sft_int8_convrot.safetensors",
         "weight_dtype": "default"
       }
     },
     {
       "id": 3,
-      "type": "ModelSamplingFlux",
+      "type": "LoraLoaderModelOnly",
       "pos": [
-        432,
-        900
+        1264.0,
+        210.0
       ],
       "size": [
-        270,
-        130
+        280.0,
+        120.0
       ],
       "flags": {},
-      "order": 7,
+      "order": 8,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "ModelSamplingFlux"
+        "Node name for S&R": "LoraLoaderModelOnly"
       },
       "inputs": [
         {
@@ -179,40 +175,22 @@
           "link": 1
         },
         {
-          "localized_name": "max_shift",
-          "name": "max_shift",
-          "type": "FLOAT",
+          "localized_name": "lora_name",
+          "name": "lora_name",
+          "type": "COMBO",
           "widget": {
-            "name": "max_shift"
+            "name": "lora_name"
           },
           "link": null
         },
         {
-          "localized_name": "base_shift",
-          "name": "base_shift",
+          "localized_name": "strength_model",
+          "name": "strength_model",
           "type": "FLOAT",
           "widget": {
-            "name": "base_shift"
+            "name": "strength_model"
           },
           "link": null
-        },
-        {
-          "localized_name": "width",
-          "name": "width",
-          "type": "INT",
-          "widget": {
-            "name": "width"
-          },
-          "link": 2
-        },
-        {
-          "localized_name": "height",
-          "name": "height",
-          "type": "INT",
-          "widget": {
-            "name": "height"
-          },
-          "link": 3
         }
       ],
       "outputs": [
@@ -221,34 +199,242 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            13
+            2
           ]
         }
       ],
-      "title": "Ming flux-style sampling",
+      "title": "MOSS color/depth control adapter",
       "widgets_values": [
-        1.15,
-        0.5,
-        1024,
-        1024
+        "MOSS Image\\moss-color-depth-control.safetensors",
+        1
       ],
       "widgets_values_named": {
-        "max_shift": 1.15,
-        "base_shift": 0.5,
-        "width": 1024,
-        "height": 1024
+        "lora_name": "MOSS Image\\moss-color-depth-control.safetensors",
+        "strength_model": 1
       }
     },
     {
       "id": 4,
-      "type": "CLIPLoader",
+      "type": "TemporalScoreRescaling",
       "pos": [
-        18,
-        1044
+        1728.0,
+        20
       ],
       "size": [
-        270,
-        106
+        313.5435546875,
+        120.0
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "TemporalScoreRescaling"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 2
+        },
+        {
+          "localized_name": "tsr_k",
+          "name": "tsr_k",
+          "type": "FLOAT",
+          "widget": {
+            "name": "tsr_k"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tsr_sigma",
+          "name": "tsr_sigma",
+          "type": "FLOAT",
+          "widget": {
+            "name": "tsr_sigma"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "patched_model",
+          "name": "patched_model",
+          "type": "MODEL",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MOSS temporal score rescaling",
+      "widgets_values": [
+        0.95,
+        1
+      ],
+      "widgets_values_named": {
+        "tsr_k": 0.95,
+        "tsr_sigma": 1
+      }
+    },
+    {
+      "id": 5,
+      "type": "ModelSamplingAuraFlow",
+      "pos": [
+        2192.0,
+        20
+      ],
+      "size": [
+        280.0,
+        120.0
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "ModelSamplingAuraFlow"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 3
+        },
+        {
+          "localized_name": "shift",
+          "name": "shift",
+          "type": "FLOAT",
+          "widget": {
+            "name": "shift"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampling",
+          "name": "sampling",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "sampling"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "MOSS sampling shift",
+      "widgets_values": [
+        5,
+        "flow"
+      ],
+      "widgets_values_named": {
+        "shift": 5,
+        "sampling": "flow"
+      }
+    },
+    {
+      "id": 6,
+      "type": "SkipLayerGuidanceDiTSimple",
+      "pos": [
+        2580.405859375,
+        20
+      ],
+      "size": [
+        295.4009765625,
+        130.0
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "SkipLayerGuidanceDiTSimple"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 4
+        },
+        {
+          "localized_name": "double_layers",
+          "name": "double_layers",
+          "type": "STRING",
+          "widget": {
+            "name": "double_layers"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "single_layers",
+          "name": "single_layers",
+          "type": "STRING",
+          "widget": {
+            "name": "single_layers"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "start_percent",
+          "name": "start_percent",
+          "type": "FLOAT",
+          "widget": {
+            "name": "start_percent"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "end_percent",
+          "name": "end_percent",
+          "type": "FLOAT",
+          "widget": {
+            "name": "end_percent"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            19
+          ]
+        }
+      ],
+      "title": "MOSS skip-layer guidance",
+      "widgets_values": [
+        "",
+        "24",
+        0,
+        1
+      ],
+      "widgets_values_named": {
+        "double_layers": "",
+        "single_layers": "24",
+        "start_percent": 0,
+        "end_percent": 1
+      }
+    },
+    {
+      "id": 7,
+      "type": "CLIPLoader",
+      "pos": [
+        800,
+        486.0
+      ],
+      "size": [
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 2,
@@ -292,33 +478,33 @@
           "name": "CLIP",
           "type": "CLIP",
           "links": [
-            6,
-            7
+            9,
+            10
           ]
         }
       ],
-      "title": "Ming text encoder",
+      "title": "MOSS text encoder",
       "widgets_values": [
-        "MingImage\\ming_image_0.2_ling_mini_2.0_w4a8.safetensors",
-        "qwen_image",
+        "qwen3.5_9b_int8_convrot.safetensors",
+        "moss_image",
         "default"
       ],
       "widgets_values_named": {
-        "clip_name": "MingImage\\ming_image_0.2_ling_mini_2.0_w4a8.safetensors",
-        "type": "qwen_image",
+        "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
+        "type": "moss_image",
         "device": "default"
       }
     },
     {
-      "id": 5,
+      "id": 8,
       "type": "VAELoader",
       "pos": [
-        18,
-        1170
+        800,
+        654.0
       ],
       "size": [
-        270,
-        58
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 3,
@@ -343,76 +529,137 @@
           "name": "VAE",
           "type": "VAE",
           "links": [
-            9,
-            18
+            14,
+            24
           ]
         }
       ],
-      "title": "Ming VAE",
+      "title": "Flux 2/MOSS VAE",
       "widgets_values": [
-        "MingImage\\ming_image_vae_bf16.safetensors"
+        "flux2-vae_small.safetensors"
       ],
       "widgets_values_named": {
-        "vae_name": "MingImage\\ming_image_vae_bf16.safetensors"
+        "vae_name": "flux2-vae_small.safetensors"
       }
     },
     {
-      "id": 6,
-      "type": "TextEncodeMingImageEdit",
+      "id": 9,
+      "type": "Poser3DRegionComposer",
       "pos": [
-        1134,
-        648
+        1264.0,
+        20
       ],
       "size": [
-        400,
-        200
+        300.45703125,
+        142.0
       ],
       "flags": {},
-      "order": 10,
+      "order": 7,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "TextEncodeMingImageEdit"
+        "Node name for S&R": "Poser3DRegionComposer"
       },
       "inputs": [
+        {
+          "localized_name": "object_masks",
+          "name": "object_masks",
+          "type": "MASK",
+          "link": 5
+        },
+        {
+          "localized_name": "control_pack_json",
+          "name": "control_pack_json",
+          "type": "STRING",
+          "link": 6
+        },
+        {
+          "localized_name": "palette",
+          "name": "palette",
+          "type": "COMBO",
+          "widget": {
+            "name": "palette"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "later_objects_on_top",
+          "name": "later_objects_on_top",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "later_objects_on_top"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "region_image",
+          "name": "region_image",
+          "type": "IMAGE",
+          "links": [
+            15
+          ]
+        },
+        {
+          "localized_name": "combined_mask",
+          "name": "combined_mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "region_json",
+          "name": "region_json",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "object_count",
+          "name": "object_count",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "title": "3D Poser MOSS region map",
+      "widgets_values": [
+        "vivid",
+        true
+      ],
+      "widgets_values_named": {
+        "palette": "vivid",
+        "later_objects_on_top": true
+      }
+    },
+    {
+      "id": 10,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1728.0,
+        188.0
+      ],
+      "size": [
+        400.0,
+        220.0
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 11
+        },
         {
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 6
-        },
-        {
-          "localized_name": "prompt",
-          "name": "prompt",
-          "type": "STRING",
-          "widget": {
-            "name": "prompt"
-          },
-          "link": 8
-        },
-        {
-          "name": "images",
-          "type": "COMFY_AUTOGROW_V3",
-          "link": null
-        },
-        {
-          "localized_name": "image_1",
-          "name": "images.image_1",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": 10
-        },
-        {
-          "localized_name": "image_2",
-          "name": "images.image_2",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "vae",
-          "name": "vae",
-          "shape": 7,
-          "type": "VAE",
           "link": 9
         }
       ],
@@ -422,31 +669,31 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            14
+            12
           ]
         }
       ],
-      "title": "Ming positive + pose reference",
+      "title": "Positive conditioning",
       "widgets_values": [
         ""
       ],
       "widgets_values_named": {
-        "prompt": ""
+        "text": ""
       }
     },
     {
-      "id": 7,
+      "id": 11,
       "type": "CLIPTextEncode",
       "pos": [
-        1134,
-        936
+        1264.0,
+        378.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        220.0
       ],
       "flags": {},
-      "order": 8,
+      "order": 9,
       "mode": 0,
       "properties": {
         "Node name for S&R": "CLIPTextEncode"
@@ -465,7 +712,7 @@
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 7
+          "link": 10
         }
       ],
       "outputs": [
@@ -474,7 +721,7 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            15
+            13
           ]
         }
       ],
@@ -487,15 +734,15 @@
       }
     },
     {
-      "id": 8,
+      "id": 12,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        468,
-        648
+        800,
+        822.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
       "order": 4,
@@ -520,7 +767,7 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            4
+            7
           ]
         }
       ],
@@ -533,18 +780,18 @@
       }
     },
     {
-      "id": 9,
+      "id": 13,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        648
+        1264.0,
+        646.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
-      "order": 9,
+      "order": 10,
       "mode": 0,
       "properties": {
         "Node name for S&R": "StringConcatenate"
@@ -557,7 +804,7 @@
           "widget": {
             "name": "string_a"
           },
-          "link": 4
+          "link": 7
         },
         {
           "localized_name": "string_b",
@@ -566,7 +813,7 @@
           "widget": {
             "name": "string_b"
           },
-          "link": 5
+          "link": 8
         },
         {
           "localized_name": "delimiter",
@@ -584,7 +831,7 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            8
+            11
           ]
         }
       ],
@@ -601,21 +848,129 @@
       }
     },
     {
-      "id": 10,
-      "type": "EmptyLatentImage",
+      "id": 14,
+      "type": "MOSSImageControl",
       "pos": [
-        1116,
-        1062
+        2192.0,
+        188.0
       ],
       "size": [
-        270,
-        106
+        324.405859375,
+        186.0
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "MOSSImageControl"
+      },
+      "inputs": [
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 12
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 13
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 14
+        },
+        {
+          "localized_name": "strength",
+          "name": "strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "start_percent",
+          "name": "start_percent",
+          "type": "FLOAT",
+          "widget": {
+            "name": "start_percent"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "end_percent",
+          "name": "end_percent",
+          "type": "FLOAT",
+          "widget": {
+            "name": "end_percent"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "color_map",
+          "name": "color_map",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 15
+        },
+        {
+          "localized_name": "depth_map",
+          "name": "depth_map",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 16
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            20
+          ]
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "links": [
+            21
+          ]
+        }
+      ],
+      "title": "MOSS native color+depth control",
+      "widgets_values": [
+        1,
+        0,
+        0.6
+      ],
+      "widgets_values_named": {
+        "strength": 1,
+        "start_percent": 0,
+        "end_percent": 0.6
+      }
+    },
+    {
+      "id": 15,
+      "type": "EmptyFlux2LatentImage",
+      "pos": [
+        800,
+        1070.0
+      ],
+      "size": [
+        280.0,
+        120.0
       ],
       "flags": {},
       "order": 6,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptyLatentImage"
+        "Node name for S&R": "EmptyFlux2LatentImage"
       },
       "inputs": [
         {
@@ -625,7 +980,7 @@
           "widget": {
             "name": "width"
           },
-          "link": 11
+          "link": 17
         },
         {
           "localized_name": "height",
@@ -634,7 +989,7 @@
           "widget": {
             "name": "height"
           },
-          "link": 12
+          "link": 18
         },
         {
           "localized_name": "batch_size",
@@ -652,7 +1007,7 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            16
+            22
           ]
         }
       ],
@@ -669,18 +1024,18 @@
       }
     },
     {
-      "id": 11,
+      "id": 16,
       "type": "KSampler",
       "pos": [
-        1530,
-        756
+        2939.8068359375,
+        20
       ],
       "size": [
-        270,
-        262
+        340.0,
+        262.0
       ],
       "flags": {},
-      "order": 11,
+      "order": 16,
       "mode": 0,
       "properties": {
         "Node name for S&R": "KSampler"
@@ -690,7 +1045,7 @@
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 13
+          "link": 19
         },
         {
           "localized_name": "seed",
@@ -741,19 +1096,19 @@
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 14
+          "link": 20
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 15
+          "link": 21
         },
         {
           "localized_name": "latent_image",
           "name": "latent_image",
           "type": "LATENT",
-          "link": 16
+          "link": 22
         },
         {
           "localized_name": "denoise",
@@ -771,43 +1126,43 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            17
+            23
           ]
         }
       ],
-      "title": "Ming sampler",
+      "title": "MOSS sampler",
       "widgets_values": [
         123456789,
         "randomize",
-        12,
-        1,
-        "euler",
+        25,
+        2.5,
+        "er_sde",
         "simple",
         1
       ],
       "widgets_values_named": {
         "seed": 123456789,
         "control_after_generate": "randomize",
-        "steps": 12,
-        "cfg": 1,
-        "sampler_name": "euler",
+        "steps": 25,
+        "cfg": 2.5,
+        "sampler_name": "er_sde",
         "scheduler": "simple",
         "denoise": 1
       }
     },
     {
-      "id": 12,
+      "id": 17,
       "type": "VAEDecode",
       "pos": [
-        1872,
-        756
+        3343.8068359375,
+        20
       ],
       "size": [
-        140,
-        46
+        280.0,
+        120.0
       ],
       "flags": {},
-      "order": 12,
+      "order": 17,
       "mode": 0,
       "properties": {
         "Node name for S&R": "VAEDecode"
@@ -817,13 +1172,13 @@
           "localized_name": "samples",
           "name": "samples",
           "type": "LATENT",
-          "link": 17
+          "link": 23
         },
         {
           "localized_name": "vae",
           "name": "vae",
           "type": "VAE",
-          "link": 18
+          "link": 24
         }
       ],
       "outputs": [
@@ -832,21 +1187,21 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            19
+            25
           ]
         }
       ]
     },
     {
-      "id": 13,
+      "id": 18,
       "type": "SaveImage",
       "pos": [
-        2106,
-        756
+        3687.8068359375,
+        20
       ],
       "size": [
-        270,
-        58
+        270.0,
+        240.0
       ],
       "flags": {},
       "order": 5,
@@ -857,7 +1212,7 @@
           "localized_name": "images",
           "name": "images",
           "type": "IMAGE",
-          "link": 19
+          "link": 25
         },
         {
           "localized_name": "filename_prefix",
@@ -878,22 +1233,22 @@
         }
       ],
       "widgets_values": [
-        "3DPoser/ming_reference"
+        "3DPoser/moss_region_depth"
       ],
       "widgets_values_named": {
-        "filename_prefix": "3DPoser/ming_reference"
+        "filename_prefix": "3DPoser/moss_region_depth"
       }
     },
     {
-      "id": 14,
+      "id": 19,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        778,
-        38
+        800,
+        188.0
       ],
       "size": [
-        300,
-        250
+        340.0,
+        250.0
       ],
       "flags": {},
       "order": 1,
@@ -906,7 +1261,7 @@
           "localized_name": "control_pack",
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
-          "link": 20
+          "link": 26
         }
       ],
       "outputs": [
@@ -926,7 +1281,9 @@
           "localized_name": "depth_image",
           "name": "depth_image",
           "type": "IMAGE",
-          "links": null
+          "links": [
+            16
+          ]
         },
         {
           "localized_name": "normal_image",
@@ -944,7 +1301,9 @@
           "localized_name": "object_masks",
           "name": "object_masks",
           "type": "MASK",
-          "links": null
+          "links": [
+            5
+          ]
         },
         {
           "localized_name": "alpha_mask",
@@ -962,8 +1321,34 @@
           "localized_name": "control_pack_json",
           "name": "control_pack_json",
           "type": "STRING",
-          "links": null
+          "links": [
+            6
+          ]
         }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — MOSS REGION & DEPTH CONTROL\n\n1. Pose characters/props in 3D Poser and press Send + Run.\n2. Uses Region Composer color layout + exact depth_image via moss-color-depth-control.\n\nTip: Click Pop Out ↗ in 3D Poser (or open /poser3d_ui/index.html in its own browser window) for full-screen posing, then click Send or Send + Run to push straight back to ComfyUI."
       ]
     }
   ],
@@ -978,153 +1363,201 @@
     ],
     [
       2,
-      1,
+      3,
+      0,
       4,
-      3,
-      3,
-      "INT"
-    ],
-    [
-      3,
-      1,
-      5,
-      3,
-      4,
-      "INT"
-    ],
-    [
-      4,
-      8,
-      0,
-      9,
-      0,
-      "STRING"
-    ],
-    [
-      5,
-      1,
-      3,
-      9,
-      1,
-      "STRING"
-    ],
-    [
-      7,
-      4,
-      0,
-      7,
-      1,
-      "CLIP"
-    ],
-    [
-      6,
-      4,
-      0,
-      6,
-      0,
-      "CLIP"
-    ],
-    [
-      8,
-      9,
-      0,
-      6,
-      1,
-      "STRING"
-    ],
-    [
-      10,
-      1,
-      0,
-      6,
-      3,
-      "IMAGE"
-    ],
-    [
-      9,
-      5,
-      0,
-      6,
-      5,
-      "VAE"
-    ],
-    [
-      11,
-      1,
-      4,
-      10,
-      0,
-      "INT"
-    ],
-    [
-      12,
-      1,
-      5,
-      10,
-      1,
-      "INT"
-    ],
-    [
-      13,
-      3,
-      0,
-      11,
       0,
       "MODEL"
     ],
     [
-      14,
-      6,
+      3,
+      4,
       0,
-      11,
-      6,
-      "CONDITIONING"
-    ],
-    [
-      15,
-      7,
-      0,
-      11,
-      7,
-      "CONDITIONING"
-    ],
-    [
-      16,
-      10,
-      0,
-      11,
-      8,
-      "LATENT"
-    ],
-    [
-      17,
-      11,
-      0,
-      12,
-      0,
-      "LATENT"
-    ],
-    [
-      18,
       5,
       0,
-      12,
-      1,
-      "VAE"
+      "MODEL"
     ],
     [
+      4,
+      5,
+      0,
+      6,
+      0,
+      "MODEL"
+    ],
+    [
+      5,
       19,
+      5,
+      9,
+      0,
+      "MASK"
+    ],
+    [
+      6,
+      19,
+      8,
+      9,
+      1,
+      "STRING"
+    ],
+    [
+      7,
       12,
       0,
       13,
       0,
+      "STRING"
+    ],
+    [
+      8,
+      1,
+      3,
+      13,
+      1,
+      "STRING"
+    ],
+    [
+      9,
+      7,
+      0,
+      10,
+      1,
+      "CLIP"
+    ],
+    [
+      10,
+      7,
+      0,
+      11,
+      1,
+      "CLIP"
+    ],
+    [
+      11,
+      13,
+      0,
+      10,
+      0,
+      "STRING"
+    ],
+    [
+      12,
+      10,
+      0,
+      14,
+      0,
+      "CONDITIONING"
+    ],
+    [
+      13,
+      11,
+      0,
+      14,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      14,
+      8,
+      0,
+      14,
+      2,
+      "VAE"
+    ],
+    [
+      15,
+      9,
+      0,
+      14,
+      6,
       "IMAGE"
     ],
     [
+      16,
+      19,
+      2,
+      14,
+      7,
+      "IMAGE"
+    ],
+    [
+      17,
+      1,
+      4,
+      15,
+      0,
+      "INT"
+    ],
+    [
+      18,
+      1,
+      5,
+      15,
+      1,
+      "INT"
+    ],
+    [
+      19,
+      6,
+      0,
+      16,
+      0,
+      "MODEL"
+    ],
+    [
       20,
+      14,
+      0,
+      16,
+      6,
+      "CONDITIONING"
+    ],
+    [
+      21,
+      14,
+      1,
+      16,
+      7,
+      "CONDITIONING"
+    ],
+    [
+      22,
+      15,
+      0,
+      16,
+      8,
+      "LATENT"
+    ],
+    [
+      23,
+      16,
+      0,
+      17,
+      0,
+      "LATENT"
+    ],
+    [
+      24,
+      8,
+      0,
+      17,
+      1,
+      "VAE"
+    ],
+    [
+      25,
+      17,
+      0,
+      18,
+      0,
+      "IMAGE"
+    ],
+    [
+      26,
       1,
       6,
-      14,
+      19,
       0,
       "POSER3D_CONTROL_PACK"
     ]

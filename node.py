@@ -1,6 +1,7 @@
 import base64
 import copy
 import json
+import math
 import re
 import threading
 from io import BytesIO
@@ -15,6 +16,7 @@ from .companions import (
     CONTROL_PACK_IO,
     Poser3DControlPackExpander,
     Poser3DControlPackInfo,
+    Poser3DControlPreprocessor,
     Poser3DFramingConditioning,
     Poser3DFramingMask,
     Poser3DKeypointFormatter,
@@ -413,9 +415,32 @@ class Poser3D(io.ComfyNode):
             }
         metadata["control_pack"] = control["manifest"]
 
-        prompt_hint = metadata.get("prompt_hint")
-        if not isinstance(prompt_hint, str) or not prompt_hint.strip():
+        if flip_horizontal:
+            flipped_objects = []
+            for obj in metadata.get("objects") if isinstance(metadata.get("objects"), list) else []:
+                if isinstance(obj, dict):
+                    obj_copy = dict(obj)
+                    if isinstance(obj_copy.get("spatial"), dict):
+                        obj_copy["spatial"] = cls.flip_spatial_metadata(obj_copy["spatial"], actual_width)
+                    flipped_objects.append(obj_copy)
+                else:
+                    flipped_objects.append(obj)
+            metadata["objects"] = flipped_objects
+            lighting = metadata.get("lighting")
+            if isinstance(lighting, dict) and isinstance(lighting.get("camera_relative"), dict):
+                l_copy = dict(lighting)
+                cr = dict(lighting["camera_relative"])
+                for k in ("light_label", "shadow_label", "key_side"):
+                    val = cr.get(k)
+                    if isinstance(val, str):
+                        cr[k] = val.replace("left", "__TMP_R__").replace("right", "left").replace("__TMP_R__", "right")
+                l_copy["camera_relative"] = cr
+                metadata["lighting"] = l_copy
             prompt_hint = cls.build_prompt_hint(metadata)
+        else:
+            prompt_hint = metadata.get("prompt_hint")
+            if not isinstance(prompt_hint, str) or not prompt_hint.strip():
+                prompt_hint = cls.build_prompt_hint(metadata)
         metadata["prompt_hint"] = prompt_hint
         scene_json = json.dumps(metadata, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         extra_pnginfo = getattr(cls.hidden, "extra_pnginfo", None)
@@ -513,6 +538,8 @@ class Poser3D(io.ComfyNode):
     @staticmethod
     def build_prompt_hint(metadata):
         objects = metadata.get("objects") if isinstance(metadata.get("objects"), list) else []
+        camera = metadata.get("camera") if isinstance(metadata.get("camera"), dict) else {}
+        render_camera = metadata.get("render_camera") if isinstance(metadata.get("render_camera"), dict) else {}
         parts = [
             "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references.",
         ]
@@ -531,25 +558,144 @@ class Poser3D(io.ComfyNode):
                 for index, obj in enumerate(characters)
             )
             parts.append(f"Facing guidance: {facing}.")
+
+            view_parts = []
+            elev = render_camera.get("elevation") if (render_camera.get("locked") is True and isinstance(render_camera.get("elevation"), (int, float))) else camera.get("elevation")
+            if isinstance(elev, (int, float)):
+                if elev >= 45:
+                    view_parts.append("steep overhead / bird's-eye camera angle")
+                elif elev >= 18:
+                    view_parts.append("high-angle camera looking downward")
+                elif elev <= -14:
+                    view_parts.append("low-angle camera looking upward")
+                else:
+                    view_parts.append("eye-level camera angle")
+            labels = [str(obj.get("facing_label") or "") for obj in characters if obj.get("facing_label")]
+            unique_labels = set(labels)
+            if len(unique_labels) == 1:
+                shared = next(iter(unique_labels))
+                if shared == "back view":
+                    view_parts.append("viewed directly from behind (back of head, hair, shoulders, and back facing the camera; face turned away from camera)")
+                elif shared == "rear three-quarter view":
+                    view_parts.append("rear three-quarter angle viewed from behind and to the side (back of head and shoulders prominent; subject turned away from the camera, do not turn the subject to face forward)")
+                elif shared == "side view":
+                    view_parts.append("side profile angle viewed from the side")
+                elif shared == "three-quarter view":
+                    view_parts.append("front three-quarter angle")
+            if view_parts:
+                parts.append(f"Camera viewpoint: {', '.join(view_parts)}.")
+
+        # Collect spatial bboxes (supports both frontend 'normalized_bbox' and legacy 'bbox_norm')
+        spatial_objs = []
+        for obj in visible_objects:
+            sp = obj.get("spatial") if isinstance(obj, dict) else None
+            if isinstance(sp, dict) and sp.get("in_frame", True) is not False:
+                box = sp.get("normalized_bbox") or sp.get("bbox_norm")
+                if isinstance(box, dict):
+                    spatial_objs.append(box)
+        if not spatial_objs:
+            cp = metadata.get("control_pack") if isinstance(metadata.get("control_pack"), dict) else {}
+            sp_block = cp.get("spatial") if isinstance(cp.get("spatial"), dict) else {}
+            for entry in sp_block.get("objects", []) if isinstance(sp_block.get("objects"), list) else []:
+                if isinstance(entry, dict) and entry.get("in_frame", True) is not False:
+                    box = entry.get("normalized_bbox") or entry.get("bbox_norm")
+                    if isinstance(box, dict):
+                        spatial_objs.append(box)
+
+        if spatial_objs:
+            min_x = max(0.0, min(float(b.get("x0", 0.0)) for b in spatial_objs))
+            max_x = min(1.0, max(float(b.get("x1", 1.0)) for b in spatial_objs))
+            min_y = max(0.0, min(float(b.get("y0", 0.0)) for b in spatial_objs))
+            max_y = min(1.0, max(float(b.get("y1", 1.0)) for b in spatial_objs))
+            cx = (min_x + max_x) / 2.0
+            cy = (min_y + max_y) / 2.0
+            placement_parts = []
+            if cx < 0.40:
+                placement_parts.append("positioned on the left side of the frame, leaving open room space on the right; keep this exact off-center room layout without recentering")
+            elif cx > 0.60:
+                placement_parts.append("positioned on the right side of the frame, leaving open room space on the left; keep this exact off-center room layout without recentering")
+            if cy > 0.62:
+                placement_parts.append("placed in the lower portion of the frame with tall upper room space above")
+            elif cy < 0.38:
+                placement_parts.append("placed in the upper portion of the frame with open floor space below")
+            if placement_parts:
+                parts.append(f"Room placement: subject and scene elements {' and '.join(placement_parts)}.")
+
         if len(visible_objects) > len(characters):
             parts.append(
                 "Keep the controlled character arrangement in the same spatial relationship to the other scene objects."
                 if characters
                 else "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects."
             )
-        # Auto shot-scale hint when spatial metadata shows distant/wide framing (< 55% frame height)
-        spatial_objs = []
-        for obj in visible_objects:
-            sp = obj.get("spatial") if isinstance(obj, dict) else None
-            if isinstance(sp, dict) and isinstance(sp.get("bbox_norm"), dict):
-                spatial_objs.append(sp["bbox_norm"])
-        if not spatial_objs:
-            cp = metadata.get("control_pack") if isinstance(metadata.get("control_pack"), dict) else {}
-            sp_block = cp.get("spatial") if isinstance(cp.get("spatial"), dict) else {}
-            for entry in sp_block.get("objects", []) if isinstance(sp_block.get("objects"), list) else []:
-                if isinstance(entry, dict) and isinstance(entry.get("bbox_norm"), dict):
-                    spatial_objs.append(entry["bbox_norm"])
-        if spatial_objs:
+            props = [obj for obj in visible_objects if not obj.get("is_character")]
+            occluding_props = []
+            for prop in props:
+                psp = prop.get("spatial") if isinstance(prop.get("spatial"), dict) else {}
+                pnear = (psp.get("depth_range") or {}).get("near")
+                pb = psp.get("normalized_bbox") or psp.get("bbox_norm")
+                if not isinstance(pnear, (int, float)) or not isinstance(pb, dict):
+                    continue
+                occludes_char = False
+                for ch in characters:
+                    csp = ch.get("spatial") if isinstance(ch.get("spatial"), dict) else {}
+                    cnear = (csp.get("depth_range") or {}).get("near")
+                    cb = csp.get("normalized_bbox") or csp.get("bbox_norm")
+                    if not isinstance(cnear, (int, float)) or not isinstance(cb, dict):
+                        continue
+                    overlaps = (
+                        float(pb.get("x0", 0)) < float(cb.get("x1", 0))
+                        and float(pb.get("x1", 0)) > float(cb.get("x0", 0))
+                        and float(pb.get("y0", 0)) < float(cb.get("y1", 0))
+                        and float(pb.get("y1", 0)) > float(cb.get("y0", 0))
+                    )
+                    if overlaps and float(pnear) < float(cnear) - 0.05:
+                        occludes_char = True
+                        break
+                if occludes_char:
+                    tag = prop.get("semantic_tag")
+                    label = tag if isinstance(tag, str) and tag and tag != "object" else (prop.get("name") or "foreground prop")
+                    if label not in occluding_props:
+                        occluding_props.append(label)
+            if occluding_props:
+                joined = ", ".join(occluding_props)
+                parts.append(f"Occlusion guidance: foreground {joined} stands closer to the camera and partially occludes the character behind/seated in it; keep the {joined} in front rather than bringing hidden limbs forward.")
+
+        # Framing & lens guidance aligned with frontend/modules/serialization.js
+        char_heights = [
+            float(b.get("height", 0.0))
+            for o in characters
+            if o.get("spatial", {}).get("in_frame") is not False
+            for b in [o.get("spatial", {}).get("normalized_bbox") or {}]
+            if float(b.get("height", 0.0)) > 0.0
+        ]
+        if char_heights:
+            max_height = max(char_heights)
+            if max_height < 0.35:
+                shot_label = "distant wide shot (figures appear small within a wide environment — do not zoom in or crop tightly)"
+            elif max_height < 0.62:
+                shot_label = "wide / full-length establishing shot (keep full figures with generous surrounding space around head and feet)"
+            elif max_height > 0.90:
+                shot_label = "close-up / tight framing"
+            else:
+                shot_label = "full-body / medium-wide shot"
+            cam_views = metadata.get("camera_views") if isinstance(metadata.get("camera_views"), dict) else {}
+            render_cam = metadata.get("render_camera") if isinstance(metadata.get("render_camera"), dict) else {}
+            if cam_views.get("orthographic") is True:
+                lens_part = " in orthographic projection"
+            else:
+                lens = metadata.get("lens") if isinstance(metadata.get("lens"), dict) else {}
+                focal_mm = lens.get("focal_length_mm")
+                if render_cam.get("locked") is True and isinstance(render_cam.get("fov"), (int, float)) and 1.0 <= float(render_cam["fov"]) <= 170.0:
+                    focal_mm = 12.0 / math.tan(math.radians(float(render_cam["fov"])) * 0.5)
+                lens_part = ""
+                if isinstance(focal_mm, (int, float)) and focal_mm > 0:
+                    focal_i = int(round(float(focal_mm)))
+                    lens_kind = "wide-angle " if focal_mm <= 35 else ("telephoto " if focal_mm >= 80 else "")
+                    lens_part = f" at {focal_i}mm {lens_kind}lens perspective"
+            parts.append(
+                f"Framing guidance: {shot_label}{lens_part}; preserve this exact camera distance and margins without zooming in or recropping."
+            )
+        elif spatial_objs:
             min_y = min(float(b.get("y0", 0.0)) for b in spatial_objs)
             max_y = max(float(b.get("y1", 1.0)) for b in spatial_objs)
             span = max(0.0, min(1.0, max_y - min_y))
@@ -558,6 +704,10 @@ class Poser3D(io.ComfyNode):
                 parts.append(
                     f"Wide-angle establishing full-scene shot; the foreground subject occupies roughly {pct}% of the frame height in the middle distance with wide floor and upper space around them."
                 )
+        lighting = metadata.get("lighting") if isinstance(metadata.get("lighting"), dict) else {}
+        cam_rel = lighting.get("camera_relative") if isinstance(lighting.get("camera_relative"), dict) else {}
+        if cam_rel.get("light_label") and cam_rel.get("shadow_label"):
+            parts.append(f"Lighting guidance: directional key light from the {cam_rel['light_label']}, casting grounded shadows toward the {cam_rel['shadow_label']}.")
         return chr(10).join(parts)
 
     @staticmethod
@@ -617,7 +767,7 @@ class Poser3D(io.ComfyNode):
             return result
 
         for person in flipped.get("people", []) if isinstance(flipped.get("people"), list) else []:
-            for key in ("pose_keypoints_2d", "face_keypoints_2d", "hand_left_keypoints_2d", "hand_right_keypoints_2d"):
+            for key in ("pose_keypoints_2d", "face_keypoints_2d", "hand_left_keypoints_2d", "hand_right_keypoints_2d", "foot_keypoints_2d"):
                 person[key] = flip_flat(person.get(key))
         return flipped
 
@@ -680,6 +830,7 @@ class Poser3D(io.ComfyNode):
         depth, _ = pass_tensor("depth")
         normal, _ = pass_tensor("normal")
         line_art, _ = pass_tensor("line_art")
+        lighting_shadow, ls_img = pass_tensor("lighting_shadow")
         _, label_img = pass_tensor("label_id")
 
         object_entries = bundle.get("objects", []) if available else []
@@ -764,6 +915,7 @@ class Poser3D(io.ComfyNode):
             "mask_order": "object_masks batch indices correspond to objects[].mask_index",
             "pass_semantics": {
                 "shaded_mesh": "clay-shaded foreground objects on black; geometry reference, not a pose detector output",
+                "lighting_shadow": "matte clay objects + shadow-catching floor rendered with the scene's active studio lights and directional cast shadows",
                 "openpose": "exact projected skeleton raster in screen pixels, top-left origin",
                 "depth": "8-bit linear camera-view depth, near white and far black, normalized over depth_range",
                 "normal": "camera/view-space surface normals encoded as RGB",
@@ -782,6 +934,8 @@ class Poser3D(io.ComfyNode):
         }
         return {
             "shaded_mesh": shaded,
+            "lighting_shadow": lighting_shadow,
+            "has_lighting_shadow": ls_img is not None,
             "openpose": openpose,
             "depth": depth,
             "normal": normal,
@@ -800,6 +954,7 @@ class Poser3DExtension(ComfyExtension):
         return [
             Poser3D,
             Poser3DControlPackExpander,
+            Poser3DControlPreprocessor,
             Poser3DFramingMask,
             Poser3DFramingConditioning,
             Poser3DSubjectCrop,
