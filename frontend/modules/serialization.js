@@ -50,6 +50,9 @@ function objectMetadata() {
         const bonePose = captureBonePose(item.root);
         const morphTargetState = window.Poser3DMorphTargets?.serializeState?.(item);
         const proportions = window.Poser3DProportions?.serialize?.(item);
+        const camFacingDeg = item.isPoserCharacter
+            ? (window.Poser3DFacing?.cameraYawDegrees ? window.Poser3DFacing.cameraYawDegrees(item, renderCamera) : objectYawDegrees(item))
+            : null;
         return {
             object_id: String(item.id),
             name: item.name,
@@ -66,8 +69,9 @@ function objectMetadata() {
             description: cleanObjectText(item.description, 240) || null,
             locked: item.locked === true,
             pose_label: item.isPoserCharacter ? (item.poseLabel || null) : null,
-            facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
-            facing_label: item.isPoserCharacter ? facingLabel(objectYawDegrees(item)) : null,
+            world_facing_degrees: item.isPoserCharacter ? objectYawDegrees(item) : null,
+            facing_degrees: camFacingDeg,
+            facing_label: item.isPoserCharacter ? facingLabel(camFacingDeg) : null,
             visible: item.root.visible !== false,
             spatial: window.Poser3DControlPasses?.projectObjectSpatial?.(item, renderCamera, targetWidth, targetHeight) || undefined,
             material_mode: currentMaterialMode(),
@@ -124,9 +128,79 @@ function buildPromptHint(camera, objects, rig, lens) {
                 : "";
             parts.push(`Framing guidance: ${shotLabel}${lensPart}; preserve this exact camera distance and margins without zooming in or recropping.`);
         }
+
+        const viewParts = [];
+        const elev = Number(camera?.elevation);
+        if (Number.isFinite(elev)) {
+            if (elev >= 45) viewParts.push("steep overhead / bird's-eye camera angle");
+            else if (elev >= 18) viewParts.push("high-angle camera looking downward");
+            else if (elev <= -14) viewParts.push("low-angle camera looking upward");
+            else viewParts.push("eye-level camera angle");
+        }
+        const labels = visibleCharacters.map((object) => String(object.facing_label || "")).filter(Boolean);
+        const uniqueLabels = [...new Set(labels)];
+        if (uniqueLabels.length === 1) {
+            const shared = uniqueLabels[0];
+            if (shared === "back view") {
+                viewParts.push("viewed directly from behind (back of head, hair, shoulders, and back facing the camera; face turned away from camera)");
+            } else if (shared === "rear three-quarter view") {
+                viewParts.push("rear three-quarter angle viewed from behind and to the side (back of head and shoulders prominent; subject turned away from the camera, do not turn the subject to face forward)");
+            } else if (shared === "side view") {
+                viewParts.push("side profile angle viewed from the side");
+            } else if (shared === "three-quarter view") {
+                viewParts.push("front three-quarter angle");
+            }
+        }
+        if (viewParts.length > 0) {
+            parts.push(`Camera viewpoint: ${viewParts.join(", ")}.`);
+        }
     }
+
+    const inFrameBoxes = visibleObjects
+        .filter((object) => object.spatial?.in_frame !== false && object.spatial?.normalized_bbox)
+        .map((object) => object.spatial.normalized_bbox)
+        .filter((bbox) => Number.isFinite(bbox.x0) && Number.isFinite(bbox.x1) && Number.isFinite(bbox.y0) && Number.isFinite(bbox.y1));
+    if (inFrameBoxes.length > 0) {
+        const minX = Math.max(0, Math.min(...inFrameBoxes.map((b) => b.x0)));
+        const maxX = Math.min(1, Math.max(...inFrameBoxes.map((b) => b.x1)));
+        const minY = Math.max(0, Math.min(...inFrameBoxes.map((b) => b.y0)));
+        const maxY = Math.min(1, Math.max(...inFrameBoxes.map((b) => b.y1)));
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const placementParts = [];
+        if (cx < 0.40) placementParts.push("positioned on the left side of the frame, leaving open room space on the right; keep this exact off-center room layout without recentering");
+        else if (cx > 0.60) placementParts.push("positioned on the right side of the frame, leaving open room space on the left; keep this exact off-center room layout without recentering");
+        if (cy > 0.62) placementParts.push("placed in the lower portion of the frame with tall upper room space above");
+        else if (cy < 0.38) placementParts.push("placed in the upper portion of the frame with open floor space below");
+        if (placementParts.length > 0) {
+            parts.push(`Room placement: subject and scene elements ${placementParts.join(" and ")}.`);
+        }
+    }
+
     if (visibleObjects.length > visibleCharacters.length) {
         parts.push(visibleCharacters.length ? "Keep the controlled character arrangement in the same spatial relationship to the other scene objects." : "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects.");
+        const visibleProps = visibleObjects.filter((object) => !object.is_character);
+        const occludingProps = [];
+        visibleProps.forEach((prop) => {
+            const propNear = Number(prop.spatial?.depth_range?.near);
+            const pb = prop.spatial?.normalized_bbox;
+            if (!Number.isFinite(propNear) || !pb) return;
+            const occludesChar = visibleCharacters.some((char) => {
+                const charNear = Number(char.spatial?.depth_range?.near);
+                const cb = char.spatial?.normalized_bbox;
+                if (!Number.isFinite(charNear) || !cb) return false;
+                const overlaps = pb.x0 < cb.x1 && pb.x1 > cb.x0 && pb.y0 < cb.y1 && pb.y1 > cb.y0;
+                return overlaps && propNear < charNear - 0.05;
+            });
+            if (occludesChar) {
+                const label = prop.semantic_tag && prop.semantic_tag !== "object" ? prop.semantic_tag : (prop.name || "foreground prop");
+                if (!occludingProps.includes(label)) occludingProps.push(label);
+            }
+        });
+        if (occludingProps.length > 0) {
+            const joined = occludingProps.join(", ");
+            parts.push(`Occlusion guidance: foreground ${joined} stands closer to the camera and partially occludes the character behind/seated in it; keep the ${joined} in front rather than bringing hidden limbs forward.`);
+        }
     }
     return parts.join("\n");
 }

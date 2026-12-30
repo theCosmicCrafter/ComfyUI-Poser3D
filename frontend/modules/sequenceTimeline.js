@@ -4,7 +4,7 @@
 (function () {
     "use strict";
 
-    const PASS_ORDER = ["openpose", "depth", "shaded_mesh", "normal", "line_art"];
+    const PASS_ORDER = ["openpose", "depth", "shaded_mesh", "normal", "line_art", "optical_flow"];
     const UPLOAD_BATCH_SIZE = 8;
     const FLOOR_EXEMPT_RE = /lying|prone|back|side|swim/i;
 
@@ -525,6 +525,8 @@
             }
             const sequenceId = beginData.sequence_id;
             const pendingBatch = [];
+            const wantOpticalFlow = passes.includes("optical_flow") && typeof window.Poser3DControlPasses?.captureMotionSnapshot === "function";
+            let prevMotionSnapshot = null;
 
             for (let f = 0; f < state.frameCount; f += 1) {
                 if (state.exportAbort) {
@@ -543,8 +545,12 @@
                     registry: sceneRegistry,
                     width,
                     height,
-                    passes
+                    passes,
+                    prevMotionSnapshot
                 });
+                if (wantOpticalFlow) {
+                    prevMotionSnapshot = window.Poser3DControlPasses.captureMotionSnapshot(sceneRegistry, renderCamera);
+                }
                 const framePasses = {};
                 passes.forEach((p) => {
                     if (bundle?.passes?.[p]) framePasses[p] = bundle.passes[p];

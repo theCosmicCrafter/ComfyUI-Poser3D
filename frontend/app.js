@@ -366,6 +366,63 @@ function objectYawDegrees(item) {
     return normalizeYawDegrees(THREE.MathUtils.radToDeg(Math.atan2(forward.x, forward.z)));
 }
 
+function characterWorldForwardXZ(item) {
+    const forward = new THREE.Vector3(0, 0, 1);
+    if (!item?.root) return forward;
+    item.root.updateWorldMatrix(true, true);
+    if (item.isPoserCharacter) {
+        let hips = null;
+        let neck = null;
+        let leftShoulder = null;
+        let rightShoulder = null;
+        item.root.traverse((obj) => {
+            if (!obj.isBone) return;
+            const norm = String(obj.name || "").toLowerCase().replace(/^mixamorig\d*:/, "").replace(/[\s_:\-.]/g, "");
+            if (!hips && (norm === "hips" || norm === "pelvis" || norm === "j_bip_c_hips" || norm === "jbipchips")) hips = obj;
+            else if (!neck && (norm === "neck" || norm === "neck01" || norm === "jbipcneck")) neck = obj;
+            else if (!leftShoulder && (norm === "shoulderl" || norm === "leftshoulder" || norm === "upperarml" || norm === "jbiplupperarm")) leftShoulder = obj;
+            else if (!rightShoulder && (norm === "shoulderr" || norm === "rightshoulder" || norm === "upperarmr" || norm === "jbiprupperarm")) rightShoulder = obj;
+        });
+        if (hips && neck && leftShoulder && rightShoulder) {
+            const pHips = hips.getWorldPosition(new THREE.Vector3());
+            const pNeck = neck.getWorldPosition(new THREE.Vector3());
+            const pL = leftShoulder.getWorldPosition(new THREE.Vector3());
+            const pR = rightShoulder.getWorldPosition(new THREE.Vector3());
+            const up = pNeck.sub(pHips);
+            const lateral = pR.sub(pL);
+            if (up.lengthSq() > 1e-6 && lateral.lengthSq() > 1e-6) {
+                up.normalize();
+                lateral.normalize();
+                const torsoFwd = new THREE.Vector3().crossVectors(up, lateral);
+                torsoFwd.y = 0;
+                if (torsoFwd.lengthSq() > 1e-6) return torsoFwd.normalize();
+            }
+        }
+    }
+    const worldQuat = item.root.getWorldQuaternion(new THREE.Quaternion());
+    forward.applyQuaternion(worldQuat);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-6) return new THREE.Vector3(0, 0, 1);
+    return forward.normalize();
+}
+
+function cameraRelativeYawDegrees(item, activeCamera) {
+    const cam = activeCamera || (typeof renderCamera !== "undefined" ? renderCamera : null) || camera;
+    if (!item?.root || !cam) return objectYawDegrees(item);
+    item.root.updateWorldMatrix(true, true);
+    cam.updateMatrixWorld(true);
+    const charPos = item.root.getWorldPosition(new THREE.Vector3());
+    const camPos = cam.getWorldPosition(new THREE.Vector3());
+    const toCam = camPos.sub(charPos);
+    toCam.y = 0;
+    if (toCam.lengthSq() < 1e-6) return objectYawDegrees(item);
+    toCam.normalize();
+    const fwd = characterWorldForwardXZ(item);
+    const dot = THREE.MathUtils.clamp(toCam.dot(fwd), -1, 1);
+    const crossY = toCam.z * fwd.x - toCam.x * fwd.z;
+    return normalizeYawDegrees(THREE.MathUtils.radToDeg(Math.atan2(crossY, dot)));
+}
+
 function facingLabel(degrees) {
     const magnitude = Math.abs(normalizeYawDegrees(degrees));
     if (magnitude <= 15) return "front view";
@@ -451,6 +508,7 @@ window.Poser3DFacing = {
     refresh: updateFacingControls,
     setFacing: setObjectFacing,
     yawDegrees: objectYawDegrees,
+    cameraYawDegrees: cameraRelativeYawDegrees,
     label: facingLabel
 };
 

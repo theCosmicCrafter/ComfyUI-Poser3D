@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.6.3-beta — 2026-12-30
+
+### Added (Complete Scene Control & Zero-ML Preprocessor Suite)
+
+- **Zero-ML `3D Poser | Control Preprocessor`** (`companions.py`): computes 3D-geometry-exact `soft_edge_image` (independent `character_edge_softness`, `prop_edge_softness`, `prop_edge_weight`, and `edge_gain`), `shaped_depth_image` (`full_scene`, `foreground_only`, `full_scene_inverted`, `foreground_only_inverted`, plus `depth_gamma`), `shaped_normal_image` (`opengl_y_up` / `directx_y_down`), `semantic_seg_image` (ADE20K palette with `wall_and_floor` or `black` background), `shading_ao_image` (relight/tile AO pass), and `shaped_openpose_image` with optional **`BODY_25` 6-point foot landmarks** (`openpose_feet`).
+- **Horizon-free `edge_control_image`** (`companions.py`, `frontend/controlPasses.js`): appended white-on-black Canny/Union edge pass on `Poser3DControlPackExpander` derived from `line_art_image` without artificial floor/horizon seams.
+- **Camera-angle & spatial accuracy upgrades** (`frontend/controlPasses.js`, `frontend/modules/serialization.js`, `node.py`):
+  - Camera-relative facing labels (`front`, `rear three-quarter`, `back`, `left/right profile`) emitted in `prompt_hint` and scene metadata.
+  - Back-facing and pixel-clipped OpenPose visibility gating so occluded or back-turned limbs do not project phantom front-facing skeletons.
+  - Head-bone-aware OpenPose eye/ear/nose projection tracking neck/head bone glance orientation.
+  - Continuous perspective frustum floor depth (`depthFloorEnabled`) giving Z-Image and Flux depth ControlNets clean ground-plane grounding.
+- **4-Region `Poser3DFramingConditioning`** (`companions.py`): extends subject/background framing lock with optional `region_2_mask` / `region_2_cond` and `region_3_mask` / `region_3_cond` plus `global_cond` bleed control.
+- **3D WebGL Optical Flow (`optical_flow`)** (`frontend/controlPasses.js`, `frontend/modules/sequenceTimeline.js`, `sequence_store.py`, `companions.py`): dense Middlebury HSV frame-to-frame camera + mesh motion vectors exported alongside `openpose`, `depth`, `normal`, `shaded_mesh`, and `line_art` into `Poser3DSequenceBatch`.
+- **Sample workflow templates & public showcase** (`workflows/`, `docs/images/`): added `3d-poser-full-scene-obj-preprocessor-template.json`, `3d-poser-flux-preprocessor-suite-template.json`, and `3d-poser-video-optical-flow-sequence-template.json`, upgraded `3d-poser-control-pack-validation.json`, `3d-poser-zimage-turbo-fun-controlnet-template.json`, and `3d-poser-zimage-framing-locked-template.json` to wire `Poser3DControlPreprocessor`, and added full-scene `.obj` + furniture preset showcase renders in `docs/images/`.
+
 ## v0.3.0-beta — 2026-12-19
 
 ### Added (Editor & Architecture)

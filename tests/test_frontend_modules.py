@@ -211,6 +211,47 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn('id="depth-floor-toggle"', html)
         self.assertIn("depth_floor:", ser)
 
+    def test_camera_relative_facing_occlusion_and_deduplicated_depth_shader(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        app = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+
+        self.assertEqual(
+            cp.count("function makeSceneFloorDepthMaterial("),
+            1,
+            "makeSceneFloorDepthMaterial must be defined exactly once",
+        )
+        self.assertIn("frustumFloorNear", cp)
+        self.assertIn("mix(0.06, 0.88, t)", cp)
+        self.assertIn("objectLabels[index] > 0", cp)
+        self.assertIn("renderOverlays", cp)
+
+        self.assertIn("function cameraRelativeYawDegrees(", app)
+        self.assertIn("cameraYawDegrees: cameraRelativeYawDegrees", app)
+        self.assertIn("window.Poser3DFacing?.cameraYawDegrees", ser)
+        self.assertIn("window.Poser3DFacing?.cameraYawDegrees", cp)
+
+        self.assertIn("const frontDot = forward.dot(toCam);", cp)
+        self.assertIn("const rightDot = lateral.dot(toCam);", cp)
+        self.assertIn("function isPointOccluded(", cp)
+        self.assertIn("occlusionCtx", cp)
+
+    def test_head_bone_orientation_foot_landmarks_and_optical_flow(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        seq = (FRONTEND_DIR / "modules" / "sequenceTimeline.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn("function computeBoneWorldDeltaQuat(", cp)
+        self.assertIn("function footKeypointsForSide(", cp)
+        self.assertIn("foot_keypoints_2d:", cp)
+        self.assertIn("function makeOpticalFlowMaterial(", cp)
+        self.assertIn("function captureMotionSnapshot(", cp)
+        self.assertIn("optical_flow:", cp)
+
+        self.assertIn('"optical_flow"', seq)
+        self.assertIn("captureMotionSnapshot", seq)
+        self.assertIn('id="seq-pass-optical_flow"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,8 @@
 {
   "id": "6b4d4f1a-5f2a-4c8d-b71d-8f9e4c3b2a10",
   "revision": 0,
-  "last_node_id": 27,
-  "last_link_id": 50,
+  "last_node_id": 29,
+  "last_link_id": 56,
   "nodes": [
     {
       "id": 1,
@@ -78,7 +78,8 @@
           "type": "POSER3D_CONTROL_PACK",
           "links": [
             1,
-            24
+            24,
+            51
           ]
         }
       ],
@@ -135,9 +136,7 @@
           "localized_name": "depth_image (secondary volume cue)",
           "name": "depth_image (secondary volume cue)",
           "type": "IMAGE",
-          "links": [
-            9
-          ]
+          "links": []
         },
         {
           "localized_name": "normal_image (optional volume cue)",
@@ -351,7 +350,8 @@
             8,
             22,
             40,
-            49
+            49,
+            56
           ]
         }
       ],
@@ -397,7 +397,8 @@
           "type": "MODEL_PATCH",
           "links": [
             3,
-            7
+            7,
+            55
           ]
         }
       ],
@@ -511,14 +512,14 @@
       },
       "title": "ZImageFunControlnet (OpenPose Pose Control)",
       "widgets_values": [
-        0.85,
+        0.6,
         0.0,
-        0.85
+        0.8
       ],
       "widgets_values_named": {
-        "strength": 0.85,
+        "strength": 0.6,
         "start_percent": 0.0,
-        "end_percent": 0.85
+        "end_percent": 0.8
       }
     },
     {
@@ -558,7 +559,7 @@
           "localized_name": "image",
           "name": "image",
           "type": "IMAGE",
-          "link": 9,
+          "link": 52,
           "shape": 7
         },
         {
@@ -611,7 +612,7 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            17
+            54
           ]
         }
       ],
@@ -620,12 +621,12 @@
       },
       "title": "ZImageFunControlnet (Optional Scene Depth: 0.0 portrait / 0.35-0.45 scene)",
       "widgets_values": [
-        0.5,
+        0.45,
         0.0,
         0.65
       ],
       "widgets_values_named": {
-        "strength": 0.5,
+        "strength": 0.45,
         "start_percent": 0.0,
         "end_percent": 0.65
       }
@@ -1700,6 +1701,161 @@
       "widgets_values": [
         24
       ]
+    },
+    {
+      "id": 28,
+      "type": "Poser3DControlPreprocessor",
+      "pos": [
+        792,
+        340
+      ],
+      "size": [
+        340,
+        270
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "link": 51
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "soft_edge_image (HED/SoftEdge 3D-shaped)",
+          "name": "soft_edge_image",
+          "type": "IMAGE",
+          "links": [
+            53
+          ]
+        },
+        {
+          "localized_name": "shaped_depth_image",
+          "name": "shaped_depth_image",
+          "type": "IMAGE",
+          "links": [
+            52
+          ]
+        },
+        {
+          "localized_name": "shaped_normal_image",
+          "name": "shaped_normal_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "semantic_seg_image (ADE20K)",
+          "name": "semantic_seg_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "shading_ao_image (relight/tile)",
+          "name": "shading_ao_image",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "shaped_openpose_image",
+          "name": "shaped_openpose_image",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DControlPreprocessor"
+      },
+      "title": "3D Poser | Control Preprocessor (SoftEdge + Depth)",
+      "widgets_values": [
+        0.5,
+        2.5,
+        0.7,
+        1.15,
+        "full_scene",
+        1.0,
+        "opengl_y_up",
+        "wall_and_floor",
+        false
+      ]
+    },
+    {
+      "id": 29,
+      "type": "ZImageFunControlnet",
+      "pos": [
+        1188,
+        510
+      ],
+      "size": [
+        340,
+        210
+      ],
+      "flags": {},
+      "order": 28,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 54
+        },
+        {
+          "localized_name": "model_patch",
+          "name": "model_patch",
+          "type": "MODEL_PATCH",
+          "link": 55
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 56
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "shape": 7,
+          "link": 53
+        },
+        {
+          "localized_name": "inpaint_image",
+          "name": "inpaint_image",
+          "type": "IMAGE",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "localized_name": "mask",
+          "name": "mask",
+          "type": "MASK",
+          "shape": 7,
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            17
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ZImageFunControlnet"
+      },
+      "title": "ZImageFunControlnet (3D SoftEdge: Crisp Char / Soft Prop)",
+      "widgets_values": [
+        0.4,
+        0.0,
+        0.6
+      ]
     }
   ],
   "links": [
@@ -1768,14 +1924,6 @@
       "VAE"
     ],
     [
-      9,
-      2,
-      2,
-      8,
-      3,
-      "IMAGE"
-    ],
-    [
       10,
       9,
       0,
@@ -1833,7 +1981,7 @@
     ],
     [
       17,
-      8,
+      29,
       0,
       14,
       0,
@@ -2077,6 +2225,54 @@
       0,
       27,
       1,
+      "IMAGE"
+    ],
+    [
+      51,
+      1,
+      6,
+      28,
+      0,
+      "POSER3D_CONTROL_PACK"
+    ],
+    [
+      52,
+      28,
+      1,
+      8,
+      3,
+      "IMAGE"
+    ],
+    [
+      54,
+      8,
+      0,
+      29,
+      0,
+      "MODEL"
+    ],
+    [
+      55,
+      6,
+      0,
+      29,
+      1,
+      "MODEL_PATCH"
+    ],
+    [
+      56,
+      5,
+      0,
+      29,
+      2,
+      "VAE"
+    ],
+    [
+      53,
+      28,
+      0,
+      29,
+      3,
       "IMAGE"
     ]
   ],

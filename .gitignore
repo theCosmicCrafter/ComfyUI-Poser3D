@@ -9,8 +9,8 @@ venv/
 node_modules/
 *.min.js.map
 
-# ComfyUI model files (too large for git)
-assets/models/last_loaded.glb
+# ComfyUI model files & locally staged 3D models (too large / third-party for git)
+assets/models/
 input_3d/
 test-artifacts/
 test-results/

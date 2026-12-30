@@ -6,11 +6,29 @@
 
 > **Status: beta.** The editor, multi-character control capture, workflow persistence, native Krea pose-control path, material preservation, expanded model import path, scene-building metadata, object locking, plan view, simple layout primitives, interaction constraints, floor/lying pose expansion, and dual classic/Nodes 2.0 host compatibility have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
 
+![Full-scene Obsidian War Council: 3 imported .obj props, built-in furniture presets, and 2 posed characters rendered through Z-Image Turbo](docs/images/showcase-full-scene-obj-war-council.jpg)
+
+![Hero Z-Image Turbo render (Seed 970101) preserving seated warrior queen, pointing strategist, war table, skull relic, fortress relief map, and back-wall conduits](docs/images/showcase-war-council-hero.jpg)
+
+![Zero-ML 3D Poser Control Preprocessor outputs: 3D-shaped SoftEdge, frustum depth, OpenGL/DirectX normals, ADE20K semantic segmentation, AO shading, and BODY_25 feet](docs/images/control-preprocessor-suite.jpg)
+
+![Head-bone-aware OpenPose eye/ear orientation and 3D WebGL Middlebury HSV optical flow](docs/images/head-glance-and-optical-flow.jpg)
+
+![Camera-angle and spatial furniture transfer across viewpoint changes](docs/images/camera-angle-spatial-proof.jpg)
+
 ![Three independently posed characters in the embedded 3D Poser editor](docs/images/editor-multi-character.png)
 
 ![Aligned shaded-mesh, OpenPose, depth, normal, color-ID, alpha, and per-object mask outputs](docs/images/control-pass-matrix.png)
 
 ![OpenPose and depth controls beside generated scenes for one through four characters](docs/images/showcase-control-to-image.jpg)
+
+## What's new in v0.6 — Complete Scene Control & Zero-ML Preprocessor Suite
+
+- **Zero-ML `3D Poser | Control Preprocessor` (`Poser3DControlPreprocessor`):** generates 3D-geometry-exact `soft_edge_image` (crisp characters + softened prop edges), `shaped_depth_image` (`full_scene` / `foreground_only` + invert + gamma), `shaped_normal_image` (`opengl_y_up` / `directx_y_down`), `semantic_seg_image` (ADE20K palette + wall/floor), `shading_ao_image`, and `shaped_openpose_image` with optional **`BODY_25` 6-point foot landmarks**.
+- **Camera-angle & spatial accuracy:** camera-relative facing labels (`front`, `rear three-quarter`, `back`, `left/right profile`) in `prompt_hint`, back-facing/pixel-clipped OpenPose visibility gating, head-bone-aware OpenPose eye/ear projection, continuous perspective frustum floor depth, and horizon-free `line_art_image` + `edge_control_image`.
+- **4-Region `Poser3DFramingConditioning`:** extends subject + background framing lock with optional `region_2_mask` / `region_2_cond` and `region_3_mask` / `region_3_cond` regions plus `global_cond` bleed control.
+- **3D WebGL Optical Flow (`optical_flow`):** dense Middlebury HSV camera + mesh motion vectors in the Video Sequence Timeline and `Poser3DSequenceBatch`.
+- **Full-scene `.obj` + Furniture Preset Composition:** combine static `.obj`/`.glb`/`.fbx` props with Poser3D's built-in furniture/prop catalog and lighting presets (`dramatic_rim`, `rembrandt`, `noir_spotlight`, `studio_3point`, `soft_daylight`).
 
 ## Why use it
 
@@ -191,7 +209,8 @@ Connect `control_pack` to **3D Poser | Control Pack Expander** only when a workf
 | `openpose_image` | **Primary general-purpose pose control** | Strong Flux union OpenPose result |
 | `depth_image` | Secondary spatial/volume cue, preferably chained with OpenPose | Valid but weak alone |
 | `normal_image` | Optional secondary/tertiary body-volume cue | Useful, not ideal alone |
-| `line_art_image` | Edge/line-art pose adapters or additional silhouette guidance | Camera-aligned exact geometry edges; optional, not a replacement for OpenPose |
+| `line_art_image` | Edge/line-art pose adapters or additional silhouette guidance | Camera-aligned horizon-free geometry edges; optional, not a replacement for OpenPose |
+| `edge_control_image` | Canny/HED/ControlNet-Union white-on-black edge control | Inverted horizon-free `line_art_image` ready for Z-Image/Flux Union adapters |
 | `shaded_mesh_image` | Direct 3D-body adapters such as Anima LLLite | Strongest direct 3D-body adapter result |
 | `color_id_image` | Compatible region/segmentation workflows | Good silhouette/segment cue, not universal semantic segmentation |
 | `object_masks` | Regional prompting, per-object masking, or per-character inpainting | Structurally correct |
@@ -200,6 +219,8 @@ Connect `control_pack` to **3D Poser | Control Pack Expander** only when a workf
 | `control_pack_json` | Object order, dimensions, labels, semantics, projected bounds, and workflow logic | **Metadata only; never a diffusion control input** |
 
 All spatial outputs are camera-aligned and helper-free. Lens postprocess effects are visual references only and are excluded from control passes.
+
+For shaped, diffusion-tuned controls without external ML preprocessors, wire `control_pack` into **3D Poser | Control Preprocessor** (`soft_edge_image`, `shaped_depth_image`, `shaped_normal_image`, `semantic_seg_image`, `shading_ao_image`, and `shaped_openpose_image` with optional `BODY_25` feet).
 
 ## Recommended wiring patterns
 
@@ -223,17 +244,21 @@ See [`workflows/README.md`](workflows/README.md) for detailed notes. The most us
 
 | File | Purpose |
 |---|---|
-| `workflows/3d-poser-control-pack-validation.json` | Inspect and validate every control output first |
+| `workflows/3d-poser-control-pack-validation.json` | Inspect and validate every Expander & `Poser3DControlPreprocessor` output first |
+| `workflows/3d-poser-full-scene-obj-preprocessor-template.json` | Full-scene `.obj` + furniture showcase (Z-Image Turbo + `Poser3DControlPreprocessor` OpenPose/Depth/SoftEdge) |
 | `workflows/3d-poser-flux-openpose-depth-template.json` | Generic Flux union OpenPose + depth baseline |
+| `workflows/3d-poser-flux-preprocessor-suite-template.json` | Flux Union triple-control baseline driven by `Poser3DControlPreprocessor` (`OpenPose` + `Depth` + `SoftEdge` via `hed/pidi/scribble/ted`) |
 | `workflows/poser3d-krea2-fullscene-template.json` | Interactive full-scene Krea native pose-control workflow |
 | `workflows/3d-poser-krea2-native-pose-template.json` | Minimal native Krea pose-control graph |
 | `workflows/3d-poser-anima-lllite-region-template.json` | Anima shaded-mesh/3D-body adapter path |
 | `workflows/3d-poser-moss-region-depth-template.json` | MOSS native region/depth conditioning |
 | `workflows/3d-poser-flux3-klein-reference-template.json` | Flux 3 Klein reference-style composition guidance |
 | `workflows/3d-poser-ming-reference-template.json` | Ming reference/edit guidance |
-| `workflows/3d-poser-zimage-turbo-fun-controlnet-template.json` | Z-Image Turbo OpenPose + optional depth control via Fun ControlNet Union 2.1 |
+| `workflows/3d-poser-zimage-turbo-fun-controlnet-template.json` | Z-Image Turbo OpenPose + shaped depth + SoftEdge via Fun ControlNet Union 2.1 + `Poser3DControlPreprocessor` |
+| `workflows/3d-poser-zimage-framing-locked-template.json` | Z-Image Turbo framing-locked distant/wide-shot template with `Poser3DFramingMask` + `Poser3DControlPreprocessor` |
 | `workflows/3d-poser-qwen21-pose-reference-template.json` | Qwen Image 2.1 Turbo pose-reference transfer via `TextEncodeQwenImage21` |
 | `workflows/3d-poser-minimax-h3-fun-controlnet-video-template.json` | MiniMax H3 video generation driven by `Poser3DSequenceBatch` + `MiniMaxH3FunControlNetApply` |
+| `workflows/3d-poser-video-optical-flow-sequence-template.json` | Multi-pass video sequence inspection (`openpose`, `depth`, `normal`, and 3D WebGL `optical_flow`) |
 
 The model filenames inside these templates are examples from the validation machine, not mandatory dependencies. Replace them with compatible files from your own library and check each model card for text encoder, VAE, CFG, scheduler, sampling-shift, and adapter requirements.
 
@@ -260,7 +285,7 @@ The **Video Sequence Timeline** in the `3D Poser` UI supports:
 - **Procedural Motion Cycles**: one-click `Walk Cycle`, `Run Cycle`, `Idle Breathe`, `Dance Groove`, `Fight Combo`, `Wave Loop`, `Sit ↔ Stand`, and `Action Showcase` (`1×–3×` loops) with ground-plane foot clamping.
 - **Camera Move Presets**: `Hero Orbit +30°/-30°`, `Slow Push-In`, `Slow Pull-Out`, and `Crane Up` layered across keyframes.
 - **`.bvh` & GLB/FBX Mocap**: import `.bvh` motion-capture files (retargeted onto Poser3D's humanoid rig via `bvhMocap.js`) or `.glb`/`.fbx` clips and bake them directly to ComfyUI.
-- **Fast Sequence Export**: selective pass rendering (renders only checked passes) and batched `/Poser3D/Sequence/FramesBatch` streaming into `3D Poser | Sequence Batch`, with `/32` video resolution presets (`576×768`, `768×576`, `864×480`, `480×864`, `960×544`, `1344×768`) and full workflow/JSON timeline persistence.
+- **Fast Sequence Export & Optical Flow**: selective pass rendering (renders only checked passes, including dense 3D WebGL Middlebury HSV `optical_flow` vectors) and batched `/Poser3D/Sequence/FramesBatch` streaming into `3D Poser | Sequence Batch`, with `/32` video resolution presets (`576×768`, `768×576`, `864×480`, `480×864`, `960×544`, `1344×768`) and full workflow/JSON timeline persistence.
 
 ## Native Krea 2 pose control
 
@@ -312,18 +337,13 @@ These are validation results for this node pack's control path, not a universal 
 
 ## Development verification
 
-Run offline tests with the Python environment that runs ComfyUI:
+Run the full offline test suite and CI checks with the Python environment that runs ComfyUI:
 
 ```bash
-python tests/test_pose_control.py
-```
-
-When running outside `custom_nodes`, point the test at ComfyUI and optionally at the local pose-control artifact:
-
-```bash
+ruff check .
 POSER3D_COMFY_ROOT=/path/to/ComfyUI \
 POSER3D_POSE_ARTIFACT=/path/to/krea2-pose-control-mix025.safetensors \
-python tests/test_pose_control.py
+python -m unittest discover -s tests -v
 ```
 
 Useful static checks:

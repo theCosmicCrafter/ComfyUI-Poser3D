@@ -37,7 +37,9 @@
         left_knee: ["shin_l", "leftleg", "leftknee", "calf_l", "j_bip_l_lowerleg"],
         right_knee: ["shin_r", "rightleg", "rightknee", "calf_r", "j_bip_r_lowerleg"],
         left_ankle: ["foot_l", "leftfoot", "leftankle", "j_bip_l_foot"],
-        right_ankle: ["foot_r", "rightfoot", "rightankle", "j_bip_r_foot"]
+        right_ankle: ["foot_r", "rightfoot", "rightankle", "j_bip_r_foot"],
+        left_toe: ["toebase_l", "lefttoebase", "toe_l", "lefttoe", "ball_l", "j_bip_l_toebase"],
+        right_toe: ["toebase_r", "righttoebase", "toe_r", "righttoe", "ball_r", "j_bip_r_toebase"]
     };
     const CORE_OPENPOSE_JOINTS = [
         "neck", "right_shoulder", "right_elbow", "right_wrist",
@@ -139,7 +141,20 @@
         return b.clone().add(b.clone().sub(a).multiplyScalar(amount));
     }
 
-    function faceApproximation(head, neck, hips, leftShoulder, rightShoulder) {
+    function computeBoneWorldDeltaQuat(bone, item) {
+        if (!bone || !item?.humanoidRig?.restPoseByUuid) return null;
+        const rest = item.humanoidRig.restPoseByUuid[bone.uuid];
+        if (!rest?.localQuaternion) return null;
+        const qDeltaLocal = bone.quaternion.clone().multiply(rest.localQuaternion.clone().invert());
+        if (Math.abs(qDeltaLocal.w) > 0.999999) return null;
+        if (bone.parent) {
+            const pWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+            return pWorld.clone().multiply(qDeltaLocal).multiply(pWorld.clone().invert()).normalize();
+        }
+        return qDeltaLocal.normalize();
+    }
+
+    function faceApproximation(head, neck, hips, leftShoulder, rightShoulder, camera = null, headBoneObj = null, neckBoneObj = null, item = null) {
         if (!head) return {};
         const up = neck && hips ? neck.clone().sub(hips) : new THREE.Vector3(0, 1, 0);
         if (up.lengthSq() < 1e-8) up.set(0, 1, 0);
@@ -150,16 +165,75 @@
         let forward = new THREE.Vector3().crossVectors(up, lateral);
         if (forward.lengthSq() < 1e-8) forward.set(0, 0, 1);
         forward.normalize();
+
+        const neckDelta = computeBoneWorldDeltaQuat(neckBoneObj, item);
+        const headDelta = computeBoneWorldDeltaQuat(headBoneObj, item);
+        const combinedDelta = new THREE.Quaternion();
+        if (headDelta) combinedDelta.premultiply(headDelta);
+        if (neckDelta) combinedDelta.multiply(neckDelta);
+        if (headDelta || neckDelta) {
+            up.applyQuaternion(combinedDelta).normalize();
+            lateral.applyQuaternion(combinedDelta).normalize();
+            forward.applyQuaternion(combinedDelta).normalize();
+        }
+
         const headSize = neck ? Math.max(head.distanceTo(neck), 0.08) : 0.16;
-        const nose = head.clone().addScaledVector(forward, headSize * 0.55);
+        const nosePos = head.clone().addScaledVector(forward, headSize * 0.55);
         const eyeBase = head.clone().addScaledVector(forward, headSize * 0.42).addScaledVector(up, headSize * 0.12);
+        const rightEyePos = eyeBase.clone().addScaledVector(lateral, headSize * 0.20);
+        const leftEyePos = eyeBase.clone().addScaledVector(lateral, -headSize * 0.20);
+        const rightEarPos = head.clone().addScaledVector(lateral, headSize * 0.48).addScaledVector(up, headSize * 0.02);
+        const leftEarPos = head.clone().addScaledVector(lateral, -headSize * 0.48).addScaledVector(up, headSize * 0.02);
+
+        if (camera) {
+            camera.updateMatrixWorld(true);
+            const toCam = camera.getWorldPosition(new THREE.Vector3()).sub(head);
+            if (toCam.lengthSq() > 1e-8) {
+                toCam.normalize();
+                const frontDot = forward.dot(toCam);
+                const rightDot = lateral.dot(toCam);
+                return {
+                    nose: frontDot >= -0.15 ? nosePos : null,
+                    right_eye: (frontDot >= -0.15 && (frontDot > 0.35 || rightDot > -0.25)) ? rightEyePos : null,
+                    left_eye: (frontDot >= -0.15 && (frontDot > 0.35 || -rightDot > -0.25)) ? leftEyePos : null,
+                    right_ear: rightDot > -0.35 ? rightEarPos : null,
+                    left_ear: -rightDot > -0.35 ? leftEarPos : null
+                };
+            }
+        }
         return {
-            nose,
-            right_eye: eyeBase.clone().addScaledVector(lateral, headSize * 0.20),
-            left_eye: eyeBase.clone().addScaledVector(lateral, -headSize * 0.20),
-            right_ear: head.clone().addScaledVector(lateral, headSize * 0.48).addScaledVector(up, headSize * 0.02),
-            left_ear: head.clone().addScaledVector(lateral, -headSize * 0.48).addScaledVector(up, headSize * 0.02)
+            nose: nosePos,
+            right_eye: rightEyePos,
+            left_eye: leftEyePos,
+            right_ear: rightEarPos,
+            left_ear: leftEarPos
         };
+    }
+
+    function footKeypointsForSide(rig, side, anklePos, kneePos, boneMap, torsoForward) {
+        if (!anklePos) return [null, null, null];
+        const toeBone = findBone(rig, BODY_BONE_ALIASES[`${side}_toe`] || [], boneMap, `${side}_toe`);
+        const footBone = findBone(rig, BODY_BONE_ALIASES[`${side}_ankle`] || [], boneMap, `${side}_ankle`);
+        const footLen = kneePos ? Math.max(0.14, Math.min(0.28, anklePos.distanceTo(kneePos) * 0.48)) : 0.20;
+        let dir;
+        if (toeBone) {
+            dir = boneWorld(toeBone).sub(anklePos);
+        } else if (footBone) {
+            dir = new THREE.Vector3(0, 0, 1).applyQuaternion(footBone.getWorldQuaternion(new THREE.Quaternion()));
+        } else {
+            dir = torsoForward ? torsoForward.clone() : new THREE.Vector3(0, 0, 1);
+        }
+        dir.y *= 0.25;
+        if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+        dir.normalize();
+        const sideVec = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir);
+        if (sideVec.lengthSq() < 1e-6) sideVec.set(1, 0, 0);
+        sideVec.normalize();
+        const lateralSign = side === "left" ? 1 : -1;
+        const bigToe = toeBone ? boneWorld(toeBone).addScaledVector(dir, footLen * 0.22) : anklePos.clone().addScaledVector(dir, footLen * 0.85);
+        const smallToe = bigToe.clone().addScaledVector(sideVec, lateralSign * footLen * 0.22);
+        const heel = anklePos.clone().addScaledVector(dir, -footLen * 0.30);
+        return [bigToe, smallToe, heel];
     }
 
     function handPoints(rig, side, boneMap = null) {
@@ -225,14 +299,70 @@
         };
     }
 
-    function personKeypoints(item, camera, width, height) {
+    function isPointOccluded(worldPoint, projected, camera, charLabel, occlusionCtx, checkSelfOcclusion = false, checkInterObject = true) {
+        if (!occlusionCtx || !projected || !worldPoint) return false;
+        const width = occlusionCtx.width;
+        const height = occlusionCtx.height;
+        const cx = Math.max(0, Math.min(width - 1, Math.round(projected[0])));
+        const cy = Math.max(0, Math.min(height - 1, Math.round(projected[1])));
+
+        if (checkInterObject && occlusionCtx.labelData && charLabel > 0) {
+            let totalSamples = 0;
+            let otherObjectSamples = 0;
+            for (const dy of [-2, 0, 2]) {
+                const sy = Math.max(0, Math.min(height - 1, cy + dy));
+                for (const dx of [-2, 0, 2]) {
+                    const sx = Math.max(0, Math.min(width - 1, cx + dx));
+                    const sampleLabel = occlusionCtx.labelData[(sy * width + sx) * 4];
+                    totalSamples += 1;
+                    if (sampleLabel > 0 && sampleLabel !== charLabel) otherObjectSamples += 1;
+                }
+            }
+            if (totalSamples > 0 && otherObjectSamples === totalSamples) return true;
+        }
+
+        if (checkSelfOcclusion && occlusionCtx.depthData && occlusionCtx.decodeViewZ) {
+            const jointViewZ = -worldPoint.clone().applyMatrix4(camera.matrixWorldInverse).z;
+            if (Number.isFinite(jointViewZ) && jointViewZ > 0) {
+                let totalSamples = 0;
+                let occludedSelfSamples = 0;
+                for (const dy of [-1, 0, 1]) {
+                    const sy = Math.max(0, Math.min(height - 1, cy + dy));
+                    for (const dx of [-1, 0, 1]) {
+                        const sx = Math.max(0, Math.min(width - 1, cx + dx));
+                        const offset = (sy * width + sx) * 4;
+                        totalSamples += 1;
+                        if (occlusionCtx.labelData && charLabel > 0) {
+                            const sampleLabel = occlusionCtx.labelData[offset];
+                            if (sampleLabel !== charLabel) continue;
+                        }
+                        const lum = (occlusionCtx.depthData[offset] + occlusionCtx.depthData[offset + 1] + occlusionCtx.depthData[offset + 2]) / (3 * 255);
+                        const surfaceViewZ = occlusionCtx.decodeViewZ(lum);
+                        if (surfaceViewZ !== null && (jointViewZ - surfaceViewZ) > 0.22) {
+                            occludedSelfSamples += 1;
+                        }
+                    }
+                }
+                if (totalSamples > 0 && occludedSelfSamples === totalSamples) return true;
+            }
+        }
+        return false;
+    }
+
+    const EXTREMITY_OCCLUSION_JOINTS = new Set([
+        "left_wrist", "right_wrist", "left_elbow", "right_elbow", "left_ankle", "right_ankle"
+    ]);
+
+    function personKeypoints(item, camera, width, height, occlusionCtx = null, renderOverlays = null) {
         const rig = collectBones(item.root);
         if (!rig.bones.length) return null;
         const boneMap = item.boneMap || null;
         const pick = (names, canonical) => boneWorld(findBone(rig, names, boneMap, canonical));
         const hips = pick(BODY_BONE_ALIASES.hips, "hips");
-        const neckBone = pick(BODY_BONE_ALIASES.neck, "neck");
-        const head = pick(BODY_BONE_ALIASES.head, "head");
+        const neckBoneObj = findBone(rig, BODY_BONE_ALIASES.neck, boneMap, "neck");
+        const neckBone = boneWorld(neckBoneObj);
+        const headBoneObj = findBone(rig, BODY_BONE_ALIASES.head, boneMap, "head");
+        const head = boneWorld(headBoneObj);
         const leftShoulder = pick(BODY_BONE_ALIASES.left_shoulder, "left_shoulder");
         const rightShoulder = pick(BODY_BONE_ALIASES.right_shoulder, "right_shoulder");
         const leftElbow = pick(BODY_BONE_ALIASES.left_elbow, "left_elbow");
@@ -247,9 +377,9 @@
         const rightAnkle = pick(BODY_BONE_ALIASES.right_ankle, "right_ankle");
         const rigReport = inspectRig(item.root, boneMap);
         if (!rigReport.matched_core_joint_count) return null;
-        const face = faceApproximation(head, neckBone, hips, leftShoulder, rightShoulder);
+        const face = faceApproximation(head, neckBone, hips, leftShoulder, rightShoulder, camera, headBoneObj, neckBoneObj, item);
         const worldPoints = {
-            nose: face.nose || head,
+            nose: ("nose" in face) ? face.nose : head,
             neck: midpoint(leftShoulder, rightShoulder) || neckBone,
             right_shoulder: rightShoulder,
             right_elbow: rightElbow,
@@ -268,30 +398,77 @@
             right_ear: face.right_ear,
             left_ear: face.left_ear
         };
-        const points = OPENPOSE_NAMES.map((name) => {
+        const charLabel = occlusionCtx?.labelByItem?.get(item) || 0;
+        const projectBodyPoints = (checkInterObject) => OPENPOSE_NAMES.map((name) => {
             const point = worldPoints[name];
-            return point ? projectPoint(point, camera, width, height) : null;
+            if (!point) return null;
+            const projected = projectPoint(point, camera, width, height);
+            if (!projected) return null;
+            if (isPointOccluded(point, projected, camera, charLabel, occlusionCtx, EXTREMITY_OCCLUSION_JOINTS.has(name), checkInterObject)) {
+                return null;
+            }
+            return projected;
         });
+        const points = projectBodyPoints(true);
+        const renderPoints = occlusionCtx?.labelData ? projectBodyPoints(false) : points;
         const leftHandWorld = handPoints(rig, "left", boneMap);
         const rightHandWorld = handPoints(rig, "right", boneMap);
-        const projectList = (list) => list ? list.map((point) => point ? projectPoint(point, camera, width, height) : null) : null;
-        const leftHandProjected = projectList(leftHandWorld);
-        const rightHandProjected = projectList(rightHandWorld);
+        const projectHandList = (list, wristIndex, refBodyPoints, checkInterObject) => {
+            if (!list) return null;
+            if (!refBodyPoints[wristIndex]) return null;
+            let visibleCount = 0;
+            const projectedList = list.map((point) => {
+                if (!point) return null;
+                const projected = projectPoint(point, camera, width, height);
+                if (!projected) return null;
+                if (isPointOccluded(point, projected, camera, charLabel, occlusionCtx, true, checkInterObject)) return null;
+                visibleCount += 1;
+                return projected;
+            });
+            return visibleCount >= 5 ? projectedList : null;
+        };
+        const leftWristIdx = OPENPOSE_NAMES.indexOf("left_wrist");
+        const rightWristIdx = OPENPOSE_NAMES.indexOf("right_wrist");
+        const leftHandProjected = projectHandList(leftHandWorld, leftWristIdx, points, true);
+        const rightHandProjected = projectHandList(rightHandWorld, rightWristIdx, points, true);
+        if (Array.isArray(renderOverlays)) {
+            const renderLeftHand = occlusionCtx?.labelData ? projectHandList(leftHandWorld, leftWristIdx, renderPoints, false) : leftHandProjected;
+            const renderRightHand = occlusionCtx?.labelData ? projectHandList(rightHandWorld, rightWristIdx, renderPoints, false) : rightHandProjected;
+            renderOverlays.push({
+                charLabel,
+                pose_keypoints_2d: flattenKeypoints(renderPoints),
+                hand_left_keypoints_2d: renderLeftHand ? flattenKeypoints(renderLeftHand) : null,
+                hand_right_keypoints_2d: renderRightHand ? flattenKeypoints(renderRightHand) : null
+            });
+        }
+        const leftFootPts = footKeypointsForSide(rig, "left", leftAnkle, leftKnee, boneMap, null);
+        const rightFootPts = footKeypointsForSide(rig, "right", rightAnkle, rightKnee, boneMap, null);
+        const footProjected = [...leftFootPts, ...rightFootPts].map((point) => {
+            if (!point) return null;
+            const projected = projectPoint(point, camera, width, height);
+            if (!projected) return null;
+            if (isPointOccluded(point, projected, camera, charLabel, occlusionCtx, true, true)) return null;
+            return projected;
+        });
+        const camFacingDeg = window.Poser3DFacing?.cameraYawDegrees
+            ? window.Poser3DFacing.cameraYawDegrees(item, camera)
+            : (window.Poser3DFacing?.yawDegrees ? window.Poser3DFacing.yawDegrees(item) : null);
         return {
             object_name: item.name,
             object_id: item.id,
             character_index: item.isPoserCharacter ? item.characterIndex : null,
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             pose_label: item.poseLabel || null,
-            facing_degrees: window.Poser3DFacing?.yawDegrees ? window.Poser3DFacing.yawDegrees(item) : null,
-            facing_label: window.Poser3DFacing?.yawDegrees && window.Poser3DFacing?.label ? window.Poser3DFacing.label(window.Poser3DFacing.yawDegrees(item)) : null,
+            facing_degrees: camFacingDeg,
+            facing_label: camFacingDeg !== null && window.Poser3DFacing?.label ? window.Poser3DFacing.label(camFacingDeg) : null,
             keypoint_status: rigReport.keypoint_status,
             missing_joints: rigReport.missing_joints,
             missing_hand_keypoints: rigReport.missing_hand_keypoints,
             pose_keypoints_2d: flattenKeypoints(points),
             face_keypoints_2d: null,
             hand_left_keypoints_2d: leftHandProjected ? flattenKeypoints(leftHandProjected) : null,
-            hand_right_keypoints_2d: rightHandProjected ? flattenKeypoints(rightHandProjected) : null
+            hand_right_keypoints_2d: rightHandProjected ? flattenKeypoints(rightHandProjected) : null,
+            foot_keypoints_2d: flattenKeypoints(footProjected)
         };
     }
 
@@ -312,7 +489,35 @@
         ctx.fill();
     }
 
-    function drawOpenPose(keypointFrame, width, height) {
+    function drawPersonSkeleton(ctx, person, limbRadius, jointRadius) {
+        const points = triples(person.pose_keypoints_2d || []);
+        OPENPOSE_LIMBS.forEach(([start, end], index) => {
+            const a = points[start];
+            const b = points[end];
+            if (a && b) drawEllipseLimb(ctx, a, b, limbRadius, rgb(OPENPOSE_COLORS[index], 0.6));
+        });
+        points.forEach((point, index) => {
+            if (!point) return;
+            ctx.beginPath();
+            ctx.arc(point[0], point[1], jointRadius, 0, Math.PI * 2);
+            ctx.fillStyle = rgb(OPENPOSE_COLORS[index] || [255, 255, 255]);
+            ctx.fill();
+        });
+        [["hand_left_keypoints_2d", -1], ["hand_right_keypoints_2d", 1]].forEach(([key]) => {
+            const hand = triples(person[key] || []);
+            if (!hand.length) return;
+            const fingerStarts = [1, 5, 9, 13, 17];
+            fingerStarts.forEach((start, fingerIndex) => {
+                const color = rgb(HAND_COLORS[fingerIndex] || [255, 255, 255], 0.8);
+                for (let i = start; i < start + 3; i++) {
+                    if (hand[i] && hand[i + 1]) drawEllipseLimb(ctx, hand[i], hand[i + 1], Math.max(1, limbRadius - 1), color);
+                }
+                if (hand[0] && hand[start]) drawEllipseLimb(ctx, hand[0], hand[start], Math.max(1, limbRadius - 1), color);
+            });
+        });
+    }
+
+    function drawOpenPose(keypointFrame, width, height, occlusionCtx = null, renderOverlays = null) {
         const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
@@ -321,33 +526,43 @@
         ctx.fillRect(0, 0, width, height);
         const limbRadius = Math.max(1, Math.round(4 * Math.min(width, height) / 512));
         const jointRadius = limbRadius;
-        (keypointFrame.people || []).forEach((person) => {
-            const points = triples(person.pose_keypoints_2d || []);
-            OPENPOSE_LIMBS.forEach(([start, end], index) => {
-                const a = points[start];
-                const b = points[end];
-                if (a && b) drawEllipseLimb(ctx, a, b, limbRadius, rgb(OPENPOSE_COLORS[index], 0.6));
-            });
-            points.forEach((point, index) => {
-                if (!point) return;
-                ctx.beginPath();
-                ctx.arc(point[0], point[1], jointRadius, 0, Math.PI * 2);
-                ctx.fillStyle = rgb(OPENPOSE_COLORS[index] || [255, 255, 255]);
-                ctx.fill();
-            });
-            [["hand_left_keypoints_2d", -1], ["hand_right_keypoints_2d", 1]].forEach(([key]) => {
-                const hand = triples(person[key] || []);
-                if (!hand.length) return;
-                const fingerStarts = [1, 5, 9, 13, 17];
-                fingerStarts.forEach((start, fingerIndex) => {
-                    const color = rgb(HAND_COLORS[fingerIndex] || [255, 255, 255], 0.8);
-                    for (let i = start; i < start + 3; i++) {
-                        if (hand[i] && hand[i + 1]) drawEllipseLimb(ctx, hand[i], hand[i + 1], Math.max(1, limbRadius - 1), color);
+        const people = keypointFrame.people || [];
+        const canPixelClip = Boolean(occlusionCtx?.labelData && Array.isArray(renderOverlays) && renderOverlays.length === people.length);
+        if (canPixelClip) {
+            const personCanvas = document.createElement("canvas");
+            personCanvas.width = width;
+            personCanvas.height = height;
+            const personCtx = personCanvas.getContext("2d", { willReadFrequently: true });
+            const labelData = occlusionCtx.labelData;
+            people.forEach((person, index) => {
+                const overlay = renderOverlays[index] || person;
+                const charLabel = overlay.charLabel || 0;
+                personCtx.clearRect(0, 0, width, height);
+                drawPersonSkeleton(personCtx, overlay, limbRadius, jointRadius);
+                if (charLabel > 0) {
+                    const imgData = personCtx.getImageData(0, 0, width, height);
+                    const pixels = imgData.data;
+                    const total = width * height;
+                    for (let p = 0; p < total; p++) {
+                        const off = p * 4;
+                        if (pixels[off + 3] === 0) continue;
+                        const lbl = labelData[off];
+                        if (lbl > 0 && lbl !== charLabel) {
+                            pixels[off] = 0;
+                            pixels[off + 1] = 0;
+                            pixels[off + 2] = 0;
+                            pixels[off + 3] = 0;
+                        }
                     }
-                    if (hand[0] && hand[start]) drawEllipseLimb(ctx, hand[0], hand[start], Math.max(1, limbRadius - 1), color);
-                });
+                    personCtx.putImageData(imgData, 0, 0);
+                }
+                ctx.drawImage(personCanvas, 0, 0);
             });
-        });
+        } else {
+            people.forEach((person) => {
+                drawPersonSkeleton(ctx, person, limbRadius, jointRadius);
+            });
+        }
         return canvas.toDataURL("image/png");
     }
 
@@ -697,44 +912,6 @@
         return applyMeshMaterialFlags(material, flags);
     }
 
-    function makeSceneFloorDepthMaterial(near, far, flags = {}) {
-        const material = new THREE.ShaderMaterial({
-            uniforms: {
-                depthNear: { value: near },
-                depthFar: { value: far }
-            },
-            side: THREE.DoubleSide,
-            vertexShader: `
-                #include <common>
-                #include <skinning_pars_vertex>
-                #include <morphtarget_pars_vertex>
-                varying float vViewZ;
-                void main() {
-                    #include <skinbase_vertex>
-                    #include <begin_vertex>
-                    #include <morphtarget_vertex>
-                    #include <skinning_vertex>
-                    #include <project_vertex>
-                    vViewZ = -mvPosition.z;
-                }`,
-            fragmentShader: `
-                uniform float depthNear;
-                uniform float depthFar;
-                varying float vViewZ;
-                void main() {
-                    float safeNear = max(depthNear, 0.05);
-                    float safeFar = max(depthFar, safeNear + 0.05);
-                    float dispNear = 1.0 / safeNear;
-                    float dispFar = 1.0 / safeFar;
-                    float disp = 1.0 / max(vViewZ, safeNear);
-                    float t = clamp((disp - dispFar) / max(dispNear - dispFar, 0.000001), 0.0, 1.0);
-                    float intensity = mix(0.08, 0.96, t);
-                    gl_FragColor = vec4(vec3(intensity), 1.0);
-                }`
-        });
-        return applyMeshMaterialFlags(material, flags);
-    }
-
     function makeLabelMaterial(label, flags = {}) {
         const material = new THREE.ShaderMaterial({
             uniforms: { labelColor: { value: new THREE.Color(label / 255, 0, 0) } },
@@ -752,44 +929,6 @@
             fragmentShader: `
                 uniform vec3 labelColor;
                 void main() { gl_FragColor = vec4(labelColor, 1.0); }`
-        });
-        return applyMeshMaterialFlags(material, flags);
-    }
-
-    function makeSceneFloorDepthMaterial(near, far, flags = {}) {
-        const material = new THREE.ShaderMaterial({
-            uniforms: {
-                depthNear: { value: near },
-                depthFar: { value: far }
-            },
-            side: THREE.DoubleSide,
-            vertexShader: `
-                #include <common>
-                #include <skinning_pars_vertex>
-                #include <morphtarget_pars_vertex>
-                varying float vViewZ;
-                void main() {
-                    #include <skinbase_vertex>
-                    #include <begin_vertex>
-                    #include <morphtarget_vertex>
-                    #include <skinning_vertex>
-                    #include <project_vertex>
-                    vViewZ = -mvPosition.z;
-                }`,
-            fragmentShader: `
-                uniform float depthNear;
-                uniform float depthFar;
-                varying float vViewZ;
-                void main() {
-                    float safeNear = max(depthNear, 0.05);
-                    float safeFar = max(depthFar, safeNear + 0.05);
-                    float dispNear = 1.0 / safeNear;
-                    float dispFar = 1.0 / safeFar;
-                    float disp = 1.0 / max(vViewZ, safeNear);
-                    float t = clamp((disp - dispFar) / max(dispNear - dispFar, 0.000001), 0.0, 1.0);
-                    float intensity = mix(0.08, 0.96, t);
-                    gl_FragColor = vec4(vec3(intensity), 1.0);
-                }`
         });
         return applyMeshMaterialFlags(material, flags);
     }
@@ -831,11 +970,11 @@
         return applyMeshMaterialFlags(material, flags);
     }
 
-    function makeSceneFloorDepthMaterial(near, far, flags = {}) {
+    function makeSceneFloorDepthMaterial(floorNear, floorFar, flags = {}) {
         const material = new THREE.ShaderMaterial({
             uniforms: {
-                depthNear: { value: near },
-                depthFar: { value: far }
+                depthNear: { value: floorNear },
+                depthFar: { value: floorFar }
             },
             side: THREE.DoubleSide,
             vertexShader: `
@@ -862,13 +1001,101 @@
                     float dispFar = 1.0 / safeFar;
                     float disp = 1.0 / max(vViewZ, safeNear);
                     float t = clamp((disp - dispFar) / max(dispNear - dispFar, 0.000001), 0.0, 1.0);
-                    float intensity = mix(0.08, 0.96, t);
+                    float intensity = mix(0.06, 0.88, t);
                     gl_FragColor = vec4(vec3(intensity), 1.0);
                 }`
         });
         return applyMeshMaterialFlags(material, flags);
     }
 
+
+    function makeOpticalFlowMaterial(prevViewProj, width, height, maxFlowPx, flags = {}) {
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                prevViewProj: { value: prevViewProj },
+                resolution: { value: new THREE.Vector2(width, height) },
+                maxFlowPx: { value: Math.max(1.0, Number(maxFlowPx) || 48.0) }
+            },
+            side: THREE.DoubleSide,
+            vertexShader: `
+                #include <common>
+                #include <skinning_pars_vertex>
+                #include <morphtarget_pars_vertex>
+                attribute vec3 prevWorldPos;
+                uniform mat4 prevViewProj;
+                uniform vec2 resolution;
+                varying vec4 vCurrClip;
+                varying vec4 vPrevClip;
+                void main() {
+                    #include <skinbase_vertex>
+                    #include <begin_vertex>
+                    #include <morphtarget_vertex>
+                    #include <skinning_vertex>
+                    vCurrClip = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+                    vPrevClip = prevViewProj * vec4(prevWorldPos, 1.0);
+                    gl_Position = vCurrClip;
+                }`,
+            fragmentShader: `
+                uniform vec2 resolution;
+                uniform float maxFlowPx;
+                varying vec4 vCurrClip;
+                varying vec4 vPrevClip;
+                vec3 hsv2rgb(vec3 c) {
+                    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+                    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+                    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+                }
+                void main() {
+                    vec2 currNdc = abs(vCurrClip.w) > 1e-5 ? vCurrClip.xy / vCurrClip.w : vec2(0.0);
+                    vec2 prevNdc = abs(vPrevClip.w) > 1e-5 ? vPrevClip.xy / vPrevClip.w : currNdc;
+                    vec2 flowPx = vec2(
+                        (currNdc.x - prevNdc.x) * 0.5 * resolution.x,
+                        -(currNdc.y - prevNdc.y) * 0.5 * resolution.y
+                    );
+                    float mag = clamp(length(flowPx) / max(maxFlowPx, 1.0), 0.0, 1.0);
+                    float hue = fract(atan(flowPx.y, flowPx.x) / 6.2831853 + 1.0);
+                    vec3 col = mag > 0.002 ? hsv2rgb(vec3(hue, 1.0, mag)) : vec3(0.0);
+                    gl_FragColor = vec4(col, 1.0);
+                }`
+        });
+        return applyMeshMaterialFlags(material, flags);
+    }
+
+    function captureMotionSnapshot(registry, camera) {
+        camera.updateMatrixWorld(true);
+        const viewProj = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        const meshPositions = new Map();
+        const vertex = new THREE.Vector3();
+        (registry || []).forEach((item) => {
+            if (!item?.root || item.root.visible === false) return;
+            item.root.updateWorldMatrix(true, true);
+            item.root.traverse((mesh) => {
+                if (!mesh.isMesh || mesh.visible === false || !mesh.geometry?.attributes?.position) return;
+                const posAttr = mesh.geometry.attributes.position;
+                const arr = new Float32Array(posAttr.count * 3);
+                const morphState = renderedMorphState(mesh);
+                for (let i = 0; i < posAttr.count; i++) {
+                    meshVertexPosition(mesh, i, vertex, morphState);
+                    vertex.applyMatrix4(mesh.matrixWorld);
+                    arr[i * 3] = vertex.x;
+                    arr[i * 3 + 1] = vertex.y;
+                    arr[i * 3 + 2] = vertex.z;
+                }
+                meshPositions.set(mesh, arr);
+            });
+        });
+        return { viewProj, meshPositions };
+    }
+
+    function blankBlackDataUrl(width, height) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "black";
+        ctx.fillRect(0, 0, width, height);
+        return canvas.toDataURL("image/png");
+    }
 
     function copyRendererCanvas(renderer, width, height) {
         const canvas = document.createElement("canvas");
@@ -887,10 +1114,10 @@
     function generateLineArtPass(normalCanvas, depthCanvas, labelCanvas, width, height) {
         const normalCtx = normalCanvas.getContext("2d", { willReadFrequently: true });
         const depthCtx = depthCanvas.getContext("2d", { willReadFrequently: true });
-        const labelCtx = labelCanvas.getContext("2d", { willReadFrequently: true });
+        const labelCtx = labelCanvas ? labelCanvas.getContext("2d", { willReadFrequently: true }) : null;
         const normalData = normalCtx.getImageData(0, 0, width, height).data;
         const depthData = depthCtx.getImageData(0, 0, width, height).data;
-        const labelData = labelCtx.getImageData(0, 0, width, height).data;
+        const labelData = labelCtx ? labelCtx.getImageData(0, 0, width, height).data : null;
         const foreground = new Uint8Array(width * height);
         const depthLum = new Float32Array(width * height);
         const objectLabels = new Uint8Array(width * height);
@@ -901,8 +1128,8 @@
             const offset = index * 4;
             const lum = (depthData[offset] + depthData[offset + 1] + depthData[offset + 2]) / (3 * 255);
             depthLum[index] = lum;
-            foreground[index] = lum > 0.012 ? 1 : 0;
-            objectLabels[index] = labelData[offset];
+            objectLabels[index] = labelData ? labelData[offset] : 0;
+            foreground[index] = labelData ? (objectLabels[index] > 0 ? 1 : 0) : (lum > 0.012 ? 1 : 0);
             const x = normalData[offset] / 127.5 - 1;
             const y = normalData[offset + 1] / 127.5 - 1;
             const z = normalData[offset + 2] / 127.5 - 1;
@@ -1095,7 +1322,7 @@
             primitive_type: item.primitiveType || null,
             body_variant: item.isPoserCharacter ? item.bodyVariant : null,
             pose_label: item.poseLabel || null,
-            facing_degrees: window.Poser3DFacing?.yawDegrees ? window.Poser3DFacing.yawDegrees(item) : null,
+            facing_degrees: window.Poser3DFacing?.cameraYawDegrees ? window.Poser3DFacing.cameraYawDegrees(item, camera) : (window.Poser3DFacing?.yawDegrees ? window.Poser3DFacing.yawDegrees(item) : null),
             semantic_tag: semanticTagForItem(item),
             role: typeof item.role === "string" && item.role.trim() ? item.role.trim().slice(0, 80) : null,
             description: typeof item.description === "string" && item.description.trim() ? item.description.trim().slice(0, 240) : null,
@@ -1141,15 +1368,16 @@
     }
 
     function captureControlPack(options) {
-        const { scene, camera, renderer, registry, width, height, passes: requestedPasses, includeFloorInDepth, floorCenter } = options;
+        const { scene, camera, renderer, registry, width, height, passes: requestedPasses, includeFloorInDepth, floorCenter, prevMotionSnapshot } = options;
         const hasFilter = Array.isArray(requestedPasses) && requestedPasses.length > 0;
         const needSet = hasFilter ? new Set(requestedPasses) : null;
         const needLineArt = !needSet || needSet.has("line_art");
         const needShaded = !needSet || needSet.has("shaded_mesh");
-        const needDepth = !needSet || needSet.has("depth") || needLineArt;
-        const needNormal = !needSet || needSet.has("normal") || needLineArt;
-        const needLabel = !needSet || needSet.has("label_id") || needSet.has("color_id") || needLineArt;
         const needOpenpose = !needSet || needSet.has("openpose");
+        const needDepth = !needSet || needSet.has("depth") || needLineArt || needOpenpose;
+        const needNormal = !needSet || needSet.has("normal") || needLineArt;
+        const needLabel = !needSet || needSet.has("label_id") || needSet.has("color_id") || needLineArt || needOpenpose;
+        const needOpticalFlow = Boolean(needSet && needSet.has("optical_flow"));
 
         const hidden = hideControlExcludedObjects(scene);
         const oldBackground = scene.background;
@@ -1207,11 +1435,37 @@
                     : { near: 0.1, far: 10, space: "camera_view_linear", normalized: true, approximate: false, method: "skipped" };
                 let depthCanvas = null;
                 let depth = "";
+                let decodeViewZ = null;
                 const useFloorDepth = Boolean(needDepth && includeFloorInDepth && visibleRegistry.length > 0);
                 if (needDepth) {
                     if (useFloorDepth) {
-                        const floorNear = Math.max(camera.near + 0.15, range.near * 0.52);
-                        const floorFar = Math.max(range.far + 0.5, range.far * 2.4);
+                        camera.updateMatrixWorld(true);
+                        let frustumFloorNear = range.near * 0.65;
+                        const camPos = camera.getWorldPosition(new THREE.Vector3());
+                        const bottomWorld = new THREE.Vector3(0, -1, 0.5).unproject(camera);
+                        const bottomDir = bottomWorld.sub(camPos);
+                        if (bottomDir.y < -0.01 && camPos.y > 0.01) {
+                            const tHit = -camPos.y / bottomDir.y;
+                            if (tHit > 0) {
+                                const hitPoint = camPos.clone().addScaledVector(bottomDir, tHit);
+                                const hitViewZ = -hitPoint.applyMatrix4(camera.matrixWorldInverse).z;
+                                if (Number.isFinite(hitViewZ) && hitViewZ > camera.near + 0.05) {
+                                    frustumFloorNear = Math.min(range.near, hitViewZ);
+                                }
+                            }
+                        }
+                        const floorNear = Math.max(camera.near + 0.1, Math.min(range.near * 0.95, frustumFloorNear));
+                        const floorFar = Math.max(range.far + 0.5, range.far * 1.9);
+                        const safeFloorNear = Math.max(floorNear, 0.05);
+                        const safeFloorFar = Math.max(floorFar, safeFloorNear + 0.05);
+                        const dispFloorNear = 1.0 / safeFloorNear;
+                        const dispFloorFar = 1.0 / safeFloorFar;
+                        decodeViewZ = (lum) => {
+                            if (lum <= 0.012) return null;
+                            const t = Math.max(0, Math.min(1, (lum - 0.06) / 0.82));
+                            const disp = dispFloorFar + t * (dispFloorNear - dispFloorFar);
+                            return disp > 1e-6 ? 1.0 / disp : null;
+                        };
                         const floorGeo = new THREE.PlaneGeometry(240, 240);
                         const floorMat = makeSceneFloorDepthMaterial(floorNear, floorFar, { skinning: false, morphTargets: false, morphNormals: false });
                         const floorMesh = new THREE.Mesh(floorGeo, floorMat);
@@ -1230,6 +1484,16 @@
                         }
                         range.floor_included = true;
                     } else {
+                        const safeNear = Math.max(range.near, 0.05);
+                        const safeFar = Math.max(range.far, safeNear + 0.05);
+                        const dispNear = 1.0 / safeNear;
+                        const dispFar = 1.0 / safeFar;
+                        decodeViewZ = (lum) => {
+                            if (lum <= 0.012) return null;
+                            const t = Math.max(0, Math.min(1, (lum - 0.32) / 0.64));
+                            const disp = dispFar + t * (dispNear - dispFar);
+                            return disp > 1e-6 ? 1.0 / disp : null;
+                        };
                         renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (flags) => makeLinearDepthMaterial(range.near, range.far, flags));
                         depthCanvas = copyRendererCanvas(renderer, width, height);
                     }
@@ -1260,8 +1524,22 @@
                 labelPass.objects.forEach((entry, index) => {
                     entry.spatial = spatialObjects[index] || null;
                 });
+                let occlusionCtx = null;
+                if (needOpenpose && (labelPass.canvas || depthCanvas)) {
+                    const labelByItem = new Map();
+                    visibleRegistry.forEach((item, index) => labelByItem.set(item, index + 1));
+                    occlusionCtx = {
+                        width,
+                        height,
+                        labelData: labelPass.canvas ? labelPass.canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, width, height).data : null,
+                        depthData: depthCanvas ? depthCanvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, width, height).data : null,
+                        decodeViewZ,
+                        labelByItem
+                    };
+                }
+                const renderOverlays = [];
                 const people = needOpenpose
-                    ? visibleRegistry.map((item) => personKeypoints(item, camera, width, height)).filter(Boolean)
+                    ? visibleRegistry.map((item) => personKeypoints(item, camera, width, height, occlusionCtx, renderOverlays)).filter(Boolean)
                     : [];
                 const keypoints = {
                     version: "poser3d-openpose/v1",
@@ -1269,7 +1547,45 @@
                     canvas_height: height,
                     people
                 };
-                const openpose = needOpenpose ? drawOpenPose(keypoints, width, height) : "";
+                const openpose = needOpenpose ? drawOpenPose(keypoints, width, height, occlusionCtx, renderOverlays) : "";
+                let opticalFlow = "";
+                if (needOpticalFlow) {
+                    if (!prevMotionSnapshot?.viewProj || !prevMotionSnapshot?.meshPositions) {
+                        opticalFlow = blankBlackDataUrl(width, height);
+                    } else {
+                        const swappedGeometries = [];
+                        const currSnapshot = captureMotionSnapshot(visibleRegistry, camera);
+                        visibleRegistry.forEach((item) => {
+                            item.root.traverse((mesh) => {
+                                if (!mesh.isMesh || mesh.visible === false || !mesh.geometry?.attributes?.position) return;
+                                const prevArr = prevMotionSnapshot.meshPositions.get(mesh) || currSnapshot.meshPositions.get(mesh);
+                                if (!prevArr) return;
+                                const origGeom = mesh.geometry;
+                                const flowGeom = new THREE.BufferGeometry();
+                                flowGeom.attributes = Object.assign({}, origGeom.attributes);
+                                flowGeom.index = origGeom.index;
+                                flowGeom.morphAttributes = origGeom.morphAttributes;
+                                flowGeom.morphTargetsRelative = origGeom.morphTargetsRelative;
+                                flowGeom.groups = origGeom.groups;
+                                flowGeom.setAttribute("prevWorldPos", new THREE.BufferAttribute(prevArr, 3));
+                                mesh.geometry = flowGeom;
+                                swappedGeometries.push({ mesh, origGeom, flowGeom });
+                            });
+                        });
+                        const maxFlowPx = Math.max(24, Math.round(Math.min(width, height) * 0.08));
+                        try {
+                            renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (flags) => makeOpticalFlowMaterial(prevMotionSnapshot.viewProj, width, height, maxFlowPx, flags));
+                            opticalFlow = copyRendererCanvas(renderer, width, height).toDataURL("image/png");
+                        } finally {
+                            swappedGeometries.forEach(({ mesh, origGeom, flowGeom }) => {
+                                mesh.geometry = origGeom;
+                                flowGeom.attributes = {};
+                                flowGeom.dispose();
+                            });
+                        }
+                    }
+                }
+                const returnLabelUrl = (!needSet || needSet.has("label_id") || needSet.has("color_id")) ? labelPass.dataUrl : "";
                 return {
                     schema: "poser3d-control-pack/v1",
                     revision: new Date().toISOString(),
@@ -1281,7 +1597,8 @@
                         depth,
                         normal,
                         line_art: lineArt,
-                        label_id: labelPass.dataUrl
+                        optical_flow: opticalFlow,
+                        label_id: returnLabelUrl
                     },
                     objects: labelPass.objects,
                     spatial: {
@@ -1339,5 +1656,5 @@
         }
     }
 
-    window.Poser3DControlPasses = { capture: captureControlPack, inspectRig, measureObjectWorldBounds, normalizeBoneMap, projectObjectSpatial };
+    window.Poser3DControlPasses = { capture: captureControlPack, captureMotionSnapshot, inspectRig, measureObjectWorldBounds, normalizeBoneMap, projectObjectSpatial };
 })();
