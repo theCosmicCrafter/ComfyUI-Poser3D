@@ -282,14 +282,27 @@ class FrontendModulesTests(unittest.TestCase):
     def test_lighting_shadow_exposure_normalization_and_storage_helper(self):
         cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
         app_js = (FRONTEND_DIR / "app.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        ser = (FRONTEND_DIR / "modules" / "serialization.js").read_text(encoding="utf-8")
+        html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+        pp = (FRONTEND_DIR / "modules" / "photoPose.js").read_text(encoding="utf-8")
 
         self.assertIn("savedLights.push({ light: obj, intensity: obj.intensity, castShadow: obj.castShadow });", cp)
-        self.assertIn("keyEntry.light.shadow.needsUpdate = true;", cp)
+        self.assertIn("const dirScale = maxDir > 1.25 ? (1.25 / maxDir) : 1.0;", cp)
+        self.assertIn("new THREE.PlaneGeometry(120, 120)", cp)
         self.assertIn("renderer.shadowMap.needsUpdate = true;", cp)
-        self.assertIn("scene.background = new THREE.Color(0x46464a);", cp)
+        self.assertIn("scene.background = new THREE.Color(allLightsDisabled ? 0x000000 : 0x46464a);", cp)
         self.assertIn("scene.background = prevBg;", cp)
         self.assertIn("function poser3dStorageSet(key, value)", app_js)
         self.assertIn("window.poser3dStorageSet = poser3dStorageSet;", app_js)
+        self.assertIn("renderCamera.isOrthographicCamera = !!camera.isOrthographicCamera;", app_js)
+        self.assertIn("renderCamera.updateProjectionMatrix = function () {", lp)
+        self.assertIn("!(Number(key.intensity) > 0)", lp)
+        self.assertIn("const horizKey = new THREE.Vector3(keyDirWorld.x, 0, keyDirWorld.z);", lp)
+        self.assertIn("setKeyDirection?.(this.value, undefined,", html)
+        self.assertIn("setKeyDirection?.(undefined, this.value,", html)
+        self.assertIn("const restoredKeyPosition = Boolean(light.studio_preset?.lights?.key?.position);", ser)
+        self.assertIn('document.getElementById("photo-adjust-panel")', pp)
 
 
 if __name__ == "__main__":

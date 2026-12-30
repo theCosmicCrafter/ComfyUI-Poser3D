@@ -166,7 +166,7 @@
         return { ok: true, preset: activePresetId, state: getLightingState() };
     }
 
-    function getKeyDirection() {
+    function getKeyDirection(options = {}) {
         const lights = getExistingLights();
         const key = lights.key;
         if (!key || !key.position) return { azimuth: 34, elevation: 54 };
@@ -176,9 +176,10 @@
         const horiz = Math.hypot(x, z);
         const az = Math.atan2(x, z) * (180 / Math.PI);
         const el = Math.atan2(y, Math.max(horiz, 1e-4)) * (180 / Math.PI);
+        const clampedEl = options.raw ? el : Math.max(5, Math.min(85, el));
         return {
             azimuth: Number(az.toFixed(1)),
-            elevation: Number(Math.max(5, Math.min(85, el)).toFixed(1))
+            elevation: Number(clampedEl.toFixed(1))
         };
     }
 
@@ -186,9 +187,11 @@
         const lights = getExistingLights();
         const key = lights.key;
         if (!key || !key.position) return null;
-        const azNum = Number(azimuthDeg);
-        const elNum = Number(elevationDeg);
-        const cur = getKeyDirection();
+        const hasAz = azimuthDeg !== undefined && azimuthDeg !== null && azimuthDeg !== "";
+        const hasEl = elevationDeg !== undefined && elevationDeg !== null && elevationDeg !== "";
+        const azNum = hasAz ? Number(azimuthDeg) : NaN;
+        const elNum = hasEl ? Number(elevationDeg) : NaN;
+        const cur = getKeyDirection({ raw: true });
         const az = Number.isFinite(azNum) ? Math.max(-180, Math.min(180, azNum)) : cur.azimuth;
         const el = Number.isFinite(elNum) ? Math.max(5, Math.min(85, elNum)) : cur.elevation;
         const azRad = az * (Math.PI / 180);
@@ -214,18 +217,40 @@
         const lights = getExistingLights();
         const key = lights.key;
         const activeCam = cam || getCamera();
-        if (!key || !key.position || !activeCam || typeof THREE === "undefined") return null;
+        if (!key || !key.position || key.visible === false || !(Number(key.intensity) > 0) || !activeCam || typeof THREE === "undefined") {
+            return null;
+        }
         const keyDirWorld = key.position.clone().normalize();
         const invCamQ = activeCam.quaternion.clone().invert();
-        const localDir = keyDirWorld.applyQuaternion(invCamQ).normalize();
-
-        // In camera local space: +X is right, +Y is up, +Z is toward viewer (front)
-        const x = localDir.x;
+        const localDir = keyDirWorld.clone().applyQuaternion(invCamQ).normalize();
         const y = localDir.y;
-        const z = localDir.z;
-        const lr = x < -0.22 ? "left" : (x > 0.22 ? "right" : "");
-        const fb = z > 0.22 ? "front" : (z < -0.22 ? "rear" : "");
-        let keySide = "front";
+
+        // Project both key direction and camera forward/right onto the horizontal XZ floor plane
+        // so floor cast-shadow direction never inverts on downward-pitched cameras with high backlights.
+        const horizKey = new THREE.Vector3(keyDirWorld.x, 0, keyDirWorld.z);
+        const horizLen = horizKey.length();
+        let lr = "";
+        let fb = "";
+        if (horizLen > 0.08) {
+            horizKey.divideScalar(horizLen);
+            const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(activeCam.quaternion);
+            camForward.y = 0;
+            const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(activeCam.quaternion);
+            camRight.y = 0;
+            if (camForward.lengthSq() > 1e-4 && camRight.lengthSq() > 1e-4) {
+                camForward.normalize();
+                camRight.normalize();
+                const hx = horizKey.dot(camRight);
+                const hz = -horizKey.dot(camForward);
+                lr = hx < -0.25 ? "left" : (hx > 0.25 ? "right" : "");
+                fb = hz > 0.25 ? "front" : (hz < -0.25 ? "rear" : "");
+            } else {
+                lr = localDir.x < -0.25 ? "left" : (localDir.x > 0.25 ? "right" : "");
+                fb = localDir.z > 0.25 ? "front" : (localDir.z < -0.25 ? "rear" : "");
+            }
+        }
+
+        let keySide = horizLen <= 0.08 ? "overhead" : "front";
         if (fb && lr) keySide = `${fb}-${lr}`;
         else if (fb) keySide = fb === "rear" ? "back" : "front";
         else if (lr) keySide = `${lr} side`;
@@ -235,7 +260,7 @@
 
         const oppLr = lr === "left" ? "right" : (lr === "right" ? "left" : "");
         const oppFb = fb === "front" ? "rear" : (fb === "rear" ? "forward" : "");
-        let shadowLabel = "rear";
+        let shadowLabel = horizLen <= 0.08 ? "directly beneath" : "rear";
         if (oppFb && oppLr) shadowLabel = `${oppFb}-${oppLr}`;
         else if (oppFb) shadowLabel = oppFb === "rear" ? "behind" : "forward";
         else if (oppLr) shadowLabel = oppLr;
@@ -338,19 +363,41 @@
             applyPreset(state.preset, { markDirty: false });
         } else if (state.preset && !PRESETS[state.preset] && !state.lights) {
             return { ok: false, reason: "unknown-preset", preset: state.preset };
+        } else if (!state.preset) {
+            activePresetId = null;
+            if (typeof document !== "undefined") {
+                const presetSel = document.getElementById("lighting-preset-select");
+                if (presetSel) presetSel.value = "";
+            }
         }
 
         if (state.lights && typeof state.lights === "object") {
-            const lights = ensureLights();
-            applyLightProps(lights.key, state.lights.key);
-            applyLightProps(lights.fill, state.lights.fill);
-            applyLightProps(lights.rim, state.lights.rim);
-            if (lights.hemi && state.lights.hemi) {
-                if (state.lights.hemi.skyColor !== undefined) lights.hemi.color.set(state.lights.hemi.skyColor);
-                if (state.lights.hemi.groundColor !== undefined) lights.hemi.groundColor.set(state.lights.hemi.groundColor);
-                if (Number.isFinite(Number(state.lights.hemi.intensity))) {
-                    lights.hemi.intensity = Number(state.lights.hemi.intensity);
+            const lights = getExistingLights();
+            if (state.lights.key) {
+                const key = lights.key || ensureDirectionalLight(KEY_LIGHT_NAME, typeof dirLight !== "undefined" ? dirLight : null, 0xffffff, 0.9);
+                applyLightProps(key, state.lights.key);
+            }
+            if (state.lights.fill) {
+                const fill = lights.fill || ensureDirectionalLight(FILL_LIGHT_NAME, typeof fillLight !== "undefined" ? fillLight : null, 0x90b8ff, 0.4);
+                applyLightProps(fill, state.lights.fill);
+            }
+            if (state.lights.rim) {
+                const rim = lights.rim || ensureDirectionalLight(RIM_LIGHT_NAME, null, 0xffd6a5, 0.55);
+                applyLightProps(rim, state.lights.rim);
+            } else if (lights.rim) {
+                lights.rim.intensity = 0;
+            }
+            if (state.lights.hemi) {
+                const hemi = lights.hemi || ensureHemiLight();
+                if (hemi) {
+                    if (state.lights.hemi.skyColor !== undefined) hemi.color.set(state.lights.hemi.skyColor);
+                    if (state.lights.hemi.groundColor !== undefined) hemi.groundColor.set(state.lights.hemi.groundColor);
+                    if (Number.isFinite(Number(state.lights.hemi.intensity))) {
+                        hemi.intensity = Number(state.lights.hemi.intensity);
+                    }
                 }
+            } else if (lights.hemi) {
+                lights.hemi.intensity = 0;
             }
         }
         if (Number.isFinite(Number(state.ambientIntensity)) && typeof ambientLight !== "undefined" && ambientLight) {
@@ -406,6 +453,7 @@
     };
 
     let savedPerspectiveUpdate = null;
+    let savedRenderPerspectiveUpdate = null;
 
     function getCamera() {
         return typeof camera !== "undefined" && camera ? camera : null;
@@ -484,12 +532,13 @@
     function setOrthographic(enabled) {
         const cam = getCamera();
         const ctrl = getControls();
+        const prevOrtho = cameraState.orthographic;
         const next = !!enabled;
         cameraState.orthographic = next;
 
         if (cam) {
             if (next) {
-                if (!cameraState.orthographic && !savedPerspectiveUpdate && Object.prototype.hasOwnProperty.call(cam, "updateProjectionMatrix")) {
+                if (!prevOrtho && !savedPerspectiveUpdate && Object.prototype.hasOwnProperty.call(cam, "updateProjectionMatrix")) {
                     savedPerspectiveUpdate = cam.updateProjectionMatrix;
                 }
                 cam.isOrthographicCamera = true;
@@ -512,8 +561,27 @@
         }
 
         if (typeof renderCamera !== "undefined" && renderCamera) {
-            renderCamera.isOrthographicCamera = next;
-            renderCamera.isPerspectiveCamera = !next;
+            if (next) {
+                if (!prevOrtho && !savedRenderPerspectiveUpdate && Object.prototype.hasOwnProperty.call(renderCamera, "updateProjectionMatrix")) {
+                    savedRenderPerspectiveUpdate = renderCamera.updateProjectionMatrix;
+                }
+                renderCamera.isOrthographicCamera = true;
+                renderCamera.isPerspectiveCamera = false;
+                renderCamera.updateProjectionMatrix = function () {
+                    syncOrthoProjection(this);
+                };
+                renderCamera.updateProjectionMatrix();
+            } else {
+                if (savedRenderPerspectiveUpdate) {
+                    renderCamera.updateProjectionMatrix = savedRenderPerspectiveUpdate;
+                    savedRenderPerspectiveUpdate = null;
+                } else {
+                    delete renderCamera.updateProjectionMatrix;
+                }
+                renderCamera.isOrthographicCamera = false;
+                renderCamera.isPerspectiveCamera = true;
+                renderCamera.updateProjectionMatrix();
+            }
             if (typeof syncRenderCameraState === "function") syncRenderCameraState();
         }
         ctrl?.update?.();

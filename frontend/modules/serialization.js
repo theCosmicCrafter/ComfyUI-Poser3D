@@ -680,7 +680,8 @@ function restoreSceneState(sceneData) {
     } else {
         window.Poser3DLightingPresets?.resetToDefaults?.();
     }
-    if (light.key_direction && typeof light.key_direction === "object") {
+    const restoredKeyPosition = Boolean(light.studio_preset?.lights?.key?.position);
+    if (!restoredKeyPosition && light.key_direction && typeof light.key_direction === "object") {
         window.Poser3DLightingPresets?.setKeyDirection?.(light.key_direction.azimuth, light.key_direction.elevation, { markDirty: false });
     }
     if (Number.isFinite(light.key_intensity) && lightSlider) {

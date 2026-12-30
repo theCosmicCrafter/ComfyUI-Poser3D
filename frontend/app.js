@@ -35,6 +35,8 @@ function syncRenderCameraFromEditor() {
     renderCamera.aspect = camera.aspect;
     renderCamera.near = camera.near;
     renderCamera.far = camera.far;
+    renderCamera.isOrthographicCamera = !!camera.isOrthographicCamera;
+    renderCamera.isPerspectiveCamera = !renderCamera.isOrthographicCamera;
     renderCamera.updateProjectionMatrix();
     renderCamera.updateMatrixWorld(true);
 }

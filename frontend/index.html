@@ -411,10 +411,10 @@
                 <option value="noir_spotlight">Noir Spotlight</option>
             </select>
             <label class="dock-label" title="Key light horizontal angle">Az: <span id="light-az-val">34°</span>
-                <input type="range" id="light-azimuth" class="light-slider" min="-180" max="180" step="5" value="34" oninput="window.Poser3DLightingPresets?.setKeyDirection?.(this.value, document.getElementById('light-elevation')?.value, {markDirty:false});" onchange="window.Poser3DLightingPresets?.setKeyDirection?.(this.value, document.getElementById('light-elevation')?.value, {markDirty:true});">
+                <input type="range" id="light-azimuth" class="light-slider" min="-180" max="180" step="5" value="34" oninput="window.Poser3DLightingPresets?.setKeyDirection?.(this.value, undefined, {markDirty:false});" onchange="window.Poser3DLightingPresets?.setKeyDirection?.(this.value, undefined, {markDirty:true});">
             </label>
             <label class="dock-label" title="Key light height angle">El: <span id="light-el-val">54°</span>
-                <input type="range" id="light-elevation" class="light-slider" min="5" max="85" step="5" value="54" oninput="window.Poser3DLightingPresets?.setKeyDirection?.(document.getElementById('light-azimuth')?.value, this.value, {markDirty:false});" onchange="window.Poser3DLightingPresets?.setKeyDirection?.(document.getElementById('light-azimuth')?.value, this.value, {markDirty:true});">
+                <input type="range" id="light-elevation" class="light-slider" min="5" max="85" step="5" value="54" oninput="window.Poser3DLightingPresets?.setKeyDirection?.(undefined, this.value, {markDirty:false});" onchange="window.Poser3DLightingPresets?.setKeyDirection?.(undefined, this.value, {markDirty:true});">
             </label>
             <input type="file" id="smart-import-file" accept=".json" style="display:none;" onchange="const f=this.files?.[0];if(f){f.text().then(t=>{const r=window.Poser3DSmartImport?.importJSON?.(t);if(typeof showStatus==='function'){showStatus(r?.ok?`Imported ${r.kind||'JSON'}`:(r?.error||r?.reason||'Could not import JSON'),r?.ok?undefined:'error');}});}this.value='';">
             <button id="btn-smart-import" class="dock-btn" type="button" title="Smart Import any Poser3D JSON (Scene, Pose, Library, Hand, Proportions, Lighting)" onclick="document.getElementById('smart-import-file')?.click()">Smart Import</button>

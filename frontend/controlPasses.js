@@ -1439,7 +1439,7 @@
                     const prevBg = scene.background;
                     scene.traverse((obj) => {
                         if (obj.userData?.poser3dGroundPlane) {
-                            groundPlanes.push({ obj, vis: obj.visible, mat: obj.material, recv: obj.receiveShadow });
+                            groundPlanes.push({ obj, vis: obj.visible });
                         }
                         if (obj.isLight) {
                             savedLights.push({ light: obj, intensity: obj.intensity, castShadow: obj.castShadow });
@@ -1455,42 +1455,74 @@
                         });
                     });
 
-                    // Normalize light intensities for lighting_shadow so cast shadows stay dark
-                    // and lit surfaces never clip to white regardless of user slider/preset.
+                    // Apply one shared exposure scale across all directional lights so relative
+                    // key/fill/rim balance (e.g. Dramatic Rim) and dimming monotonicity are preserved,
+                    // while suppressing non-directional ambient/hemi fill for crisp cast shadows.
                     const dirLights = savedLights.filter((entry) => entry.light.isDirectionalLight && entry.light.visible !== false);
-                    let keyEntry = dirLights.find((entry) => entry.castShadow)
-                        || dirLights.find((entry) => entry.light.name === "__Poser3DStudioKeyLight__")
-                        || dirLights.reduce((best, cur) => (!best || cur.intensity > best.intensity ? cur : best), null);
-                    const origKey = keyEntry ? keyEntry.intensity : 0;
-                    if (keyEntry) {
-                        keyEntry.light.castShadow = true;
-                        keyEntry.light.intensity = origKey > 0.01 ? Math.max(0.95, Math.min(1.35, 0.85 + origKey * 0.25)) : 0.0;
-                        if (keyEntry.light.shadow) {
-                            keyEntry.light.shadow.needsUpdate = true;
-                        }
-                    }
+                    const maxDir = dirLights.reduce((m, entry) => Math.max(m, Number(entry.intensity) || 0), 0);
+                    const dirScale = maxDir > 1.25 ? (1.25 / maxDir) : 1.0;
+                    let maxFill = 0;
                     savedLights.forEach((entry) => {
-                        if (keyEntry && entry.light === keyEntry.light) return;
-                        if (entry.light.isAmbientLight) {
-                            entry.light.intensity = Math.min(entry.intensity, 0.06);
+                        if (entry.light.visible === false) return;
+                        if (entry.light.isDirectionalLight) {
+                            entry.light.intensity = entry.intensity * dirScale;
+                        } else if (entry.light.isAmbientLight) {
+                            entry.light.intensity = Math.min(entry.intensity * 0.15, 0.06);
+                            maxFill = Math.max(maxFill, entry.light.intensity);
                         } else if (entry.light.isHemisphereLight) {
-                            entry.light.intensity = Math.min(entry.intensity, 0.05);
-                        } else if (entry.light.isDirectionalLight) {
-                            if (origKey > 0.01 && entry.intensity > origKey * 1.5) {
-                                entry.light.intensity = 0.30;
-                            } else {
-                                entry.light.intensity = Math.min(entry.intensity * 0.18, 0.10);
-                            }
+                            entry.light.intensity = Math.min(entry.intensity * 0.15, 0.06);
+                            maxFill = Math.max(maxFill, entry.light.intensity);
+                        } else {
+                            maxFill = Math.max(maxFill, Number(entry.intensity) || 0);
                         }
                     });
 
+                    const domEntry = maxDir > 0.01
+                        ? dirLights.reduce((best, cur) => (!best || cur.intensity > best.intensity ? cur : best), null)
+                        : null;
+                    let savedShadowCam = null;
+                    let savedShadowBias = null;
+                    if (domEntry) {
+                        domEntry.light.castShadow = true;
+                        if (domEntry.light.shadow) {
+                            const sc = domEntry.light.shadow.camera;
+                            if (sc) {
+                                savedShadowCam = {
+                                    left: sc.left,
+                                    right: sc.right,
+                                    top: sc.top,
+                                    bottom: sc.bottom,
+                                    near: sc.near,
+                                    far: sc.far
+                                };
+                                sc.left = -16;
+                                sc.right = 16;
+                                sc.top = 16;
+                                sc.bottom = -16;
+                                sc.near = 0.5;
+                                sc.far = 50;
+                                sc.updateProjectionMatrix();
+                            }
+                            savedShadowBias = domEntry.light.shadow.bias;
+                            if (!domEntry.light.shadow.bias) {
+                                domEntry.light.shadow.bias = -0.001;
+                            }
+                            domEntry.light.shadow.needsUpdate = true;
+                        }
+                    }
+
+                    const floorGeo = new THREE.PlaneGeometry(120, 120);
                     const floorMat = new THREE.MeshStandardMaterial({ color: 0x8c8c8c, roughness: 1.0, metalness: 0.0 });
-                    groundPlanes.forEach((gp) => {
-                        gp.obj.visible = true;
-                        gp.obj.material = floorMat;
-                        gp.obj.receiveShadow = true;
-                    });
-                    scene.background = new THREE.Color(0x46464a);
+                    const shadowCatcher = new THREE.Mesh(floorGeo, floorMat);
+                    shadowCatcher.rotation.x = -Math.PI / 2;
+                    shadowCatcher.position.set(0, 0, 0);
+                    shadowCatcher.receiveShadow = true;
+                    shadowCatcher.castShadow = false;
+                    groundPlanes.forEach((gp) => { gp.obj.visible = false; });
+                    scene.add(shadowCatcher);
+
+                    const allLightsDisabled = maxDir <= 0.01 && maxFill <= 0.001;
+                    scene.background = new THREE.Color(allLightsDisabled ? 0x000000 : 0x46464a);
                     renderer.shadowMap.enabled = true;
                     renderer.shadowMap.needsUpdate = true;
                     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -1504,18 +1536,25 @@
                         lightingShadow = copyRendererCanvas(renderer, width, height).toDataURL("image/png");
                     } finally {
                         scene.background = prevBg;
+                        scene.remove(shadowCatcher);
+                        floorGeo.dispose();
+                        floorMat.dispose();
+                        groundPlanes.forEach((gp) => { gp.obj.visible = gp.vis; });
+                        if (domEntry?.light?.shadow) {
+                            if (savedShadowCam && domEntry.light.shadow.camera) {
+                                Object.assign(domEntry.light.shadow.camera, savedShadowCam);
+                                domEntry.light.shadow.camera.updateProjectionMatrix();
+                            }
+                            if (savedShadowBias !== null) {
+                                domEntry.light.shadow.bias = savedShadowBias;
+                            }
+                        }
                         savedLights.forEach(({ light, intensity, castShadow }) => {
                             light.intensity = intensity;
                             light.castShadow = castShadow;
                         });
                         renderer.shadowMap.enabled = false;
                         renderer.outputEncoding = THREE.LinearEncoding;
-                        groundPlanes.forEach((gp) => {
-                            gp.obj.visible = gp.vis;
-                            gp.obj.material = gp.mat;
-                            gp.obj.receiveShadow = gp.recv;
-                        });
-                        floorMat.dispose();
                         shadowStates.forEach(({ mesh, cast, recv }) => {
                             mesh.castShadow = cast;
                             mesh.receiveShadow = recv;

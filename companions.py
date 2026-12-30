@@ -1157,28 +1157,36 @@ class Poser3DFramingConditioning(io.ComfyNode):
         unified = global_cond if global_cond is not None else subject_cond
 
         extra_regions = []
-        extra_union = None
+        extra_masks = []
         for r_cond, r_mask, r_str in (
             (region_2_cond, region_2_mask, region_2_strength),
             (region_3_cond, region_3_mask, region_3_strength),
         ):
-            if r_cond is not None and r_mask is not None:
+            r_str_val = float(max(0.0, r_str))
+            if r_cond is not None and r_mask is not None and r_str_val > 0.0:
                 rm = r_mask.unsqueeze(0) if r_mask.ndim < 3 else r_mask
-                extra_regions.append((r_cond, rm, r_str))
-                rm_for_carve = rm
-                if rm_for_carve.shape[-2:] != s_mask.shape[-2:]:
-                    rm_for_carve = F.interpolate(
-                        rm_for_carve.unsqueeze(1).float(),
-                        size=s_mask.shape[-2:],
+                extra_regions.append((r_cond, rm, r_str_val))
+                extra_masks.append(rm)
+
+        def _carve_masks(target_mask, masks_to_carve):
+            if not masks_to_carve:
+                return target_mask
+            union = None
+            for rm in masks_to_carve:
+                rm_resized = rm
+                if rm_resized.shape[-2:] != target_mask.shape[-2:]:
+                    rm_resized = F.interpolate(
+                        rm_resized.unsqueeze(1).float(),
+                        size=target_mask.shape[-2:],
                         mode="bilinear",
                         align_corners=False,
                     ).squeeze(1)
-                extra_union = rm_for_carve if extra_union is None else torch.maximum(extra_union, rm_for_carve)
+                rm_resized = rm_resized.to(device=target_mask.device, dtype=target_mask.dtype)
+                union = rm_resized if union is None else torch.maximum(union, rm_resized)
+            return (target_mask - union.clamp(0.0, 1.0)).clamp(0.0, 1.0)
 
-        if extra_union is not None:
-            extra_union = extra_union.clamp(0.0, 1.0)
-            s_mask = (s_mask - extra_union.to(device=s_mask.device, dtype=s_mask.dtype)).clamp(0.0, 1.0)
-            b_mask = (b_mask - extra_union.to(device=b_mask.device, dtype=b_mask.dtype)).clamp(0.0, 1.0)
+        s_mask = _carve_masks(s_mask, extra_masks)
+        b_mask = _carve_masks(b_mask, extra_masks)
 
         out_cond = []
         out_cond.extend(
@@ -1718,7 +1726,8 @@ class Poser3DControlPreprocessor(io.ComfyNode):
 
         # 7. Studio Lighting & Cast Shadows (falls back to shading_ao if absent)
         ls = control_pack.get("lighting_shadow")
-        if isinstance(ls, torch.Tensor) and float(ls.max().item()) > 0.0:
+        has_ls = control_pack.get("has_lighting_shadow")
+        if isinstance(ls, torch.Tensor) and (has_ls is True or (has_ls is None and float(ls.max().item()) > 0.0)):
             lighting_shadow = ls[..., :3].float().clamp(0.0, 1.0)
             if lighting_shadow.shape[0] == 1 and b > 1:
                 lighting_shadow = lighting_shadow.expand(b, -1, -1, -1).contiguous()

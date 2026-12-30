@@ -207,6 +207,11 @@
                 if (typeof showStatus === "function") showStatus(applied?.reason || "Could not apply estimated pose.", "error");
                 return applied || { ok: false, reason: "apply-failed" };
             }
+            const adjustPanel = typeof document !== "undefined" ? document.getElementById("photo-adjust-panel") : null;
+            if (adjustPanel) {
+                adjustPanel.hidden = false;
+                adjustPanel.style.display = "flex";
+            }
             if (typeof markSceneDirty === "function") markSceneDirty();
             if (typeof showStatus === "function") {
                 showStatus(`Pose matched (${applied.facing}, ${applied.applied_limbs} limbs)`);

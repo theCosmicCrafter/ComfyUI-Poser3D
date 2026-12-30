@@ -265,6 +265,44 @@ class ControlPreprocessorTests(unittest.TestCase):
         outs_pass = tuple(companions.Poser3DControlPreprocessor.execute(pack))
         self.assertTrue(torch.allclose(outs_pass[6], ls, atol=1e-5))
 
+    def test_4region_conditioning_skips_zero_strength_and_handles_mixed_resolutions(self):
+        t_subj = torch.ones((1, 4, 8))
+        t_bg = torch.ones((1, 4, 8)) * 2
+        t_r2 = torch.ones((1, 4, 8)) * 3
+        subj_m = torch.ones((1, 16, 16))
+        bg_m = torch.ones((1, 8, 8))
+        r2_m = torch.zeros((1, 16, 16))
+        r2_m[:, 4:12, 4:12] = 1.0
+
+        # Zero strength should NOT carve subject/background masks
+        (cond_zero,) = tuple(
+            companions.Poser3DFramingConditioning.execute(
+                [[t_subj, {}]], [[t_bg, {}]], subj_m, bg_m,
+                region_2_cond=[[t_r2, {}]], region_2_mask=r2_m, region_2_strength=0.0,
+            )
+        )
+        self.assertAlmostEqual(float(cond_zero[0][1]["mask"][0, 6, 6].item()), 1.0, places=5)
+        self.assertAlmostEqual(float(cond_zero[1][1]["mask"][0, 3, 3].item()), 1.0, places=5)
+
+        # Positive strength with mixed subject (16x16) and background (8x8) masks must not crash
+        (cond_mixed,) = tuple(
+            companions.Poser3DFramingConditioning.execute(
+                [[t_subj, {}]], [[t_bg, {}]], subj_m, bg_m,
+                region_2_cond=[[t_r2, {}]], region_2_mask=r2_m, region_2_strength=0.85,
+            )
+        )
+        self.assertAlmostEqual(float(cond_mixed[0][1]["mask"][0, 6, 6].item()), 0.0, places=5)
+        self.assertAlmostEqual(float(cond_mixed[1][1]["mask"][0, 3, 3].item()), 0.0, places=5)
+
+    def test_black_lighting_shadow_preserved_when_has_lighting_shadow_true(self):
+        pack = _make_sample_control_pack()
+        black_ls = torch.zeros((1, 64, 64, 3), dtype=torch.float32)
+        pack["lighting_shadow"] = black_ls
+        pack["has_lighting_shadow"] = True
+        outs_black = tuple(companions.Poser3DControlPreprocessor.execute(pack))
+        self.assertTrue(torch.allclose(outs_black[6], black_ls, atol=1e-5))
+        self.assertFalse(torch.allclose(outs_black[6], outs_black[4], atol=1e-3))
+
 
 if __name__ == "__main__":
     unittest.main()

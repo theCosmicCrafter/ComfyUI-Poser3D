@@ -795,7 +795,7 @@ class Poser3D(io.ComfyNode):
         depth, _ = pass_tensor("depth")
         normal, _ = pass_tensor("normal")
         line_art, _ = pass_tensor("line_art")
-        lighting_shadow, _ = pass_tensor("lighting_shadow")
+        lighting_shadow, ls_img = pass_tensor("lighting_shadow")
         _, label_img = pass_tensor("label_id")
 
         object_entries = bundle.get("objects", []) if available else []
@@ -900,6 +900,7 @@ class Poser3D(io.ComfyNode):
         return {
             "shaded_mesh": shaded,
             "lighting_shadow": lighting_shadow,
+            "has_lighting_shadow": ls_img is not None,
             "openpose": openpose,
             "depth": depth,
             "normal": normal,
