@@ -43,6 +43,7 @@ function setRenderCameraLocked(locked, options = {}) {
     if (next && !renderCameraLocked) syncRenderCameraFromEditor();
     renderCameraLocked = next;
     syncRenderCameraState();
+    window.LensCamera?.refreshUI?.({ notify: false });
     const button = document.getElementById("btn-render-camera-lock");
     if (button) {
         button.textContent = next ? "Render cam: locked" : "Render cam: free";
@@ -71,12 +72,29 @@ function renderCameraState() {
     };
 }
 
+function flushCameraDamping() {
+    if (typeof controls === "undefined" || !controls || typeof controls.update !== "function") return false;
+    const prevDamping = controls.enableDamping;
+    controls.enableDamping = false;
+    let moved = false;
+    try {
+        moved = Boolean(controls.update());
+    } finally {
+        controls.enableDamping = prevDamping;
+    }
+    camera.updateMatrixWorld(true);
+    return moved;
+}
+
 function prepareSceneForDirectRender() {
+    flushCameraDamping();
     if (typeof applySceneConstraints === "function") applySceneConstraints();
     if (typeof updateLayoutAids === "function") updateLayoutAids();
     syncRenderCameraState();
     window.SkeletonRig?.updateFrame?.();
 }
+
+let depthFloorEnabled = true;
 
 function captureRenderControlBundle(options = {}) {
     prepareSceneForDirectRender();
@@ -86,8 +104,19 @@ function captureRenderControlBundle(options = {}) {
         renderer,
         registry: sceneRegistry,
         width: options.width || targetWidth,
-        height: options.height || targetHeight
+        height: options.height || targetHeight,
+        includeFloorInDepth: typeof options.includeFloorInDepth === "boolean" ? options.includeFloorInDepth : depthFloorEnabled,
+        floorCenter: { x: renderCamera.position.x || 0, z: renderCamera.position.z || 0 }
     }) || null;
+}
+
+const depthFloorToggle = document.getElementById("depth-floor-toggle");
+if (depthFloorToggle) {
+    depthFloorEnabled = depthFloorToggle.checked;
+    depthFloorToggle.addEventListener("change", () => {
+        depthFloorEnabled = depthFloorToggle.checked;
+        if (typeof markSceneDirty === "function") markSceneDirty();
+    });
 }
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
@@ -136,6 +165,7 @@ const plane = new THREE.Mesh(planeGeo, planeMat);
 plane.rotation.x = -Math.PI / 2;
 plane.receiveShadow = true;
 plane.userData.poser3dEnvironment = true;
+plane.userData.poser3dGroundPlane = true;
 scene.add(plane);
 
 // ============================================================
@@ -609,6 +639,7 @@ function addPrimitive(kind, options = {}) {
     item.primitiveType = kind;
     item.role = item.role || "layout primitive";
     if (arrayIsVector(options.position)) item.root.position.fromArray(options.position.slice(0, 3));
+    item.root.updateMatrixWorld(true);
     if (options.objectId) adoptObjectId(item, options.objectId);
     if (options.markDirty !== false) markSceneDirty();
     if (options.announce !== false) showStatus(`${primitiveDisplayName(kind)} added`);
@@ -697,6 +728,12 @@ let bodyItem = null;
 let bodyLoadsPending = 0;
 let desiredBuiltInCharacterCount = 1;
 let nextCharacterLoadToken = 1;
+const pendingBodyPoseTimers = new Set();
+
+window.Poser3DCancelPendingBodyPoses = () => {
+    pendingBodyPoseTimers.forEach((timerId) => clearTimeout(timerId));
+    pendingBodyPoseTimers.clear();
+};
 const characterPoseMutationSerials = new Map();
 const characterLoadState = new Map();
 
@@ -828,7 +865,7 @@ function applyBonePose(root, bones) {
     }
     if (applied) {
         root.updateMatrixWorld(true);
-        markSceneDirty();
+        if (!window.Poser3DIsRestoring?.()) markSceneDirty();
     }
     return applied;
 }
@@ -899,8 +936,13 @@ function loadBodyVariant(key, pose, options = {}) {
             const applyPoseIfUnchanged = () => {
                 if (characterPoseSerial(characterIndex) === poseSerialAtLoad) applyBonePose(item.root, pose);
             };
-            setTimeout(applyPoseIfUnchanged, 400);
-            setTimeout(applyPoseIfUnchanged, 1000);
+            [400, 1000].forEach((delay) => {
+                const timerId = setTimeout(() => {
+                    pendingBodyPoseTimers.delete(timerId);
+                    applyPoseIfUnchanged();
+                }, delay);
+                pendingBodyPoseTimers.add(timerId);
+            });
         }
         if (resetCamera) {
             controls.target.set(0, 0.86, 0);
@@ -909,9 +951,8 @@ function loadBodyVariant(key, pose, options = {}) {
         }
         refreshSceneGraph();
         enforceCharacterCount(desiredBuiltInCharacterCount);
-        if (historyStartupBaselinePending) {
-            historyStartupBaselinePending = false;
-            setTimeout(resetHistoryBaseline, 120);
+        if (typeof scheduleStartupHistoryBaseline === "function") {
+            scheduleStartupHistoryBaseline(120);
         }
     }, undefined, () => {
         bodyLoadsPending = Math.max(0, bodyLoadsPending - 1);
@@ -1260,6 +1301,7 @@ function updateResolution() {
     const scale = Math.min(availW / targetWidth, availH / targetHeight) * 0.95;
 
     renderer.setSize(targetWidth, targetHeight);
+    window.LensCamera?.syncRenderTargetSize?.();
 
     const shownW = targetWidth  * scale;
     const shownH = targetHeight * scale;
@@ -1358,9 +1400,14 @@ function frameSceneItems(items, label) {
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(currentDirection, distance);
     camera.lookAt(controls.target);
-    controls.update();
+    flushCameraDamping();
+    syncRenderCameraState();
     markSceneDirty();
-    showStatus(label);
+    if (renderCameraLocked) {
+        showStatus(`${label} (Render cam locked — output unchanged)`, "error");
+    } else {
+        showStatus(label);
+    }
     return true;
 }
 
@@ -1436,7 +1483,8 @@ window.Poser3DCamera = {
     renderCameraState: renderCameraState,
     captureControlBundle: captureRenderControlBundle,
     helperVisible: function () { return renderCameraHelper.visible === true; },
-    sync: syncRenderCameraState
+    sync: syncRenderCameraState,
+    flushDamping: flushCameraDamping
 };
 
 
@@ -1508,6 +1556,7 @@ function showStatus(msg, type = "success") {
 function renderForExport() {
     window.Poser3DAnimation?.pauseAll?.();
     prepareSceneForDirectRender();
+    window.LensCamera?.syncRenderTargetSize?.();
     const draw = () => {
         const helperWasVisible = renderCameraHelper.visible;
         const layoutAidVisibility = [...layoutAidHelpers.values()].map((helper) => helper.visible);
@@ -1566,7 +1615,7 @@ if (btnSaveInput) {
 // /Poser3D push is tagged with it so multiple 3D Poser nodes
 // each keep their own pose instead of sharing one global buffer.
 // ============================================================
-let POSER3D_NODE_ID = "";
+let POSER3D_NODE_ID = new URLSearchParams(window.location.search).get("node_id") || "";
 let _nodeIdResolve = null;
 window.addEventListener("message", (event) => {
     if (event.data?.type === "poser3d:node_id") {
@@ -1576,6 +1625,17 @@ window.addEventListener("message", (event) => {
             _nodeIdResolve = null;
             r(POSER3D_NODE_ID);
         }
+        return;
+    }
+    if (event.data?.type === "poser3d:flush_sync") {
+        const requestId = event.data.request_id || "";
+        flushSyncForQueue()
+            .then(() => {
+                event.source?.postMessage?.({ type: "poser3d:flush_done", request_id: requestId, ok: true }, "*");
+            })
+            .catch((err) => {
+                event.source?.postMessage?.({ type: "poser3d:flush_done", request_id: requestId, ok: false, error: String(err?.message || err) }, "*");
+            });
     }
 });
 function ensureNodeId(timeoutMs = 800) {
@@ -1597,6 +1657,11 @@ ensureNodeId(); // warm up as soon as the editor loads
 // SEND TO NODE MEMORY
 // ============================================================
 async function sendMemoryToNode() {
+    if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+    }
+    sceneDirtySinceLastSync = false;
     renderForExport();
     const dataURL = renderer.domElement.toDataURL("image/png");
     const node_id = await ensureNodeId();
@@ -1636,7 +1701,9 @@ async function sendMemoryToNode() {
         })
     });
     if (!res.ok) throw new Error("3D Poser POST failed");
-    window.parent?.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
+    if (!window.Poser3DIsRestoring?.()) {
+        window.parent?.postMessage({ type: "poser3d:scene_state", scene: workflowSceneMetadata }, "*");
+    }
     return sendReport;
 }
 
@@ -1648,6 +1715,8 @@ let autoSyncEnabled = true;
 let autoSyncTimer = null;
 let autoSyncInFlight = false;
 let autoSyncQueued = false;
+let autoSyncPromise = null;
+let sceneDirtySinceLastSync = true;
 
 async function autoSyncScene() {
     if (autoSyncInFlight) {
@@ -1655,27 +1724,53 @@ async function autoSyncScene() {
         return;
     }
     autoSyncInFlight = true;
-    try {
-        await sendMemoryToNode();
-    } catch (err) {
-        console.warn("3D Poser auto-sync failed:", err);
-    } finally {
-        autoSyncInFlight = false;
-        if (autoSyncQueued) {
-            autoSyncQueued = false;
-            markSceneDirty();
+    const run = (async () => {
+        try {
+            await sendMemoryToNode();
+        } catch (err) {
+            console.warn("3D Poser auto-sync failed:", err);
+        } finally {
+            autoSyncInFlight = false;
+            autoSyncPromise = null;
+            if (autoSyncQueued) {
+                autoSyncQueued = false;
+                markSceneDirty();
+            }
         }
+    })();
+    autoSyncPromise = run;
+    await run;
+}
+
+async function flushSyncForQueue() {
+    const moved = flushCameraDamping();
+    if (moved) sceneDirtySinceLastSync = true;
+    if (autoSyncTimer) {
+        clearTimeout(autoSyncTimer);
+        autoSyncTimer = null;
+    }
+    if (autoSyncInFlight && autoSyncPromise) {
+        try {
+            await autoSyncPromise;
+        } catch {
+            // Keep going so we still attempt a fresh send if dirty.
+        }
+    }
+    if (sceneDirtySinceLastSync || autoSyncQueued || moved) {
+        autoSyncQueued = false;
+        await sendMemoryToNode();
     }
 }
 
 function markSceneDirty() {
+    sceneDirtySinceLastSync = true;
     if (typeof window.Poser3DRequestRender === "function") {
         window.Poser3DRequestRender("scene-change");
     }
     scheduleHistoryCommit();
     if (!autoSyncEnabled) return;
     clearTimeout(autoSyncTimer);
-    autoSyncTimer = setTimeout(autoSyncScene, 800);
+    autoSyncTimer = setTimeout(autoSyncScene, 250);
 }
 
 window.Poser3DSceneChanged = markSceneDirty;

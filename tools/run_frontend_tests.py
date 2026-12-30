@@ -216,6 +216,8 @@ def parse_multipart_file(content_type: str, body: bytes):
 
 
 class MockPoserHandler(BaseHTTPRequestHandler):
+    timeout = 10
+
     def __init__(self, *args, state: MockServerState, **kwargs):
         self.state = state
         super().__init__(*args, **kwargs)
@@ -229,8 +231,12 @@ class MockPoserHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
 
     def _send_file(self, file_path: Path):
         if not file_path.is_file():
@@ -242,8 +248,12 @@ class MockPoserHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime or "application/octet-stream")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
 
     def _read_body(self):
         length = int(self.headers.get("Content-Length", "0") or "0")
@@ -378,6 +388,12 @@ class MockPoserHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
 
+class _MockHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 128
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run Poser3D Playwright frontend tests against a local mock server.")
     parser.add_argument("tests", nargs="*", help="Specific test filenames under tools/ to run (defaults to full suite).")
@@ -393,22 +409,20 @@ def main():
             return 2
         test_paths.append(candidate)
 
-    with tempfile.TemporaryDirectory(prefix="poser3d_mock_") as tmp:
-        state = MockServerState(Path(tmp))
-        handler = partial(MockPoserHandler, state=state)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        port = server.server_address[1]
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        base_url = f"http://127.0.0.1:{port}"
-        print(f"Mock Poser3D server listening on {base_url}")
-
-        passed = []
-        failed = []
-        try:
-            for script in test_paths:
+    passed = []
+    failed = []
+    for script in test_paths:
+        with tempfile.TemporaryDirectory(prefix="poser3d_mock_") as tmp:
+            state = MockServerState(Path(tmp))
+            handler = partial(MockPoserHandler, state=state)
+            server = _MockHTTPServer(("127.0.0.1", 0), handler)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base_url = f"http://127.0.0.1:{port}"
+            try:
                 start = time.monotonic()
-                print(f"--- Running {script.name} ---", flush=True)
+                print(f"--- Running {script.name} ({base_url}) ---", flush=True)
                 env = dict(os.environ)
                 env["PYTHONUTF8"] = "1"
                 result = subprocess.run(
@@ -430,14 +444,14 @@ def main():
                     if result.stderr:
                         print(result.stderr.strip(), file=sys.stderr)
                     failed.append(script.name)
-        finally:
-            server.shutdown()
-            server.server_close()
+            finally:
+                server.shutdown()
+                server.server_close()
 
-        print(f"\nFrontend test summary: {len(passed)} passed, {len(failed)} failed")
-        if failed:
-            print("Failed tests:", ", ".join(failed), file=sys.stderr)
-            return 1
+    print(f"\nFrontend test summary: {len(passed)} passed, {len(failed)} failed")
+    if failed:
+        print("Failed tests:", ", ".join(failed), file=sys.stderr)
+        return 1
     return 0
 
 

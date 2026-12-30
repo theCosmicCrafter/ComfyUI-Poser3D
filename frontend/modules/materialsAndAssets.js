@@ -63,10 +63,14 @@ const RETAINED_ORPHANED_ASSET_LIMIT = 12;
 const RETAINED_ORPHANED_ASSET_BYTE_LIMIT = 96 * 1024 * 1024;
 const retainedOrphanedAssetIds = [];
 
+function isSafeLocalAssetUrl(url) {
+    return typeof url === "string" && url.startsWith("/poser3d_assets/") && !url.includes("..");
+}
+
 function portableAssetByteSize(asset) {
-    if (!asset) return 0;
-    if (Number.isFinite(asset.size)) return asset.size;
-    return typeof asset.data_url === "string" ? Math.floor(asset.data_url.length * 0.75) : 0;
+    if (!asset || typeof asset.data_url !== "string" || !asset.data_url) return 0;
+    if (Number.isFinite(asset.size) && asset.size > 0) return asset.size;
+    return Math.floor(asset.data_url.length * 0.75);
 }
 
 function unretainOrphanedAsset(assetId) {
@@ -386,6 +390,9 @@ function clonePortableAsset(asset, includeData, totalState) {
         omitted_reason: asset.omitted_reason || "Asset data is still being encoded.",
         external_dependencies: Array.isArray(asset.external_dependencies) ? asset.external_dependencies.slice(0, 50) : []
     };
+    if (isSafeLocalAssetUrl(asset.source_url)) {
+        clone.source_url = asset.source_url;
+    }
     if (includeData && asset.data_url && totalState.bytes + asset.size <= PORTABLE_ASSET_TOTAL_LIMIT) {
         clone.portable = true;
         clone.omitted_reason = "";

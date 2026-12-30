@@ -15,11 +15,16 @@ from .companions import (
     CONTROL_PACK_IO,
     Poser3DControlPackExpander,
     Poser3DControlPackInfo,
+    Poser3DFramingConditioning,
+    Poser3DFramingMask,
     Poser3DKeypointFormatter,
     Poser3DKreaPoseRenderer,
     Poser3DMaskSelector,
     Poser3DRegionComposer,
     Poser3DSceneData,
+    Poser3DSequenceBatch,
+    Poser3DSubjectComposite,
+    Poser3DSubjectCrop,
     Poser3DTurntableBatch,
 )
 from .pose_control import (
@@ -75,7 +80,7 @@ class Poser3D(io.ComfyNode):
         return total
 
     @classmethod
-    def store_turntable_pack(cls, node_id, pack):
+    def normalize_turntable_pack(cls, pack):
         if not isinstance(pack, dict):
             return None
         raw_frames = pack.get("frames")
@@ -103,13 +108,21 @@ class Poser3D(io.ComfyNode):
             })
         if not clean_frames:
             return None
-        normalized = {
+        return {
             "schema": str(pack.get("schema") or "poser3d-turntable-pack/v1"),
             "preset": str(pack.get("preset") or "custom"),
             "width": int(pack.get("width") or 0),
             "height": int(pack.get("height") or 0),
             "frames": clean_frames,
         }
+
+    @classmethod
+    def store_turntable_pack(cls, node_id, pack):
+        normalized = cls.normalize_turntable_pack(pack)
+        if not normalized:
+            return None
+        if cls.turntable_pack_bytes(normalized) > cls.MAX_POSE_CACHE_BYTES:
+            raise ValueError("turntable_pack payload exceeds memory limit")
         key = str(node_id or "").strip()
         with cls._state_lock:
             cls._turntable_revision += 1
@@ -299,7 +312,7 @@ class Poser3D(io.ComfyNode):
                 io.Int.Output("height", display_name="height", tooltip="Rendered height in pixels."),
                 CONTROL_PACK_IO.Output("control_pack", display_name="control_pack", tooltip="In-memory aligned control pack. Connect to 3D Poser | Control Pack Expander only when control images, masks, or keypoints are needed."),
             ],
-            hidden=[io.Hidden.unique_id],
+            hidden=[io.Hidden.unique_id, io.Hidden.extra_pnginfo],
         )
 
     @classmethod
@@ -405,6 +418,20 @@ class Poser3D(io.ComfyNode):
             prompt_hint = cls.build_prompt_hint(metadata)
         metadata["prompt_hint"] = prompt_hint
         scene_json = json.dumps(metadata, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        extra_pnginfo = getattr(cls.hidden, "extra_pnginfo", None)
+        if isinstance(extra_pnginfo, dict):
+            workflow = extra_pnginfo.get("workflow")
+            if isinstance(workflow, dict) and isinstance(workflow.get("nodes"), list):
+                for wf_node in workflow["nodes"]:
+                    if (
+                        isinstance(wf_node, dict)
+                        and wf_node.get("type") == "Poser3D"
+                        and (not node_id or str(wf_node.get("id")) == node_id)
+                    ):
+                        props = wf_node.setdefault("properties", {})
+                        if not props.get("poser3d_scene_state"):
+                            props["poser3d_scene_state"] = scene_json
+                        break
         control_pack_json = json.dumps(control["manifest"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         pose_keypoints_json = json.dumps(control["keypoints"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -510,6 +537,27 @@ class Poser3D(io.ComfyNode):
                 if characters
                 else "Preserve the arrangement, scale, orientation, and occlusions of the controlled scene objects."
             )
+        # Auto shot-scale hint when spatial metadata shows distant/wide framing (< 55% frame height)
+        spatial_objs = []
+        for obj in visible_objects:
+            sp = obj.get("spatial") if isinstance(obj, dict) else None
+            if isinstance(sp, dict) and isinstance(sp.get("bbox_norm"), dict):
+                spatial_objs.append(sp["bbox_norm"])
+        if not spatial_objs:
+            cp = metadata.get("control_pack") if isinstance(metadata.get("control_pack"), dict) else {}
+            sp_block = cp.get("spatial") if isinstance(cp.get("spatial"), dict) else {}
+            for entry in sp_block.get("objects", []) if isinstance(sp_block.get("objects"), list) else []:
+                if isinstance(entry, dict) and isinstance(entry.get("bbox_norm"), dict):
+                    spatial_objs.append(entry["bbox_norm"])
+        if spatial_objs:
+            min_y = min(float(b.get("y0", 0.0)) for b in spatial_objs)
+            max_y = max(float(b.get("y1", 1.0)) for b in spatial_objs)
+            span = max(0.0, min(1.0, max_y - min_y))
+            if 0.0 < span < 0.55:
+                pct = int(round(span * 100.0))
+                parts.append(
+                    f"Wide-angle establishing full-scene shot; the foreground subject occupies roughly {pct}% of the frame height in the middle distance with wide floor and upper space around them."
+                )
         return chr(10).join(parts)
 
     @staticmethod
@@ -752,6 +800,10 @@ class Poser3DExtension(ComfyExtension):
         return [
             Poser3D,
             Poser3DControlPackExpander,
+            Poser3DFramingMask,
+            Poser3DFramingConditioning,
+            Poser3DSubjectCrop,
+            Poser3DSubjectComposite,
             Poser3DMaskSelector,
             Poser3DKeypointFormatter,
             Poser3DKreaPoseRenderer,
@@ -759,6 +811,7 @@ class Poser3DExtension(ComfyExtension):
             Poser3DControlPackInfo,
             Poser3DSceneData,
             Poser3DTurntableBatch,
+            Poser3DSequenceBatch,
             Poser3DPoseControlLoader,
             Poser3DPoseControlEncode,
             Poser3DPoseControlApply,

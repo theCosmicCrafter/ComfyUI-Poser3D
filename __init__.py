@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import os
 import re
 from io import BytesIO
@@ -12,6 +13,7 @@ base_dir = os.path.dirname(os.path.realpath(__file__))
 
 from .node import Poser3D, Poser3DExtension
 from .pose_estimator import estimate_pose_from_base64
+from .sequence_store import default_sequence_store
 
 # Configure and create the v3 file-system asset structure
 os.makedirs(os.path.join(base_dir, "input_3d"), exist_ok=True)
@@ -87,6 +89,17 @@ def existing_persisted_model():
     return None
 
 
+def _file_fingerprint(filepath):
+    digest = hashlib.sha256()
+    with open(filepath, "rb") as f:
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()[:16]
+
+
 @server.PromptServer.instance.routes.get("/Poser3D/GLBStatus")
 async def poser3d_glb_status(request):
     filepath = existing_persisted_model()
@@ -97,7 +110,8 @@ async def poser3d_glb_status(request):
         "exists": True,
         "format": extension,
         "file_name": os.path.basename(filepath),
-        "url": f"/poser3d_assets/models/{os.path.basename(filepath)}"
+        "url": f"/poser3d_assets/models/{os.path.basename(filepath)}",
+        "fingerprint": _file_fingerprint(filepath),
     })
 
 @server.PromptServer.instance.routes.post("/Poser3D/SaveInput")
@@ -217,12 +231,14 @@ async def poser3d_turntable_post(request):
             return web.json_response({"status": "error", "message": "turntable_pack.frames must be a non-empty list"}, status=400)
         if len(raw_frames) > 64:
             return web.json_response({"status": "error", "message": "turntable_pack.frames exceeds 64-frame limit"}, status=400)
-        stored = Poser3D.store_turntable_pack(node_id, pack)
+        normalized = Poser3D.normalize_turntable_pack(pack)
+        if not normalized:
+            return web.json_response({"status": "error", "message": "turntable_pack contained no valid image passes"}, status=400)
+        if Poser3D.turntable_pack_bytes(normalized) > Poser3D.MAX_POSE_CACHE_BYTES:
+            return web.json_response({"status": "error", "message": "turntable_pack payload exceeds memory limit"}, status=413)
+        stored = Poser3D.store_turntable_pack(node_id, normalized)
         if not stored:
             return web.json_response({"status": "error", "message": "turntable_pack contained no valid image passes"}, status=400)
-        if Poser3D.turntable_pack_bytes(stored) > Poser3D.MAX_POSE_CACHE_BYTES:
-            Poser3D.clear_turntable_pack(node_id)
-            return web.json_response({"status": "error", "message": "turntable_pack payload exceeds memory limit"}, status=413)
         return web.json_response({
             "status": "success",
             "frame_count": len(stored["frames"]),
@@ -239,6 +255,116 @@ async def poser3d_clear_turntable(request):
         node_id = str((data or {}).get("node_id") or "")
         Poser3D.clear_turntable_pack(node_id)
         return web.json_response({"status": "success"})
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.post("/Poser3D/Sequence/Begin")
+async def poser3d_sequence_begin(request):
+    try:
+        data = await request.json()
+        manifest = default_sequence_store.begin_session(
+            node_id=str(data.get("node_id") or ""),
+            fps=data.get("fps", 24.0),
+            frame_count=data.get("frame_count", 39),
+            width=data.get("width", 768),
+            height=data.get("height", 512),
+            passes=data.get("passes"),
+            mode=str(data.get("mode") or "keyframes"),
+            label=str(data.get("label") or ""),
+        )
+        return web.json_response({"status": "success", **manifest})
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.post("/Poser3D/Sequence/Frame")
+async def poser3d_sequence_frame(request):
+    try:
+        data = await request.json()
+        sequence_id = str(data.get("sequence_id") or "")
+        frame_index = data.get("frame_index")
+        passes = data.get("passes")
+        result = await asyncio.to_thread(
+            default_sequence_store.write_frame,
+            sequence_id,
+            frame_index,
+            passes,
+        )
+        return web.json_response({"status": "success", **result})
+    except FileNotFoundError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=404)
+    except ValueError as e:
+        msg = str(e)
+        status = 413 if "size limit" in msg.lower() else 400
+        return web.json_response({"status": "error", "message": msg}, status=status)
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.post("/Poser3D/Sequence/FramesBatch")
+async def poser3d_sequence_frames_batch(request):
+    try:
+        data = await request.json()
+        sequence_id = str(data.get("sequence_id") or "")
+        frames = data.get("frames")
+        result = await asyncio.to_thread(
+            default_sequence_store.write_frames_batch,
+            sequence_id,
+            frames,
+        )
+        return web.json_response({"status": "success", **result})
+    except FileNotFoundError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=404)
+    except ValueError as e:
+        msg = str(e)
+        status = 413 if "size limit" in msg.lower() else 400
+        return web.json_response({"status": "error", "message": msg}, status=status)
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.post("/Poser3D/Sequence/Finish")
+async def poser3d_sequence_finish(request):
+    try:
+        data = await request.json()
+        manifest = default_sequence_store.finish_session(
+            sequence_id=str(data.get("sequence_id") or ""),
+            node_id=str(data.get("node_id") or ""),
+        )
+        return web.json_response({"status": "success", **manifest})
+    except FileNotFoundError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=404)
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.get("/Poser3D/Sequence/Status")
+async def poser3d_sequence_status(request):
+    try:
+        node_id = str(request.rel_url.query.get("node_id", "") or "")
+        sequence_id = str(request.rel_url.query.get("sequence_id", "") or "")
+        return web.json_response(default_sequence_store.describe_status(node_id=node_id, sequence_id=sequence_id))
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=500)
+
+
+@server.PromptServer.instance.routes.post("/Poser3D/Sequence/Clear")
+async def poser3d_sequence_clear(request):
+    try:
+        data = await request.json() if request.can_read_body else {}
+        node_id = str((data or {}).get("node_id") or "")
+        sequence_id = str((data or {}).get("sequence_id") or "")
+        removed = default_sequence_store.clear_session(node_id=node_id, sequence_id=sequence_id)
+        return web.json_response({"status": "success", "cleared": removed})
+    except ValueError as e:
+        return web.json_response({"status": "error", "message": str(e)}, status=400)
     except Exception as e:
         return web.json_response({"status": "error", "message": str(e)}, status=500)
 

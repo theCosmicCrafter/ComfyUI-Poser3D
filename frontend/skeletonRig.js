@@ -2507,7 +2507,7 @@
         var orig = originalTransforms[selectedBoneB.uuid];
         if (orig) {
             selectedBoneB.position.set(orig.px, orig.py, orig.pz);
-            selectedBoneB.rotation.set(orig.rx, orig.ry, orig.rz);
+            selectedBoneB.rotation.set(orig.rx, orig.ry, orig.rz, orig.order || "XYZ");
             selectedBoneB.scale.set(orig.sx, orig.sy, orig.sz);
         } else {
             selectedBoneB.position.set(0, 0, 0);
@@ -2613,7 +2613,7 @@
         var orig = originalTransforms[selectedBone.uuid];
         if (orig) {
             selectedBone.position.set(orig.px, orig.py, orig.pz);
-            selectedBone.rotation.set(orig.rx, orig.ry, orig.rz);
+            selectedBone.rotation.set(orig.rx, orig.ry, orig.rz, orig.order || "XYZ");
             selectedBone.scale.set(orig.sx, orig.sy, orig.sz);
         } else {
             selectedBone.position.set(0, 0, 0);
@@ -2633,7 +2633,7 @@
             var orig = originalTransforms[bone.uuid];
             if (orig) {
                 bone.position.set(orig.px, orig.py, orig.pz);
-                bone.rotation.set(orig.rx, orig.ry, orig.rz);
+                bone.rotation.set(orig.rx, orig.ry, orig.rz, orig.order || "XYZ");
                 bone.scale.set(orig.sx, orig.sy, orig.sz);
             }
         });
@@ -4243,6 +4243,7 @@
                 bone.scale.set(orig.sx, orig.sy, orig.sz);
             }
         });
+        reapplyActiveProportions();
         forceSkeletonUpdate();
 
         var ctx = measurePoseSkeleton();
@@ -4314,22 +4315,23 @@
         solveLimb("thigh_l", "shin_l", "foot_l", "left_knee", "left_ankle", poseDirection(ctx, [0.1, 0.0, 1.0]), 0.04);
         solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, 1.0]), 0.04);
 
-        if (appliedLimbs === 0 && !torsoRotated) {
-            restoreSnapshot();
-            return { ok: false, reason: "No limb chains could be solved" };
-        }
-
         var headBone = findSkeletonBone("head");
+        var headRotated = false;
         if (headBone && hasKp("nose", 0.35)) {
             var noseOffset = (kps.nose[0] - sMidX) * aspect * 2.2;
             var headYaw = Math.max(-0.55, Math.min(0.55, -noseOffset));
             if (Math.abs(headYaw) > 0.03) {
                 applyWorldRotationDelta(headBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, headYaw));
+                headRotated = true;
             }
         }
 
+        if (appliedLimbs === 0 && !torsoRotated && !headRotated) {
+            restoreSnapshot();
+            return { ok: false, reason: "No limb chains could be solved" };
+        }
+
         invalidateAdvancedHandBaselines();
-        reapplyActiveProportions();
         propagateBoneChange();
         updateSlidersFromBone();
 

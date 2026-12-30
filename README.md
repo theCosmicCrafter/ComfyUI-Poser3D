@@ -211,6 +211,12 @@ All spatial outputs are camera-aligned and helper-free. Lens postprocess effects
 - **Keypoint-native tools:** use **Keypoint Formatter** when a tool expects `POSE_KEYPOINT` or OpenPose JSON instead of an image.
 - **Krea native pose control:** use **Krea Pose Renderer** plus the native pose-control nodes, not generic thick OpenPose output.
 
+> **Important note for Flux workflows:** Flux models **require a spatial ControlNet** (chaining `openpose_image` + `depth_image` through a ControlNet Union adapter) for strict pose and 3D scene-layout transfer. Passing `shaded_mesh_image` as an unguided `reference_latent` on Flux/Flux3 Klein without a ControlNet provides only soft composition/identity guidance and will not reliably enforce limb geometry or prop positions on its own (unlike native **Krea 2 Pose Control**, which directly drives skeletal pose).
+>
+> **Flux ControlNet repositories:**
+> - Recommended: [`Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0`](https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0) (supports OpenPose, Depth, Canny, Soft Edge, and Gray)
+> - Alternative: [`InstantX/FLUX.1-dev-Controlnet-Union`](https://huggingface.co/InstantX/FLUX.1-dev-Controlnet-Union) (original InstantX multi-control Union adapter for FLUX.1-dev)
+
 ## Workflow templates
 
 See [`workflows/README.md`](workflows/README.md) for detailed notes. The most useful starting points are:
@@ -225,6 +231,9 @@ See [`workflows/README.md`](workflows/README.md) for detailed notes. The most us
 | `workflows/3d-poser-moss-region-depth-template.json` | MOSS native region/depth conditioning |
 | `workflows/3d-poser-flux3-klein-reference-template.json` | Flux 3 Klein reference-style composition guidance |
 | `workflows/3d-poser-ming-reference-template.json` | Ming reference/edit guidance |
+| `workflows/3d-poser-zimage-turbo-fun-controlnet-template.json` | Z-Image Turbo OpenPose + optional depth control via Fun ControlNet Union 2.1 |
+| `workflows/3d-poser-qwen21-pose-reference-template.json` | Qwen Image 2.1 Turbo pose-reference transfer via `TextEncodeQwenImage21` |
+| `workflows/3d-poser-minimax-h3-fun-controlnet-video-template.json` | MiniMax H3 video generation driven by `Poser3DSequenceBatch` + `MiniMaxH3FunControlNetApply` |
 
 The model filenames inside these templates are examples from the validation machine, not mandatory dependencies. Replace them with compatible files from your own library and check each model card for text encoder, VAE, CFG, scheduler, sampling-shift, and adapter requirements.
 
@@ -233,14 +242,25 @@ The model filenames inside these templates are examples from the validation mach
 | Path | Required for core Poser3D use? | Additional requirements |
 |---|---:|---|
 | Editor, scene capture, control-pack generation | Yes | None beyond ComfyUI |
-| Generic Flux union template | No | Flux checkpoint/text encoder/VAE plus a union ControlNet supporting OpenPose/depth |
+| Generic Flux union template | No | Flux checkpoint/text encoder/VAE plus a union ControlNet supporting OpenPose/depth (e.g. [`Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0`](https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0) or [`InstantX/FLUX.1-dev-Controlnet-Union`](https://huggingface.co/InstantX/FLUX.1-dev-Controlnet-Union)) |
 | Native Krea pose control | No | Krea-compatible model, Qwen image VAE/text encoder, and `krea2-pose-control-mix025.safetensors` |
 | Anima shaded-mesh route | No | Anima model stack and a compatible 3D-pose/LLLite adapter |
 | MOSS region/depth route | No | MOSS model stack and MOSS color/depth control adapter |
 | Flux 3 Klein / Ming reference routes | No | Corresponding model stacks and their template-specific custom nodes |
+| Z-Image Turbo Fun ControlNet route | No | Z-Image Turbo checkpoint, `lumina2` text encoder, `ae.safetensors` VAE, and [`alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1`](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1) via `ModelPatchLoader` + `ZImageFunControlnet` |
+| Qwen Image 2.1 Turbo pose-reference route | No | `qwen_image_2.1_turbo_int8_convrot.safetensors`, `qwen3vl_8b_int8_convrot.safetensors` (`qwen_image`), `qwen_image_2.1_vae_bf16.safetensors`, and the 8-step `ManualSigmas` + `SamplerCustomAdvanced` graph |
+| MiniMax H3 video sequence route | No | `minimax_h3_ref2va_pruned_int8_convrot.safetensors`, `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors`, `minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors` fed by `3D Poser \| Sequence Batch` |
 | Regional prompting | No | Regional-prompter nodes of your choice; Poser3D supplies exact masks/regions |
 
 Poser3D does not download models automatically and does not bundle large diffusion weights.
+
+### Video Sequence Timeline & Mocap Tools
+
+The **Video Sequence Timeline** in the `3D Poser` UI supports:
+- **Procedural Motion Cycles**: one-click `Walk Cycle`, `Run Cycle`, `Idle Breathe`, `Dance Groove`, `Fight Combo`, `Wave Loop`, `Sit ↔ Stand`, and `Action Showcase` (`1×–3×` loops) with ground-plane foot clamping.
+- **Camera Move Presets**: `Hero Orbit +30°/-30°`, `Slow Push-In`, `Slow Pull-Out`, and `Crane Up` layered across keyframes.
+- **`.bvh` & GLB/FBX Mocap**: import `.bvh` motion-capture files (retargeted onto Poser3D's humanoid rig via `bvhMocap.js`) or `.glb`/`.fbx` clips and bake them directly to ComfyUI.
+- **Fast Sequence Export**: selective pass rendering (renders only checked passes) and batched `/Poser3D/Sequence/FramesBatch` streaming into `3D Poser | Sequence Batch`, with `/32` video resolution presets (`576×768`, `768×576`, `864×480`, `480×864`, `960×544`, `1344×768`) and full workflow/JSON timeline persistence.
 
 ## Native Krea 2 pose control
 

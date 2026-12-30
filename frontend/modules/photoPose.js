@@ -4,6 +4,8 @@
 (function () {
     "use strict";
 
+    let photoPoseRequestToken = 0;
+
     function readFileAsDataURL(file) {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -27,20 +29,33 @@
             return { ok: false, reason: "rig-not-ready" };
         }
         if (typeof showStatus === "function") showStatus(`Estimating pose from '${file.name}'...`);
+        const requestToken = ++photoPoseRequestToken;
+        const targetItem = typeof activeItem !== "undefined" ? activeItem : null;
+        const targetRoot = targetItem?.root || null;
         try {
             const dataUrl = await readFileAsDataURL(file);
+            if (requestToken !== photoPoseRequestToken) {
+                return { ok: false, reason: "superseded" };
+            }
             const res = await fetch("/Poser3D/EstimatePose", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ image_base64: dataUrl })
             });
             const data = await res.json();
+            if (requestToken !== photoPoseRequestToken) {
+                return { ok: false, reason: "superseded" };
+            }
             if (!res.ok || data.status !== "success") {
                 throw new Error(data.message || "Pose estimation failed");
             }
             if (!data.found) {
                 if (typeof showStatus === "function") showStatus("No person pose detected in that image.", "error");
                 return { ok: false, reason: "no-person-found" };
+            }
+            if (targetItem && (typeof activeItem === "undefined" || activeItem !== targetItem || activeItem?.root !== targetRoot)) {
+                if (typeof showStatus === "function") showStatus("Selected character changed during pose estimation; skipped.", "error");
+                return { ok: false, reason: "target-changed" };
             }
             const applied = applyEstimate(data);
             if (!applied?.ok) {

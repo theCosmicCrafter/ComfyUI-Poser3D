@@ -94,12 +94,10 @@
             return { ok: false, reason: "control-passes-unavailable" };
         }
 
-        const savedPos = camera.position.clone();
-        const savedTarget = controls.target.clone();
-        const savedFov = camera.fov;
         const savedRenderPos = renderCamera.position.clone();
         const savedRenderQuat = renderCamera.quaternion.clone();
         const savedRenderFov = renderCamera.fov;
+        const savedRenderAspect = renderCamera.aspect;
         const savedRenderLocked = typeof renderCameraLocked !== "undefined" ? renderCameraLocked : false;
 
         const targetItem = (typeof activeItem !== "undefined" && activeItem?.root) ? activeItem : (sceneRegistry[0] || null);
@@ -118,32 +116,27 @@
         const captureWidth = Number.isFinite(options.width) && options.width >= 32 ? Math.round(options.width) : targetWidth;
         const captureHeight = Number.isFinite(options.height) && options.height >= 32 ? Math.round(options.height) : targetHeight;
         const frames = [];
+        const stepTarget = new THREE.Vector3();
 
         try {
             for (const step of angles) {
                 const rad = THREE.MathUtils.degToRad(step.yaw || 0);
                 if (step.focus === "head") {
                     const headY = box.min.y + size.y * 0.86;
-                    controls.target.set(center.x, headY, center.z);
+                    stepTarget.set(center.x, headY, center.z);
                     const d = Math.max(0.95, size.y * 0.68);
-                    camera.position.set(center.x + Math.sin(rad) * d, headY + 0.03, center.z + Math.cos(rad) * d);
+                    renderCamera.position.set(center.x + Math.sin(rad) * d, headY + 0.03, center.z + Math.cos(rad) * d);
                 } else {
-                    controls.target.copy(center);
-                    camera.position.set(
+                    stepTarget.copy(center);
+                    renderCamera.position.set(
                         center.x + Math.sin(rad) * baseDist,
                         center.y + size.y * 0.06,
                         center.z + Math.cos(rad) * baseDist
                     );
                 }
-                camera.lookAt(controls.target);
-                camera.updateMatrixWorld(true);
-                controls.update();
-
-                // Point renderCamera at the current turntable angle for capture
-                renderCamera.position.copy(camera.position);
-                renderCamera.quaternion.copy(camera.quaternion);
                 renderCamera.fov = camera.fov;
                 renderCamera.aspect = captureWidth / captureHeight;
+                renderCamera.lookAt(stepTarget);
                 renderCamera.updateProjectionMatrix();
                 renderCamera.updateMatrixWorld(true);
 
@@ -170,15 +163,10 @@
                 }
             }
         } finally {
-            camera.position.copy(savedPos);
-            controls.target.copy(savedTarget);
-            camera.fov = savedFov;
-            camera.updateProjectionMatrix();
-            controls.update();
             renderCamera.position.copy(savedRenderPos);
             renderCamera.quaternion.copy(savedRenderQuat);
             renderCamera.fov = savedRenderFov;
-            renderCamera.aspect = targetWidth / targetHeight;
+            renderCamera.aspect = savedRenderAspect || (targetWidth / targetHeight);
             renderCamera.updateProjectionMatrix();
             renderCamera.updateMatrixWorld(true);
             if (!savedRenderLocked && typeof syncRenderCameraFromEditor === "function") {

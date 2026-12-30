@@ -115,6 +115,92 @@ class PoseEstimatorGeometryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pose_estimator.estimate_pose_from_rgb(np.zeros((4, 4, 3), dtype=np.uint8))
 
+    def test_rgb_to_bgr_for_yolo_and_rgb_preserved_for_depth(self):
+        if np is None:
+            self.skipTest("numpy not installed")
+        from unittest.mock import patch
+
+        seen = {}
+
+        class _FakeXY:
+            def __init__(self, arr):
+                self._arr = arr
+
+            def __len__(self):
+                return len(self._arr)
+
+            def detach(self):
+                return self
+
+            def cpu(self):
+                return self
+
+            def numpy(self):
+                return self._arr
+
+        class _FakeKeypoints:
+            def __init__(self):
+                pts = np.zeros((1, 17, 2), dtype=np.float32)
+                pts[0, 5] = [10.0, 12.0]  # left_shoulder
+                pts[0, 6] = [22.0, 12.0]  # right_shoulder
+                self.xy = _FakeXY(pts)
+                self.conf = _FakeXY(np.ones((1, 17), dtype=np.float32))
+
+        class _FakeResult:
+            keypoints = _FakeKeypoints()
+            boxes = None
+
+        class _FakeModel:
+            def predict(self, img, conf=0.25, verbose=False):
+                seen["yolo"] = img.copy()
+                return [_FakeResult()]
+
+        rgb = np.zeros((16, 32, 3), dtype=np.uint8)
+        rgb[..., 0] = 200  # R
+        rgb[..., 1] = 100  # G
+        rgb[..., 2] = 50   # B
+
+        def _fake_depth(img):
+            seen["depth"] = img.copy()
+            return np.zeros((16, 32), dtype=np.float32), "fake-depth"
+
+        with patch.object(pose_estimator, "_get_pose_model", return_value=(_FakeModel(), "fake-yolo")):
+            with patch.object(pose_estimator, "estimate_depth_map", side_effect=_fake_depth):
+                res = pose_estimator.estimate_pose_from_rgb(rgb, use_depth=True)
+
+        self.assertTrue(res["found"])
+        self.assertEqual(tuple(seen["yolo"][0, 0]), (50, 100, 200))
+        self.assertEqual(tuple(seen["depth"][0, 0]), (200, 100, 50))
+
+    def test_exif_orientation_transposed_before_inference(self):
+        if np is None:
+            self.skipTest("numpy not installed")
+        import base64
+        from io import BytesIO
+        from unittest.mock import patch
+        from PIL import Image
+
+        # 32x16 stored image with EXIF Orientation=6 (Rotate 90 CW) -> 16x32 display
+        im = Image.new("RGB", (32, 16), (10, 20, 30))
+        exif = im.getexif()
+        exif[0x0112] = 6
+        buf = BytesIO()
+        im.save(buf, format="JPEG", exif=exif.tobytes())
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        captured = {}
+
+        def _fake_rgb(rgb_arr, conf=0.25, use_depth=True):
+            captured["shape"] = rgb_arr.shape
+            return {"found": False, "width": rgb_arr.shape[1], "height": rgb_arr.shape[0]}
+
+        with patch.object(pose_estimator, "estimate_pose_from_rgb", side_effect=_fake_rgb):
+            res = pose_estimator.estimate_pose_from_base64(b64)
+
+        self.assertEqual(captured["shape"], (32, 16, 3))
+        self.assertEqual(res["width"], 16)
+        self.assertEqual(res["height"], 32)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,7 +21,7 @@ try:
     import numpy as np
 except ImportError:  # pragma: no cover - optional in stdlib-only CI
     np = None  # type: ignore[assignment]
-from PIL import Image
+from PIL import Image, ImageOps
 
 _LOG = logging.getLogger("poser3d.pose_estimator")
 
@@ -330,8 +330,9 @@ def estimate_pose_from_rgb(rgb_uint8: np.ndarray, conf: float = 0.25, use_depth:
     _require_numpy()
     h, w = int(rgb_uint8.shape[0]), int(rgb_uint8.shape[1])
     model, backend_name = _get_pose_model()
+    bgr_uint8 = np.ascontiguousarray(rgb_uint8[..., ::-1])
     with _POSE_LOCK:
-        results = model.predict(rgb_uint8, conf=float(conf), verbose=False)
+        results = model.predict(bgr_uint8, conf=float(conf), verbose=False)
 
     if not results or results[0].keypoints is None or len(results[0].keypoints.xy) == 0:
         return {
@@ -407,5 +408,6 @@ def estimate_pose_from_base64(image_b64: str, max_chars: int = 100_000_000) -> d
     except (binascii.Error, ValueError) as exc:
         raise ValueError("invalid base64 image payload") from exc
     with Image.open(BytesIO(image_bytes)) as im:
+        im = ImageOps.exif_transpose(im)
         rgb = _require_numpy().asarray(im.convert("RGB"), dtype=_require_numpy().uint8)
     return estimate_pose_from_rgb(rgb)

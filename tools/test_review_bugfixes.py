@@ -108,14 +108,25 @@ def main():
             const box = window.Poser3DPrimitives.add('box', { position: [0.5, 1.0, 0.2], objectId: 'lock-prop', markDirty: false, announce: false });
             window.Poser3DConstraints.createAttachment(String(box.id), 'left_hand', { hostObjectId: String(host.id) });
             setObjectLocked(box, true, { markDirty: false, announce: false });
+            setActiveItem(host);
+            let handBone = null;
+            host.root.traverse((o) => {
+                if (!handBone && o.isBone && /hand[_.]l|lefthand/i.test(o.name)) handBone = o;
+            });
+            const handBefore = handBone ? handBone.getWorldPosition(new THREE.Vector3()).toArray() : null;
             const posWhileLocked = box.root.position.toArray();
             window.SkeletonRig.applyBuiltinPose('Arms Raised');
             window.Poser3DConstraints.apply();
+            const handAfter = handBone ? handBone.getWorldPosition(new THREE.Vector3()).toArray() : null;
             const posAfterHostMove = box.root.position.toArray();
             setObjectLocked(box, false, { markDirty: false, announce: false });
             window.Poser3DConstraints.clear({ silent: true });
-            return { posWhileLocked, posAfterHostMove };
+            const handMoved = handBefore && handAfter
+                ? Math.hypot(handAfter[0] - handBefore[0], handAfter[1] - handBefore[1], handAfter[2] - handBefore[2])
+                : 0;
+            return { posWhileLocked, posAfterHostMove, handMoved };
         }""")
+        assert lock_constraint_res["handMoved"] > 0.05, lock_constraint_res
         assert all(abs(a - b) < 1e-5 for a, b in zip(lock_constraint_res["posWhileLocked"], lock_constraint_res["posAfterHostMove"])), lock_constraint_res
 
         # 6. Body replacement preserves object ID

@@ -19,7 +19,7 @@
             if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=0.5.0">
+    <link rel="stylesheet" href="style.css?v=0.5.10">
     <!-- Three.js CDN -->
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
@@ -110,6 +110,101 @@
                 </select>
                 <button type="button" id="btn-capture-turntable" title="Capture multi-angle turntable sheet">Turntable</button>
             </div>
+            <details id="video-sequence-section" class="sequence-section">
+                <summary class="sequence-summary">Video Sequence Timeline</summary>
+                <div class="sequence-body">
+                    <div class="sequence-row">
+                        <select id="seq-mode-select" title="Animation source">
+                            <option value="keyframes" selected>Keyframes</option>
+                            <option value="clip">Imported Clip</option>
+                        </select>
+                        <select id="seq-frame-count" title="Total frames">
+                            <option value="22">22f (H3 0.9s)</option>
+                            <option value="39" selected>39f (H3 1.6s)</option>
+                            <option value="56">56f (H3 2.3s)</option>
+                            <option value="73">73f (H3 3.0s)</option>
+                            <option value="49">49f (Wan/LTX)</option>
+                            <option value="81">81f (Wan/LTX)</option>
+                        </select>
+                        <select id="seq-fps" title="Frame rate">
+                            <option value="24" selected>24 fps</option>
+                            <option value="16">16 fps</option>
+                        </select>
+                    </div>
+                    <div class="sequence-row">
+                        <select id="seq-motion-preset" title="Built-in procedural motion cycle">
+                            <option value="walk_cycle" selected>Walk Cycle</option>
+                            <option value="run_cycle">Run Cycle</option>
+                            <option value="idle_breathe">Idle Breathe</option>
+                            <option value="dance_groove">Dance Groove</option>
+                            <option value="fight_combo">Fight Combo</option>
+                            <option value="wave_loop">Wave Loop</option>
+                            <option value="sit_stand">Sit ↔ Stand</option>
+                            <option value="action_showcase">Action Showcase</option>
+                        </select>
+                        <select id="seq-motion-loops" title="Cycle repetitions" style="max-width:52px;">
+                            <option value="1" selected>1×</option>
+                            <option value="2">2×</option>
+                            <option value="3">3×</option>
+                        </select>
+                        <button type="button" id="btn-seq-apply-motion" title="Generate keyframes for selected motion cycle">Cycle</button>
+                    </div>
+                    <div class="sequence-row">
+                        <select id="seq-camera-preset" title="Camera move preset">
+                            <option value="orbit_right" selected>Hero Orbit +30°</option>
+                            <option value="orbit_left">Hero Orbit -30°</option>
+                            <option value="push_in">Slow Push-In</option>
+                            <option value="pull_out">Slow Pull-Out</option>
+                            <option value="crane_up">Crane Up</option>
+                        </select>
+                        <button type="button" id="btn-seq-apply-camera" title="Apply camera move across keyframes">Cam Move</button>
+                        <label class="sequence-check" title="Clamp character feet to ground plane during interpolation">
+                            <input type="checkbox" id="seq-ground-feet" checked>
+                            <span>Floor</span>
+                        </label>
+                    </div>
+                    <div class="sequence-row">
+                        <select id="seq-easing" title="Interpolation curve">
+                            <option value="ease_in_out" selected>Ease In/Out</option>
+                            <option value="linear">Linear</option>
+                            <option value="ease_in">Ease In</option>
+                            <option value="ease_out">Ease Out</option>
+                        </select>
+                        <label class="sequence-check" title="Interpolate camera position and target across keyframes">
+                            <input type="checkbox" id="seq-animate-camera" checked>
+                            <span>Cam</span>
+                        </label>
+                        <span id="seq-frame-readout" class="sequence-readout">0 / 38</span>
+                    </div>
+                    <input type="range" id="seq-frame-slider" min="0" max="38" step="1" value="0">
+                    <div class="sequence-row">
+                        <button type="button" id="btn-seq-play">Play</button>
+                        <button type="button" id="btn-seq-add-key" title="Record keyframe at current frame">+ Key</button>
+                        <button type="button" id="btn-seq-del-key" title="Delete keyframe at current frame">Del</button>
+                        <button type="button" id="btn-seq-clear-keys" title="Clear all keyframes">Clear</button>
+                    </div>
+                    <div id="seq-keyframe-list" class="sequence-keyframe-list"></div>
+                    <div class="sequence-passes">
+                        <label><input type="checkbox" id="seq-pass-openpose" checked><span>OpenPose</span></label>
+                        <label><input type="checkbox" id="seq-pass-depth" checked><span>Depth</span></label>
+                        <label><input type="checkbox" id="seq-pass-shaded_mesh"><span>Shaded</span></label>
+                        <label><input type="checkbox" id="seq-pass-normal"><span>Normal</span></label>
+                        <label><input type="checkbox" id="seq-pass-line_art"><span>Line</span></label>
+                    </div>
+                    <div class="sequence-row">
+                        <input type="file" id="bvh-upload" accept=".bvh" style="display:none;" />
+                        <button type="button" id="btn-seq-load-bvh" title="Import and retarget a .bvh mocap file onto the active character">Load .bvh</button>
+                        <button type="button" id="btn-seq-save-json" title="Download timeline keyframes as JSON">Save JSON</button>
+                        <input type="file" id="seq-json-upload" accept=".json" style="display:none;" />
+                        <button type="button" id="btn-seq-load-json" title="Restore timeline keyframes from JSON">Load JSON</button>
+                    </div>
+                    <div class="sequence-row">
+                        <button type="button" id="btn-seq-export" class="sequence-export-btn" title="Render sequence frames and stream to Poser3DSequenceBatch">Export Sequence</button>
+                        <button type="button" id="btn-seq-cancel" hidden>Cancel</button>
+                    </div>
+                    <div id="seq-export-progress" class="sequence-progress"></div>
+                </div>
+            </details>
         </div>
         <div id="asset-restore-panel" class="asset-restore-panel" hidden>
             <div class="asset-restore-header">Asset restore issues</div>
@@ -237,15 +332,26 @@
         <div class="dock-group dock-group--row">
             <label class="dock-label" for="res-selector">Resolution</label>
             <select id="res-selector" class="res-dropdown">
-                <option value="1024x1024">1024 × 1024</option>
-                <option value="720x960">720 × 960</option>
-                <option value="1024x720">1024 × 720</option>
-                <option value="1248x832">1248 × 832</option>
-                <option value="832x1248">832 × 1248</option>
+                <optgroup label="Stills">
+                    <option value="1024x1024">1024 × 1024</option>
+                    <option value="720x960">720 × 960</option>
+                    <option value="1024x720">1024 × 720</option>
+                    <option value="1248x832">1248 × 832</option>
+                    <option value="832x1248">832 × 1248</option>
+                </optgroup>
+                <optgroup label="Video (/32)">
+                    <option value="576x768">576 × 768</option>
+                    <option value="768x576">768 × 576</option>
+                    <option value="864x480">864 × 480</option>
+                    <option value="480x864">480 × 864</option>
+                    <option value="960x544">960 × 544</option>
+                    <option value="1344x768">1344 × 768</option>
+                </optgroup>
             </select>
             <button id="btn-frame-selected" class="dock-btn" type="button" title="Move the camera to frame the selected object">Frame selected</button>
             <button id="btn-frame-all" class="dock-btn" type="button" title="Move the camera to frame every visible scene object">Frame all</button>
             <button id="btn-render-camera-lock" class="dock-btn" type="button" title="Lock the output/render camera while continuing to move the editor camera">Render cam: free</button>
+            <label class="dock-check" title="Include perspective ground-plane gradient in the depth pass so ControlNet preserves camera distance"><input type="checkbox" id="depth-floor-toggle" checked><span>Floor depth</span></label>
         </div>
 
         <div class="dock-group">
@@ -426,30 +532,32 @@
     <div id="scene-plan-labels" class="scene-plan-labels" hidden></div>
 
     <!-- WebGL Canvas will be injected here by app.js -->
-    <script src="modules/humanoidRig.js?v=0.5.0"></script>
-    <script src="modules/ikHardening.js?v=0.5.0"></script>
-    <script src="modules/directPoseSolver.js?v=0.5.0"></script>
-    <script src="modules/skinSelection.js?v=0.5.0"></script>
-    <script src="controlPasses.js?v=0.5.0"></script>
-    <script src="app.js?v=0.5.0"></script>
-    <script src="modules/morphTargets.js?v=0.5.0"></script>
-    <script src="modules/proportions.js?v=0.5.0"></script>
-    <script src="modules/autoposeLite.js?v=0.5.0"></script>
-    <script src="modules/materialsAndAssets.js?v=0.5.0"></script>
-    <script src="modules/sceneObjectCatalog.js?v=0.5.0"></script>
-    <script src="modules/constraints.js?v=0.5.0"></script>
-    <script src="modules/diagnostics.js?v=0.5.0"></script>
-    <script src="modules/serialization.js?v=0.5.0"></script>
-    <script src="modules/history.js?v=0.5.0"></script>
-    <script src="modules/animationScrubber.js?v=0.5.0"></script>
-    <script src="modules/boneMappingUI.js?v=0.5.0"></script>
-    <script src="modules/photoPose.js?v=0.5.0"></script>
-    <script src="modules/turntableCapture.js?v=0.5.0"></script>
-    <script src="modules/bootstrap.js?v=0.5.0"></script>
-    <script src="modules/handRigController.js?v=0.5.0"></script>
-    <script src="modules/posePresets.js?v=0.5.0"></script>
-    <script src="modules/poseTransfer.js?v=0.5.0"></script>
-    <script src="skeletonRig.js?v=0.5.0"></script>
-    <script src="lensCamera.js?v=0.5.0"></script>
+    <script src="modules/humanoidRig.js?v=0.5.10"></script>
+    <script src="modules/ikHardening.js?v=0.5.10"></script>
+    <script src="modules/directPoseSolver.js?v=0.5.10"></script>
+    <script src="modules/skinSelection.js?v=0.5.10"></script>
+    <script src="controlPasses.js?v=0.5.10"></script>
+    <script src="app.js?v=0.5.10"></script>
+    <script src="modules/morphTargets.js?v=0.5.10"></script>
+    <script src="modules/proportions.js?v=0.5.10"></script>
+    <script src="modules/autoposeLite.js?v=0.5.10"></script>
+    <script src="modules/materialsAndAssets.js?v=0.5.10"></script>
+    <script src="modules/sceneObjectCatalog.js?v=0.5.10"></script>
+    <script src="modules/constraints.js?v=0.5.10"></script>
+    <script src="modules/diagnostics.js?v=0.5.10"></script>
+    <script src="modules/serialization.js?v=0.5.10"></script>
+    <script src="modules/history.js?v=0.5.10"></script>
+    <script src="modules/animationScrubber.js?v=0.5.10"></script>
+    <script src="modules/boneMappingUI.js?v=0.5.10"></script>
+    <script src="modules/photoPose.js?v=0.5.10"></script>
+    <script src="modules/turntableCapture.js?v=0.5.10"></script>
+    <script src="modules/bvhMocap.js?v=0.5.10"></script>
+    <script src="modules/sequenceTimeline.js?v=0.5.10"></script>
+    <script src="modules/bootstrap.js?v=0.5.10"></script>
+    <script src="modules/handRigController.js?v=0.5.10"></script>
+    <script src="modules/posePresets.js?v=0.5.10"></script>
+    <script src="modules/poseTransfer.js?v=0.5.10"></script>
+    <script src="skeletonRig.js?v=0.5.10"></script>
+    <script src="lensCamera.js?v=0.5.10"></script>
 </body>
 </html>

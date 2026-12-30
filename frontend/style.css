@@ -3313,3 +3313,100 @@ input[type="text"]::placeholder {
 }
 .plp-builtin-pose .plp-item-name { color: var(--text-primary); }
 
+/* Video Sequence Timeline */
+.sequence-section {
+    margin-top: 6px;
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.35);
+    padding: 4px 6px;
+}
+.sequence-summary {
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-primary);
+    user-select: none;
+    padding: 2px 0;
+}
+.sequence-body {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 6px;
+}
+.sequence-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.sequence-row select,
+.sequence-row button {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    padding: 3px 5px;
+}
+.sequence-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+.sequence-readout {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+#seq-frame-slider {
+    width: 100%;
+    margin: 0;
+}
+.sequence-keyframe-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 20px;
+}
+.seq-key-empty {
+    font-size: 10px;
+    color: var(--text-secondary);
+}
+.seq-key-chip {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--panel-border);
+    background: var(--panel-header-bg);
+    color: var(--text-primary);
+    cursor: pointer;
+}
+.seq-key-chip.is-active {
+    border-color: var(--accent-color, #38bdf8);
+    background: rgba(56, 189, 248, 0.2);
+}
+.sequence-passes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--text-secondary);
+}
+.sequence-passes label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+}
+.sequence-export-btn {
+    font-weight: 700;
+}
+.sequence-progress {
+    font-size: 10px;
+    color: var(--text-secondary);
+    min-height: 12px;
+}
+

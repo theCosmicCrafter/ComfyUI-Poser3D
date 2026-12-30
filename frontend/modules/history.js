@@ -11,6 +11,7 @@ let historyCurrent = null;
 let historyTimer = null;
 let historyApplying = false;
 let historyStartupBaselinePending = true;
+let historyStartupBaselineTimer = null;
 let historyBatchDepth = 0;
 
 function cloneHistoryState(state) {
@@ -44,6 +45,7 @@ function captureHistoryState() {
     state.camera.target = exactVectorState(controls.target);
     state.render_camera = renderCameraState();
     state.objects.forEach((entry, index) => {
+        delete entry.spatial;
         const item = sceneRegistry[index];
         if (!item || String(item.id) !== String(entry.object_id)) return;
         entry.position = exactVectorState(item.root.position);
@@ -84,7 +86,23 @@ function updateHistoryButtons() {
     if (redoButton) redoButton.disabled = historyFuture.length === 0;
 }
 
+function scheduleStartupHistoryBaseline(delay = 120) {
+    if (!historyStartupBaselinePending) return;
+    historyStartupBaselinePending = false;
+    clearTimeout(historyStartupBaselineTimer);
+    historyStartupBaselineTimer = setTimeout(() => {
+        historyStartupBaselineTimer = null;
+        resetHistoryBaseline();
+    }, delay);
+}
+
 function resetHistoryBaseline() {
+    window.Poser3DCancelPendingBodyPoses?.();
+    clearTimeout(historyStartupBaselineTimer);
+    historyStartupBaselineTimer = null;
+    historyStartupBaselinePending = false;
+    clearTimeout(historyTimer);
+    historyApplying = false;
     try {
         historyCurrent = captureHistoryState();
     } catch (error) {
@@ -98,6 +116,7 @@ function resetHistoryBaseline() {
 
 function commitHistory() {
     if (historyApplying) return false;
+    clearTimeout(historyTimer);
     let next;
     try {
         next = captureHistoryState();
@@ -140,11 +159,12 @@ function scheduleHistoryCommit() {
 
 let historyRestoreToken = 0;
 
-function applyHistoryState(state) {
+function applyHistoryState(state, direction = null) {
     const next = cloneHistoryState(state);
     const token = ++historyRestoreToken;
     let attempts = 0;
     historyApplying = true;
+    if (typeof invalidatePendingWorkflowAssetLoads === "function") invalidatePendingWorkflowAssetLoads();
 
     const finish = (completed) => {
         if (token !== historyRestoreToken) return;
@@ -152,6 +172,14 @@ function applyHistoryState(state) {
         if (completed) {
             historyCurrent = next;
         } else {
+            if (typeof invalidatePendingWorkflowAssetLoads === "function") invalidatePendingWorkflowAssetLoads();
+            if (direction === "undo") {
+                historyPast.push(next);
+                while (historyPast.length > HISTORY_LIMIT) historyPast.shift();
+            } else if (direction === "redo") {
+                historyFuture.push(next);
+                while (historyFuture.length > HISTORY_LIMIT) historyFuture.shift();
+            }
             try {
                 historyCurrent = captureHistoryState();
             } catch (error) {
@@ -192,7 +220,7 @@ function undoHistory() {
     if (!previous) return false;
     historyFuture.push(historyCurrent);
     while (historyFuture.length > HISTORY_LIMIT) historyFuture.shift();
-    applyHistoryState(previous);
+    applyHistoryState(previous, "undo");
     showStatus("Undo");
     return true;
 }
@@ -206,7 +234,7 @@ function redoHistory() {
     if (!next) return false;
     historyPast.push(historyCurrent);
     while (historyPast.length > HISTORY_LIMIT) historyPast.shift();
-    applyHistoryState(next);
+    applyHistoryState(next, "redo");
     showStatus("Redo");
     return true;
 }

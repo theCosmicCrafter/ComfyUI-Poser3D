@@ -179,6 +179,10 @@
         _origRender = renderer.render.bind(renderer);
         renderer.render = function (sc, cam) {
             if (isPostEnabled && renderer.getRenderTarget() === null && sc !== postScene) {
+                var sz = getRTSize();
+                if (renderTarget.width !== sz.w || renderTarget.height !== sz.h) {
+                    renderTarget.setSize(sz.w, sz.h);
+                }
                 renderer.setRenderTarget(renderTarget);
                 _origRender(sc, cam);
                 renderer.setRenderTarget(null);
@@ -235,6 +239,8 @@
         focalLength = Math.max(14, Math.min(200, mm));
         camera.fov  = fovFromFocal(focalLength);
         camera.updateProjectionMatrix();
+        setSliderVal("lens-focal-slider", Math.round(focalLength));
+        window.Poser3DCamera?.sync?.();
         refreshUI();
     }
 
@@ -287,7 +293,7 @@
     // UPDATE DISPLAY
     // ============================================================
 
-    function refreshUI() {
+    function refreshUI(options) {
         var fov = fovFromFocal(focalLength);
 
         setText("lens-focal-val",      focalLength + "mm  •  " + fov.toFixed(1) + "°");
@@ -297,13 +303,14 @@
         setText("lens-ca-val",         caAmount.toFixed(2));
 
         var modeLabel = { normal: "Normal", angular: "Wide", fisheye: "Fisheye" };
-        setText("lens-header-info",    focalLength + "mm · " + (modeLabel[lensMode] || ""));
+        var lockSuffix = window.Poser3DCamera?.isLocked?.() ? " · Locked" : "";
+        setText("lens-header-info",    focalLength + "mm · " + (modeLabel[lensMode] || "") + lockSuffix);
 
         // Focal chips
         FOCAL_PRESETS.forEach(function (mm) {
             toggleClass("lens-preset-" + mm, "active", Math.abs(focalLength - mm) < 1);
         });
-        if (typeof window.Poser3DSceneChanged === "function") {
+        if ((!options || options.notify !== false) && typeof window.Poser3DSceneChanged === "function") {
             window.Poser3DSceneChanged();
         }
     }
@@ -496,15 +503,25 @@
         if (typeof window.updateResolution === "function") window.updateResolution();
     }
 
+    function warnIfRenderCameraLocked() {
+        if (window.Poser3DCamera?.isLocked?.() && typeof showStatus === "function") {
+            showStatus("Render camera is locked — unlock 'Render cam' to apply lens to output", "error");
+        }
+    }
+
     function wireListeners(panel) {
         // Focal presets
         FOCAL_PRESETS.forEach(function (mm) {
-            on("lens-preset-" + mm, "click", function () { applyFocalLength(mm); });
+            on("lens-preset-" + mm, "click", function () {
+                applyFocalLength(mm);
+                warnIfRenderCameraLocked();
+            });
         });
 
         // Focal slider
         on("lens-focal-slider", "input", function () {
             applyFocalLength(parseInt(this.value, 10));
+            warnIfRenderCameraLocked();
         });
 
         // Lens type buttons
@@ -517,6 +534,7 @@
             distortionK = parseFloat(this.value);
             setText("lens-distortion-val", distortionK.toFixed(2));
             checkPostProcess();
+            if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
         });
 
         // Blur slider
@@ -531,6 +549,7 @@
             vignetteAmount = parseFloat(this.value);
             checkPostProcess();
             setText("lens-vignette-val", vignetteAmount.toFixed(2));
+            if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
         });
 
         // CA slider
@@ -538,6 +557,7 @@
             caAmount = parseFloat(this.value);
             checkPostProcess();
             setText("lens-ca-val", caAmount.toFixed(2));
+            if (typeof window.Poser3DSceneChanged === "function") window.Poser3DSceneChanged();
         });
 
         // Reset
@@ -584,6 +604,8 @@
         setMode:   applyLensMode,
         setState:  applyLensState,
         reset:     resetLens,
+        syncRenderTargetSize: updateRTSize,
+        refreshUI: refreshUI,
         isActive:  function () { return isPostEnabled; },
         suspendPostprocess: suspendPostprocess,
         restorePostprocess: restorePostprocess,
