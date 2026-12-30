@@ -2053,12 +2053,13 @@ function loadBackgroundFromDataUrl(dataUrl, fileName) {
         retainOrphanedAsset(previousBackgroundId);
     }
     portableAssets.set(currentBgAsset.id, currentBgAsset);
+    const loadId = currentBgAsset.id;
     new THREE.TextureLoader().load(dataUrl, (texture) => {
-        if (currentBgAsset) {
-            currentBgAsset.width = texture.image?.naturalWidth || texture.image?.width || null;
-            currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
-        }
+        if (!currentBgAsset || currentBgAsset.id !== loadId) return;
+        currentBgAsset.width = texture.image?.naturalWidth || texture.image?.width || null;
+        currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
         applyBackgroundTextureWithOpacity(texture.image || texture);
+        updateBackgroundControls(true);
         markSceneDirty();
     });
     return true;

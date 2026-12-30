@@ -220,6 +220,40 @@ class ControlPreprocessorTests(unittest.TestCase):
         person_col = torch.tensor(companions.ADE20K_PALETTE["person"], dtype=torch.float32)
         self.assertTrue(torch.allclose(seg[0, 20, 18], person_col, atol=1e-4))
 
+    def test_ade20k_maps_wall_and_floor_and_clips_feet_only_on_visible_prop(self):
+        self.assertEqual(companions._ade20k_category_for_object({"semantic_tag": "wall"}), "wall")
+        self.assertEqual(companions._ade20k_category_for_object({"semantic_tag": "floor"}), "floor")
+
+        pack = _make_sample_control_pack()
+        # Put prop right next to character foot pixels at y=42, x=12
+        prop_mask = torch.zeros((64, 64), dtype=torch.float32)
+        prop_mask[41:44, 11:14] = 1.0
+        pack["object_masks"] = torch.stack([pack["object_masks"][0], prop_mask], dim=0)
+        _, _, _, _, _, openpose_feet = tuple(
+            companions.Poser3DControlPreprocessor.execute(pack, openpose_feet=True)
+        )
+        # Pixel covered by Z-buffered visible prop mask is clipped back to original openpose (0.0)
+        self.assertAlmostEqual(float(openpose_feet[0, 42, 12].max().item()), 0.0, places=5)
+
+    def test_4region_conditioning_carves_extra_regions_from_subject_and_background(self):
+        t_subj = torch.ones((1, 4, 8))
+        t_bg = torch.ones((1, 4, 8)) * 2
+        t_r2 = torch.ones((1, 4, 8)) * 3
+        subj_m = torch.ones((1, 16, 16))
+        bg_m = torch.ones((1, 16, 16))
+        r2_m = torch.zeros((1, 16, 16))
+        r2_m[:, 4:8, 4:8] = 1.0
+        (cond_4,) = tuple(
+            companions.Poser3DFramingConditioning.execute(
+                [[t_subj, {}]], [[t_bg, {}]], subj_m, bg_m,
+                region_2_cond=[[t_r2, {}]], region_2_mask=r2_m, region_2_strength=0.9,
+            )
+        )
+        # Carved subject & background masks should be 0 inside r2_m
+        self.assertAlmostEqual(float(cond_4[0][1]["mask"][0, 5, 5].item()), 0.0, places=5)
+        self.assertAlmostEqual(float(cond_4[1][1]["mask"][0, 5, 5].item()), 0.0, places=5)
+        self.assertAlmostEqual(float(cond_4[2][1]["mask"][0, 5, 5].item()), 1.0, places=5)
+
 
 if __name__ == "__main__":
     unittest.main()

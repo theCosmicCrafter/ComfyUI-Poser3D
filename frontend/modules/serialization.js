@@ -36,10 +36,13 @@ function cameraMetadata() {
 
 function renderCameraMetadata() {
     syncRenderCameraState();
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(renderCamera.quaternion);
+    const elevation = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(-forward.y, -1, 1)));
     return {
         locked: renderCameraLocked,
         position: vectorMetadata(renderCamera.position),
         quaternion: quaternionMetadata(renderCamera.quaternion),
+        elevation: metadataNumber(elevation, 2),
         fov: metadataNumber(renderCamera.fov, 2),
         aspect: metadataNumber(renderCamera.aspect, 5)
     };
@@ -276,7 +279,11 @@ function buildSceneMetadata(nodeId, options = {}) {
         sequence_timeline: window.Poser3DSequenceTimeline?.serializeState?.() || null
     };
     if (includePortableAssets) metadata.assets = portableAssetsMetadata();
-    metadata.prompt_hint = buildPromptHint(camera, objects, rig, metadata.lens);
+    const renderCamMeta = metadata.render_camera;
+    const hintCamera = renderCamMeta?.locked && Number.isFinite(renderCamMeta.elevation)
+        ? { ...camera, elevation: renderCamMeta.elevation }
+        : camera;
+    metadata.prompt_hint = buildPromptHint(hintCamera, objects, rig, metadata.lens);
     return metadata;
 }
 
@@ -647,20 +654,25 @@ function restoreSceneState(sceneData) {
     }
 
     const light = sceneData.lighting || {};
-    if (sceneData.camera_views && typeof sceneData.camera_views === "object" && window.Poser3DCameraViews) {
+    if (window.Poser3DCameraViews) {
+        const cv = sceneData.camera_views && typeof sceneData.camera_views === "object"
+            ? sceneData.camera_views
+            : { orthographic: false, rollDeg: 0, locked: false };
         const curViews = window.Poser3DCameraViews.getState?.() || {};
-        if (typeof sceneData.camera_views.orthographic === "boolean" && sceneData.camera_views.orthographic !== curViews.orthographic) {
-            window.Poser3DCameraViews.setOrthographic?.(sceneData.camera_views.orthographic);
+        if (typeof cv.orthographic === "boolean" && cv.orthographic !== curViews.orthographic) {
+            window.Poser3DCameraViews.setOrthographic?.(cv.orthographic);
         }
-        if (Number.isFinite(Number(sceneData.camera_views.rollDeg)) && Math.abs(Number(sceneData.camera_views.rollDeg) - Number(curViews.rollDeg || 0)) > 1e-4) {
-            window.Poser3DCameraViews.setRollDegrees?.(sceneData.camera_views.rollDeg);
+        if (Number.isFinite(Number(cv.rollDeg)) && Math.abs(Number(cv.rollDeg) - Number(curViews.rollDeg || 0)) > 1e-4) {
+            window.Poser3DCameraViews.setRollDegrees?.(cv.rollDeg);
         }
-        if (typeof sceneData.camera_views.locked === "boolean" && sceneData.camera_views.locked !== curViews.locked) {
-            window.Poser3DCameraViews.setLocked?.(sceneData.camera_views.locked);
+        if (typeof cv.locked === "boolean" && cv.locked !== curViews.locked) {
+            window.Poser3DCameraViews.setLocked?.(cv.locked);
         }
     }
     if (light.studio_preset && typeof light.studio_preset === "object") {
         window.Poser3DLightingPresets?.restore?.(light.studio_preset, { markDirty: false });
+    } else {
+        window.Poser3DLightingPresets?.resetToDefaults?.();
     }
     if (Number.isFinite(light.key_intensity) && lightSlider) {
         lightSlider.value = light.key_intensity;

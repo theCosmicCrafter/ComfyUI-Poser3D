@@ -1943,6 +1943,7 @@
             '</div>';
 
         document.body.appendChild(panel);
+        refreshHandPresetSelect();
 
         // --- Event Listeners ---
         var sx = document.getElementById("bcp-slider-x");
@@ -2094,6 +2095,7 @@
         panel.addEventListener("mousedown", function (e) { e.stopPropagation(); });
 
         document.body.appendChild(panel);
+        refreshHandPresetSelect();
         createLayoutControls();
     }
 
@@ -3183,6 +3185,19 @@
         if (lockedObjectBlocked()) return false;
         var presetName = canonicalHandPresetName(name);
         var preset = presetName && HAND_PRESETS[presetName];
+        if (!preset) {
+            var customMap = window.Poser3DPosePresets?.listCustomHands?.() || {};
+            var cleanKey = String(name || "").trim();
+            var customPreset = cleanKey && Object.prototype.hasOwnProperty.call(customMap, cleanKey) ? customMap[cleanKey] : null;
+            if (customPreset && typeof customPreset === "object") {
+                if (customPreset.fingers || customPreset.palmSpread !== undefined) {
+                    return applyAdvancedHandState(customPreset, side);
+                }
+                if (customPreset.defaultCurl || customPreset.thumbCurl) {
+                    preset = customPreset;
+                }
+            }
+        }
         if (!preset || skeletonBones.length === 0) return false;
         var sides = side === "left" || side === "right" ? [side] : ["left", "right"];
         var applied = 0;
@@ -3568,9 +3583,12 @@
                     b.quaternion.copy(entry.quat);
                     b.scale.copy(entry.scl);
                 } else if (blendStrength < 0.999) {
-                    b.position.copy(entry.pos).lerp(b.position, blendStrength);
-                    b.quaternion.copy(entry.quat).slerp(b.quaternion, blendStrength).normalize();
-                    b.scale.copy(entry.scl).lerp(b.scale, blendStrength);
+                    var solvedPos = b.position.clone();
+                    var solvedQuat = b.quaternion.clone();
+                    var solvedScl = b.scale.clone();
+                    b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                    b.quaternion.copy(entry.quat).slerp(solvedQuat, blendStrength).normalize();
+                    b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
                 }
             });
         }
@@ -3762,6 +3780,7 @@
             '</div>';
 
         document.body.appendChild(panel);
+        refreshHandPresetSelect();
 
         panel.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
         panel.addEventListener("mousedown", function (e) { e.stopPropagation(); });
@@ -4398,9 +4417,12 @@
                     b.quaternion.copy(entry.quat);
                     b.scale.copy(entry.scl);
                 } else if (blendStrength < 0.999) {
-                    b.position.copy(entry.pos).lerp(b.position, blendStrength);
-                    b.quaternion.copy(entry.quat).slerp(b.quaternion, blendStrength).normalize();
-                    b.scale.copy(entry.scl).lerp(b.scale, blendStrength);
+                    var solvedPos = b.position.clone();
+                    var solvedQuat = b.quaternion.clone();
+                    var solvedScl = b.scale.clone();
+                    b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                    b.quaternion.copy(entry.quat).slerp(solvedQuat, blendStrength).normalize();
+                    b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
                 }
             });
         }
@@ -4442,6 +4464,39 @@
         }
     }
 
+    function refreshHandPresetSelect() {
+        var sel = document.getElementById("hand-preset-select");
+        if (!sel) return false;
+        var prev = sel.value || "Relaxed";
+        var builtinNames = Object.keys(HAND_PRESETS);
+        var customMap = window.Poser3DPosePresets?.listCustomHands?.() || {};
+        var customNames = Object.keys(customMap);
+        sel.innerHTML = "";
+        builtinNames.forEach(function (n) {
+            var opt = document.createElement("option");
+            opt.value = n;
+            opt.textContent = n;
+            sel.appendChild(opt);
+        });
+        if (customNames.length > 0) {
+            var grp = document.createElement("optgroup");
+            grp.label = "Custom Hands";
+            customNames.forEach(function (n) {
+                var opt = document.createElement("option");
+                opt.value = n;
+                opt.textContent = n;
+                grp.appendChild(opt);
+            });
+            sel.appendChild(grp);
+        }
+        if (builtinNames.includes(prev) || customNames.includes(prev)) {
+            sel.value = prev;
+        } else if (builtinNames.includes("Relaxed")) {
+            sel.value = "Relaxed";
+        }
+        return true;
+    }
+
     // ============================================================
     // API GLOBAL
     // ============================================================
@@ -4457,6 +4512,7 @@
         applyBuiltinPose: applyBuiltinPose,
         applyEstimatedPose: applyEstimatedPose,
         applyHandPreset: applyHandPreset,
+        refreshHandPresets: refreshHandPresetSelect,
         applyAdvancedHandState: applyAdvancedHandState,
         getAdvancedHandState: getAdvancedHandState,
         solveIKTarget: solveIKTarget,

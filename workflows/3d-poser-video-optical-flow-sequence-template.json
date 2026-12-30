@@ -395,7 +395,7 @@
       ],
       "flags": {},
       "order": 3,
-      "mode": 0,
+      "mode": 4,
       "inputs": [
         {
           "localized_name": "pass_name",
@@ -486,7 +486,7 @@
       "properties": {
         "Node name for S&R": "Poser3DSequenceBatch"
       },
-      "title": "3D Poser | Sequence Batch (Normal)",
+      "title": "3D Poser | Sequence Batch (Normal - unbypass if Normal checked in Timeline)",
       "widgets_values": [
         "normal",
         "",
@@ -508,7 +508,7 @@
       ],
       "flags": {},
       "order": 7,
-      "mode": 0,
+      "mode": 4,
       "properties": {
         "Node name for S&R": "PreviewImage"
       },

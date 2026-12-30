@@ -196,8 +196,30 @@
         };
     }
 
+    function getExistingLights() {
+        const s = getScene();
+        return {
+            key: s?.getObjectByName(KEY_LIGHT_NAME) || (typeof dirLight !== "undefined" ? dirLight : null),
+            fill: s?.getObjectByName(FILL_LIGHT_NAME) || (typeof fillLight !== "undefined" ? fillLight : null),
+            rim: s?.getObjectByName(RIM_LIGHT_NAME) || null,
+            hemi: s?.getObjectByName(HEMI_LIGHT_NAME) || null
+        };
+    }
+
+    function resetToDefaults() {
+        activePresetId = null;
+        const lights = getExistingLights();
+        if (lights.rim) lights.rim.intensity = 0;
+        if (lights.hemi) lights.hemi.intensity = 0;
+        if (typeof document !== "undefined") {
+            const presetSel = document.getElementById("lighting-preset-select");
+            if (presetSel) presetSel.value = "";
+        }
+        return getLightingState();
+    }
+
     function serializeLighting() {
-        const lights = ensureLights();
+        const lights = getExistingLights();
         return {
             schema: "poser3d-lighting/v1",
             preset: activePresetId,
@@ -262,6 +284,7 @@
     window.Poser3DLightingPresets = {
         PRESETS,
         applyPreset,
+        resetToDefaults,
         getState: getLightingState,
         serialize: serializeLighting,
         restore: restoreLighting,
@@ -372,7 +395,7 @@
 
         if (cam) {
             if (next) {
-                if (!savedPerspectiveUpdate && Object.prototype.hasOwnProperty.call(cam, "updateProjectionMatrix")) {
+                if (!cameraState.orthographic && !savedPerspectiveUpdate && Object.prototype.hasOwnProperty.call(cam, "updateProjectionMatrix")) {
                     savedPerspectiveUpdate = cam.updateProjectionMatrix;
                 }
                 cam.isOrthographicCamera = true;
@@ -394,6 +417,11 @@
             }
         }
 
+        if (typeof renderCamera !== "undefined" && renderCamera) {
+            renderCamera.isOrthographicCamera = next;
+            renderCamera.isPerspectiveCamera = !next;
+            if (typeof syncRenderCameraState === "function") syncRenderCameraState();
+        }
         ctrl?.update?.();
         if (typeof window.Poser3DRequestRender === "function") {
             window.Poser3DRequestRender("camera-ortho");
@@ -416,10 +444,16 @@
             return { ok: false, reason: "camera-unavailable" };
         }
 
+        if (typeof planViewEnabled !== "undefined" && planViewEnabled && viewName !== "top" && typeof setPlanView === "function") {
+            setPlanView(false);
+        }
+
         const { center, radius } = getFramingBounds();
         const dir = new THREE.Vector3(dirArr[0], dirArr[1], dirArr[2]).normalize();
-        const halfFov = THREE.MathUtils.degToRad((cam.fov || 45) * 0.5);
-        const distance = (radius / Math.sin(Math.max(halfFov, 0.08))) * 1.15;
+        const vHalf = THREE.MathUtils.degToRad((cam.fov || 45) * 0.5);
+        const hHalf = Math.atan(Math.tan(vHalf) * Math.max(cam.aspect || 1, 0.1));
+        const effHalf = Math.min(vHalf, hHalf);
+        const distance = (radius / Math.sin(Math.max(effHalf, 0.08))) * 1.15;
 
         if (ctrl?.target) {
             ctrl.target.copy(center);
@@ -430,6 +464,9 @@
         ctrl?.update?.();
 
         cameraState.view = viewName;
+        if (options.markDirty !== false && typeof markSceneDirty === "function") {
+            markSceneDirty();
+        }
         if (typeof window.Poser3DRequestRender === "function") {
             window.Poser3DRequestRender("camera-view");
         }

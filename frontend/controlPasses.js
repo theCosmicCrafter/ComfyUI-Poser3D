@@ -1562,14 +1562,15 @@
                                 if (!prevArr) return;
                                 const origGeom = mesh.geometry;
                                 const flowGeom = new THREE.BufferGeometry();
+                                const prevAttr = new THREE.BufferAttribute(prevArr, 3);
                                 flowGeom.attributes = Object.assign({}, origGeom.attributes);
                                 flowGeom.index = origGeom.index;
                                 flowGeom.morphAttributes = origGeom.morphAttributes;
                                 flowGeom.morphTargetsRelative = origGeom.morphTargetsRelative;
                                 flowGeom.groups = origGeom.groups;
-                                flowGeom.setAttribute("prevWorldPos", new THREE.BufferAttribute(prevArr, 3));
+                                flowGeom.setAttribute("prevWorldPos", prevAttr);
                                 mesh.geometry = flowGeom;
-                                swappedGeometries.push({ mesh, origGeom, flowGeom });
+                                swappedGeometries.push({ mesh, origGeom, flowGeom, prevAttr });
                             });
                         });
                         const maxFlowPx = Math.max(24, Math.round(Math.min(width, height) * 0.08));
@@ -1577,9 +1578,11 @@
                             renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (flags) => makeOpticalFlowMaterial(prevMotionSnapshot.viewProj, width, height, maxFlowPx, flags));
                             opticalFlow = copyRendererCanvas(renderer, width, height).toDataURL("image/png");
                         } finally {
-                            swappedGeometries.forEach(({ mesh, origGeom, flowGeom }) => {
+                            swappedGeometries.forEach(({ mesh, origGeom, flowGeom, prevAttr }) => {
                                 mesh.geometry = origGeom;
-                                flowGeom.attributes = {};
+                                flowGeom.index = null;
+                                flowGeom.morphAttributes = {};
+                                flowGeom.attributes = { prevWorldPos: prevAttr };
                                 flowGeom.dispose();
                             });
                         }

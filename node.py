@@ -414,9 +414,22 @@ class Poser3D(io.ComfyNode):
             }
         metadata["control_pack"] = control["manifest"]
 
-        prompt_hint = metadata.get("prompt_hint")
-        if not isinstance(prompt_hint, str) or not prompt_hint.strip():
+        if flip_horizontal:
+            flipped_objects = []
+            for obj in metadata.get("objects") if isinstance(metadata.get("objects"), list) else []:
+                if isinstance(obj, dict):
+                    obj_copy = dict(obj)
+                    if isinstance(obj_copy.get("spatial"), dict):
+                        obj_copy["spatial"] = cls.flip_spatial_metadata(obj_copy["spatial"], actual_width)
+                    flipped_objects.append(obj_copy)
+                else:
+                    flipped_objects.append(obj)
+            metadata["objects"] = flipped_objects
             prompt_hint = cls.build_prompt_hint(metadata)
+        else:
+            prompt_hint = metadata.get("prompt_hint")
+            if not isinstance(prompt_hint, str) or not prompt_hint.strip():
+                prompt_hint = cls.build_prompt_hint(metadata)
         metadata["prompt_hint"] = prompt_hint
         scene_json = json.dumps(metadata, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         extra_pnginfo = getattr(cls.hidden, "extra_pnginfo", None)
@@ -515,6 +528,7 @@ class Poser3D(io.ComfyNode):
     def build_prompt_hint(metadata):
         objects = metadata.get("objects") if isinstance(metadata.get("objects"), list) else []
         camera = metadata.get("camera") if isinstance(metadata.get("camera"), dict) else {}
+        render_camera = metadata.get("render_camera") if isinstance(metadata.get("render_camera"), dict) else {}
         parts = [
             "Preserve the exact body pose, body orientation, viewpoint, perspective, framing, scale, grounding, object placement, and occlusions from the visual control references.",
         ]
@@ -535,7 +549,7 @@ class Poser3D(io.ComfyNode):
             parts.append(f"Facing guidance: {facing}.")
 
             view_parts = []
-            elev = camera.get("elevation")
+            elev = render_camera.get("elevation") if (render_camera.get("locked") is True and isinstance(render_camera.get("elevation"), (int, float))) else camera.get("elevation")
             if isinstance(elev, (int, float)):
                 if elev >= 45:
                     view_parts.append("steep overhead / bird's-eye camera angle")
@@ -704,7 +718,7 @@ class Poser3D(io.ComfyNode):
             return result
 
         for person in flipped.get("people", []) if isinstance(flipped.get("people"), list) else []:
-            for key in ("pose_keypoints_2d", "face_keypoints_2d", "hand_left_keypoints_2d", "hand_right_keypoints_2d"):
+            for key in ("pose_keypoints_2d", "face_keypoints_2d", "hand_left_keypoints_2d", "hand_right_keypoints_2d", "foot_keypoints_2d"):
                 person[key] = flip_flat(person.get(key))
         return flipped
 

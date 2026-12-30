@@ -602,7 +602,9 @@
         if (!cloned) return { ok: false, error: "Hand preset data is not serializable." };
         var map = listCustomHands();
         map[cleanName] = cloned;
-        writeStorageJson(CUSTOM_HANDS_STORAGE_KEY, map);
+        if (!writeStorageJson(CUSTOM_HANDS_STORAGE_KEY, map)) {
+            return { ok: false, error: "Could not persist custom hand preset." };
+        }
         return { ok: true, name: cleanName, preset: cloned };
     }
 

@@ -115,6 +115,27 @@ class SpatialManifestTests(unittest.TestCase):
         self.assertEqual(entry["description"], "test object metadata")
         self.assertIs(entry["locked"], True)
 
+    def test_flip_keypoint_frame_mirrors_foot_keypoints_2d(self):
+        frame = {
+            "people": [{
+                "pose_keypoints_2d": [2.0, 3.0, 1.0],
+                "foot_keypoints_2d": [1.0, 5.0, 1.0, 0.0, 0.0, 0.0],
+            }]
+        }
+        flipped = node_module.Poser3D.flip_keypoint_frame(frame, 10)
+        self.assertEqual(flipped["people"][0]["pose_keypoints_2d"], [7.0, 3.0, 1.0])
+        self.assertEqual(flipped["people"][0]["foot_keypoints_2d"], [8.0, 5.0, 1.0, 0.0, 0.0, 0.0])
+
+    def test_prompt_hint_uses_locked_render_camera_elevation(self):
+        meta = {
+            "camera": {"elevation": 55.0},
+            "render_camera": {"locked": True, "elevation": 2.0},
+            "objects": [{"is_character": True, "visible": True, "character_index": 1, "facing_label": "front view"}],
+        }
+        hint = node_module.Poser3D.build_prompt_hint(meta)
+        self.assertIn("eye-level camera angle", hint)
+        self.assertNotIn("overhead", hint)
+
 
 if __name__ == "__main__":
     unittest.main()

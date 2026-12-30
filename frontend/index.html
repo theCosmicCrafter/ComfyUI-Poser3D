@@ -402,7 +402,7 @@
                 <input type="range" id="light-intensity" class="light-slider" min="0" max="5" step="0.1" value="0.8">
                 <span class="dock-label" style="opacity:0.4;">5</span>
             </div>
-            <select id="lighting-preset-select" class="res-dropdown" title="Studio lighting preset" onchange="if(this.value){window.Poser3DLightingPresets?.applyPreset?.(this.value);}">
+            <select id="lighting-preset-select" class="res-dropdown" title="Studio lighting preset" onchange="if(this.value){window.Poser3DLightingPresets?.applyPreset?.(this.value);this.value='';}">
                 <option value="">Lighting ▾</option>
                 <option value="studio_3point">Studio 3-Point</option>
                 <option value="rembrandt">Rembrandt</option>
@@ -410,7 +410,7 @@
                 <option value="soft_daylight">Soft Daylight</option>
                 <option value="noir_spotlight">Noir Spotlight</option>
             </select>
-            <input type="file" id="smart-import-file" accept=".json" style="display:none;" onchange="const f=this.files?.[0];if(f){f.text().then(t=>window.Poser3DSmartImport?.importJSON?.(t));}this.value='';">
+            <input type="file" id="smart-import-file" accept=".json" style="display:none;" onchange="const f=this.files?.[0];if(f){f.text().then(t=>{const r=window.Poser3DSmartImport?.importJSON?.(t);if(typeof showStatus==='function'){showStatus(r?.ok?`Imported ${r.kind||'JSON'}`:(r?.error||r?.reason||'Could not import JSON'),r?.ok?undefined:'error');}});}this.value='';">
             <button id="btn-smart-import" class="dock-btn" type="button" title="Smart Import any Poser3D JSON (Scene, Pose, Library, Hand, Proportions, Lighting)" onclick="document.getElementById('smart-import-file')?.click()">Smart Import</button>
         </div>
 

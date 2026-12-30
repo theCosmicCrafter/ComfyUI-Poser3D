@@ -252,6 +252,20 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("captureMotionSnapshot", seq)
         self.assertIn('id="seq-pass-optical_flow"', html)
 
+    def test_pr19_review_fixes_present_in_frontend_modules(self):
+        cp = (FRONTEND_DIR / "controlPasses.js").read_text(encoding="utf-8")
+        rig = (FRONTEND_DIR / "skeletonRig.js").read_text(encoding="utf-8")
+        lp = (FRONTEND_DIR / "modules" / "lightingPresets.js").read_text(encoding="utf-8")
+        si = (FRONTEND_DIR / "modules" / "smartImport.js").read_text(encoding="utf-8")
+
+        self.assertIn("flowGeom.index = null;", cp)
+        self.assertIn("flowGeom.attributes = { prevWorldPos: prevAttr };", cp)
+        self.assertIn("var solvedPos = b.position.clone();", rig)
+        self.assertIn("refreshHandPresets: refreshHandPresetSelect", rig)
+        self.assertIn("function getExistingLights()", lp)
+        self.assertIn("const lights = getExistingLights();", lp)
+        self.assertIn('if (schema !== "poser3d-scene/v1")', si)
+
 
 if __name__ == "__main__":
     unittest.main()

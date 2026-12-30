@@ -1156,6 +1156,30 @@ class Poser3DFramingConditioning(io.ComfyNode):
         b_str = float(max(0.0, background_strength))
         unified = global_cond if global_cond is not None else subject_cond
 
+        extra_regions = []
+        extra_union = None
+        for r_cond, r_mask, r_str in (
+            (region_2_cond, region_2_mask, region_2_strength),
+            (region_3_cond, region_3_mask, region_3_strength),
+        ):
+            if r_cond is not None and r_mask is not None:
+                rm = r_mask.unsqueeze(0) if r_mask.ndim < 3 else r_mask
+                extra_regions.append((r_cond, rm, r_str))
+                rm_for_carve = rm
+                if rm_for_carve.shape[-2:] != s_mask.shape[-2:]:
+                    rm_for_carve = F.interpolate(
+                        rm_for_carve.unsqueeze(1).float(),
+                        size=s_mask.shape[-2:],
+                        mode="bilinear",
+                        align_corners=False,
+                    ).squeeze(1)
+                extra_union = rm_for_carve if extra_union is None else torch.maximum(extra_union, rm_for_carve)
+
+        if extra_union is not None:
+            extra_union = extra_union.clamp(0.0, 1.0)
+            s_mask = (s_mask - extra_union.to(device=s_mask.device, dtype=s_mask.dtype)).clamp(0.0, 1.0)
+            b_mask = (b_mask - extra_union.to(device=b_mask.device, dtype=b_mask.dtype)).clamp(0.0, 1.0)
+
         out_cond = []
         out_cond.extend(
             cls._clone_with(
@@ -1181,24 +1205,19 @@ class Poser3DFramingConditioning(io.ComfyNode):
                 },
             )
         )
-        for r_cond, r_mask, r_str in (
-            (region_2_cond, region_2_mask, region_2_strength),
-            (region_3_cond, region_3_mask, region_3_strength),
-        ):
-            if r_cond is not None and r_mask is not None:
-                rm = r_mask.unsqueeze(0) if r_mask.ndim < 3 else r_mask
-                out_cond.extend(
-                    cls._clone_with(
-                        r_cond,
-                        {
-                            "mask": rm,
-                            "set_area_to_bounds": False,
-                            "mask_strength": float(max(0.0, r_str)),
-                            "start_percent": 0.0,
-                            "end_percent": lock_end,
-                        },
-                    )
+        for r_cond, rm, r_str in extra_regions:
+            out_cond.extend(
+                cls._clone_with(
+                    r_cond,
+                    {
+                        "mask": rm,
+                        "set_area_to_bounds": False,
+                        "mask_strength": float(max(0.0, r_str)),
+                        "start_percent": 0.0,
+                        "end_percent": lock_end,
+                    },
                 )
+            )
         if bleed > 0.0:
             out_cond.extend(
                 cls._clone_with(
@@ -1472,6 +1491,10 @@ def _ade20k_category_for_object(obj: dict, person_object_ids: set[str] | None = 
         return "bed"
     if any(w in text for w in ("lamp", "light", "lantern", "sconce")):
         return "lamp"
+    if any(w in text for w in ("wall", "partition")):
+        return "wall"
+    if any(w in text for w in ("floor", "ground", "rug", "carpet")):
+        return "floor"
     return "prop"
 
 
@@ -1559,13 +1582,18 @@ class Poser3DControlPreprocessor(io.ComfyNode):
 
         obj_masks = control_pack.get("object_masks")
         char_mask_1hw = torch.zeros((1, 1, h, w), dtype=torch.float32, device=device)
+        visible_prop_hw = torch.zeros((h, w), dtype=torch.bool, device=device)
         if isinstance(obj_masks, torch.Tensor) and obj_masks.ndim == 3 and obj_masks.shape[0] > 0:
             for idx in range(obj_masks.shape[0]):
                 obj_meta = objects[idx] if idx < len(objects) else {}
                 if _ade20k_category_for_object(obj_meta, person_object_ids) == "person":
                     char_mask_1hw = torch.maximum(char_mask_1hw, obj_masks[idx:idx + 1].unsqueeze(1).to(device=device, dtype=torch.float32))
+                else:
+                    visible_prop_hw |= (obj_masks[idx].to(device=device) > 0.5)
         elif any(_ade20k_category_for_object(o, person_object_ids) == "person" for o in objects):
             char_mask_1hw = alpha_b1hw[:1]
+        else:
+            visible_prop_hw = alpha_b1hw[0, 0] > 0.5
 
         char_b1hw = char_mask_1hw.expand(b, -1, -1, -1)
         dilated_char = F.max_pool2d(char_b1hw, kernel_size=5, stride=1, padding=2)
@@ -1682,10 +1710,9 @@ class Poser3DControlPreprocessor(io.ComfyNode):
                                     draw.line((ank[0], ank[1], fp[0], fp[1]), fill=col, width=limb_r)
                                 draw.ellipse((fp[0] - limb_r, fp[1] - limb_r, fp[0] + limb_r, fp[1] + limb_r), fill=col)
                 foot_tensor = torch.from_numpy(np.array(pil_img).astype(np.float32) / 255.0).to(device=device)
-                # Clip any foot pixels covered by foreground non-character props
-                fg_prop = prop_only_b1hw[0, 0] > 0.5
-                if fg_prop.any():
-                    foot_tensor = torch.where(fg_prop.unsqueeze(-1), shaped_openpose[0], foot_tensor)
+                # Clip any foot pixels covered by Z-buffered foreground non-character props
+                if visible_prop_hw.any():
+                    foot_tensor = torch.where(visible_prop_hw.unsqueeze(-1), shaped_openpose[0], foot_tensor)
                 shaped_openpose = foot_tensor.unsqueeze(0).expand(b, -1, -1, -1).contiguous()
 
         return io.NodeOutput(

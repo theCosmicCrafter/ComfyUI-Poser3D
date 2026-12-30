@@ -272,7 +272,36 @@
         }
     });
 
+    function ensureOptionalAdjustPanel() {
+        if (typeof document === "undefined") return;
+        if (document.getElementById("photo-depth-scale")) return;
+        const container = document.createElement("div");
+        container.id = "photo-adjust-panel";
+        container.hidden = true;
+        container.style.cssText = "position:fixed;bottom:14px;right:14px;z-index:25;background:rgba(16,18,24,0.92);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11px;color:#e5e7eb;display:none;gap:6px;flex-direction:column;min-width:190px;";
+        container.innerHTML =
+            '<div style="font-weight:600;display:flex;justify-content:space-between;align-items:center;"><span>Photo Pose Adjust</span><button type="button" id="photo-adjust-close" style="background:none;border:none;color:#9ca3af;cursor:pointer;">✕</button></div>' +
+            '<label style="display:flex;justify-content:space-between;">Depth <input type="range" id="photo-depth-scale" min="0.2" max="2.0" step="0.05" value="1"></label>' +
+            '<label style="display:flex;justify-content:space-between;">Strength <input type="range" id="photo-transfer-strength" min="0" max="1" step="0.05" value="1"></label>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+                '<label><input type="checkbox" id="photo-flip-l-arm"> L-Arm</label>' +
+                '<label><input type="checkbox" id="photo-flip-r-arm"> R-Arm</label>' +
+                '<label><input type="checkbox" id="photo-flip-l-leg"> L-Leg</label>' +
+                '<label><input type="checkbox" id="photo-flip-r-leg"> R-Leg</label>' +
+            '</div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+                '<label><input type="checkbox" id="photo-mirror-toggle"> Mirror</label>' +
+                '<button type="button" id="photo-keep-bg-btn" style="padding:2px 6px;font-size:10px;">Keep BG</button>' +
+            '</div>';
+        document.body.appendChild(container);
+        container.querySelector("#photo-adjust-close")?.addEventListener("click", () => {
+            container.hidden = true;
+            container.style.display = "none";
+        });
+    }
+
     function bindOptionalAdjustPanel() {
+        ensureOptionalAdjustPanel();
         const flipBindings = [
             ["photo-flip-l-arm", "leftArm"],
             ["photo-flip-r-arm", "rightArm"],

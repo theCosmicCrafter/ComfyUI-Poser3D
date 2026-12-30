@@ -30,6 +30,13 @@
         const schema = typeof data.schema === "string" ? data.schema : "";
 
         if (schema.startsWith("poser3d-scene/")) {
+            if (schema !== "poser3d-scene/v1") {
+                return { ok: false, reason: "unsupported-scene-schema", kind: "scene", schema };
+            }
+            if (typeof beginSceneRestore === "function") {
+                beginSceneRestore(data);
+                return { ok: true, kind: "scene", schema, async: true };
+            }
             if (typeof restoreSceneState !== "function") {
                 return { ok: false, reason: "missing-handler", kind: "scene", schema };
             }
@@ -56,8 +63,13 @@
                     return { ok: false, kind: "hand", schema, reason: handRes.reason || "invalid-hand", result: handRes };
                 }
             }
-            if (typeof presetsApi?.saveCustomHand === "function" && (data.name || handRes?.name)) {
-                presetsApi.saveCustomHand(data.name || handRes.name, handRes?.preset || data.preset || handRes?.hand || data.hand || data);
+            const handName = handRes?.name || data.name;
+            if (typeof presetsApi?.saveCustomHand === "function" && handName) {
+                const saveRes = presetsApi.saveCustomHand(handName, handRes?.preset || data.preset || handRes?.hand || data.hand || data);
+                if (saveRes && saveRes.ok === false) {
+                    return { ok: false, kind: "hand", schema, reason: "save-failed", error: saveRes.error, result: saveRes };
+                }
+                window.SkeletonRig?.refreshHandPresets?.();
             }
             return { ok: true, kind: "hand", schema, result: handRes || data };
         }
@@ -187,6 +199,21 @@
         }, { passive: false });
 
         return true;
+    }
+
+    function bindAllNumericInputs() {
+        if (typeof document === "undefined") return;
+        document.querySelectorAll('input[type="number"]').forEach((input) => {
+            attachNumericScrub(input);
+        });
+    }
+
+    if (typeof document !== "undefined") {
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", bindAllNumericInputs, { once: true });
+        } else {
+            bindAllNumericInputs();
+        }
     }
 
     window.Poser3DSmartImport = {
