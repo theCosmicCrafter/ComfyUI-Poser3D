@@ -367,6 +367,7 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn("poser3d:popout_ready", app_js)
         self.assertIn("poser3d:popout_handoff", app_js)
         self.assertIn("poser3d:popout_sent", app_js)
+        self.assertIn("poser3d_popout_session_", app_js)
         self.assertIn("poser3d:trigger_queue", app_js)
         self.assertIn("poser3d:trigger_queue", ext_js)
         self.assertNotIn('new BroadcastChannel("poser3d-window-sync")', ext_js)

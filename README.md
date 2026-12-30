@@ -68,7 +68,7 @@
 6. Open a template from **ComfyUI → Browse Templates → Extensions → Poser3D** (or drag any JSON from `example_workflows/` into ComfyUI), or wire the outputs manually as described below.
 7. Press **Send + Run**. Auto-sync normally keeps the node current; **Send to node** is the manual commit fallback.
 
-> **Full-Screen Separate Browser Window:** Click **Pop Out ↗** in the top-left of the 3D Poser editor (or open `http://127.0.0.1:8188/poser3d_ui/index.html` in its own browser window/tab) to pose on a full-size canvas, then click **Send to node** or **Send + Run** to push your scene and queue ComfyUI straight back from that window.
+> **Full-Screen Separate Browser Window:** Click **Pop Out ↗** in the top-left of the 3D Poser editor to pose on a full-size canvas with one-click **Send to node** / **Send + Run** back to ComfyUI (or open `http://127.0.0.1:8188/poser3d_ui/index.html` directly to send to ComfyUI's backend, then click **Queue Prompt** in ComfyUI).
 
 The editor shows a five-step quick-start overlay on first use. Reopen it any time with the **Quick start** button.
 

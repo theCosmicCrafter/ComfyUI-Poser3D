@@ -1776,6 +1776,7 @@ const IS_POPOUT_WINDOW = (() => {
 const poser3dSyncChannel = typeof BroadcastChannel === "function"
     ? new BroadcastChannel("poser3d-window-sync")
     : null;
+const popoutSessionStorageKey = (nid) => "poser3d_popout_session_" + (nid || "default");
 let linkedPopoutWindow = null;
 let linkedPopoutSessionId = "";
 let pendingPopoutHandoffScene = null;
@@ -1822,6 +1823,13 @@ let pendingPopoutHandoffScene = null;
             setTimeout(requestHandoff, 450);
         }
     } else if (btnPopout) {
+        ensureNodeId().then((nid) => {
+            if (!linkedPopoutSessionId) {
+                try {
+                    linkedPopoutSessionId = sessionStorage.getItem(popoutSessionStorageKey(nid)) || "";
+                } catch { /* storage disabled */ }
+            }
+        });
         btnPopout.addEventListener("click", async () => {
             if (linkedPopoutWindow && !linkedPopoutWindow.closed) {
                 linkedPopoutWindow.focus();
@@ -1829,6 +1837,9 @@ let pendingPopoutHandoffScene = null;
             }
             const nid = await ensureNodeId();
             linkedPopoutSessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            try {
+                sessionStorage.setItem(popoutSessionStorageKey(nid), linkedPopoutSessionId);
+            } catch { /* storage disabled */ }
             pendingPopoutHandoffScene = typeof buildSceneMetadata === "function"
                 ? buildSceneMetadata(nid, { includePortableAssets: true })
                 : null;
@@ -1853,12 +1864,17 @@ let pendingPopoutHandoffScene = null;
         }
         if (!IS_POPOUT_WINDOW && linkedPopoutSessionId && msg.session_id === linkedPopoutSessionId) {
             if (msg.type === "poser3d:popout_ready") {
-                if (pendingPopoutHandoffScene) {
+                const handoffScene = pendingPopoutHandoffScene || (
+                    typeof buildSceneMetadata === "function"
+                        ? buildSceneMetadata(POSER3D_NODE_ID, { includePortableAssets: true })
+                        : null
+                );
+                if (handoffScene) {
                     const reply = {
                         type: "poser3d:popout_handoff",
                         sender_id: POSER3D_WINDOW_ID,
                         session_id: linkedPopoutSessionId,
-                        scene: pendingPopoutHandoffScene
+                        scene: handoffScene
                     };
                     poser3dSyncChannel?.postMessage(reply);
                     try {
@@ -1870,6 +1886,9 @@ let pendingPopoutHandoffScene = null;
             if (msg.type === "poser3d:popout_sent") {
                 sceneDirtySinceLastSync = false;
                 autoSyncQueued = false;
+                if (msg.scene) {
+                    pendingPopoutHandoffScene = msg.scene;
+                }
                 if (msg.scene && window.parent && window.parent !== window) {
                     window.parent.postMessage({ type: "poser3d:scene_state", scene: msg.scene }, "*");
                 }

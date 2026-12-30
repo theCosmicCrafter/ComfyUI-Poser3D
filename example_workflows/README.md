@@ -2,7 +2,7 @@
 
 Open any of these directly inside ComfyUI via **Workflow → Browse Templates → Extensions → Poser3D**, or drag and drop any `.json` file from `example_workflows/` onto the canvas.
 
-> **Full-Screen Separate Browser Window Tip:** Click **Pop Out ↗** in the top-left of the **3D Poser** editor (or open `/poser3d_ui/index.html` in its own browser window) to pose full-screen, then click **Send** or **Send + Run** to push your scene straight back to ComfyUI.
+> **Full-Screen Separate Browser Window Tip:** Click **Pop Out ↗** in the top-left of the **3D Poser** editor to pose full-screen with one-click **Send** / **Send + Run** back to ComfyUI (or open `/poser3d_ui/index.html` directly to send to ComfyUI's backend, then click **Queue Prompt** in ComfyUI).
 
 > **Halo-free edge control tip:** When chaining edge guidance alongside `OpenPose` and `Shaped Depth`, prefer `soft_edge_image` from **3D Poser | Control Preprocessor** (`strength 0.35–0.45`, `end_percent <= 0.65`) rather than feeding raw binary `edge_control_image` past 50% of sampling, which can bake a bright outline around character silhouettes.
 
