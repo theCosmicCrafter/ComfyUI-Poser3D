@@ -1,5 +1,9 @@
 # 3D Poser example workflows
 
+Open any of these directly inside ComfyUI via **Workflow → Browse Templates → Extensions → Poser3D**, or drag and drop any `.json` file from `example_workflows/` onto the canvas.
+
+> **Halo-free edge control tip:** When chaining edge guidance alongside `OpenPose` and `Shaped Depth`, prefer `soft_edge_image` from **3D Poser | Control Preprocessor** (`strength 0.35–0.45`, `end_percent <= 0.65`) rather than feeding raw binary `edge_control_image` past 50% of sampling, which can bake a bright outline around character silhouettes.
+
 ## Validation
 
 The main **3D Poser** node intentionally stays compact so the embedded preview remains large. It emits the composed pose/background, metadata, dimensions, prompt hint, and one in-memory `control_pack`. Add **3D Poser | Control Pack Expander** only when a graph needs OpenPose/depth/normal/shaded-mesh images, object masks, keypoints, or control-pack JSON.

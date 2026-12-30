@@ -1,15 +1,15 @@
 {
-  "id": "02ccd2fa-7414-4593-9d7d-932e7b23ea5c",
+  "id": "7d2a2235-c391-494d-8616-e24aafad4360",
   "revision": 0,
-  "last_node_id": 16,
-  "last_link_id": 21,
+  "last_node_id": 15,
+  "last_link_id": 20,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -37,7 +37,9 @@
           "localized_name": "pose_image",
           "name": "pose_image",
           "type": "IMAGE",
-          "links": null
+          "links": [
+            10
+          ]
         },
         {
           "localized_name": "background_image",
@@ -56,7 +58,7 @@
           "name": "prompt_hint",
           "type": "STRING",
           "links": [
-            10
+            5
           ]
         },
         {
@@ -64,7 +66,8 @@
           "name": "width",
           "type": "INT",
           "links": [
-            2
+            2,
+            11
           ]
         },
         {
@@ -72,7 +75,8 @@
           "name": "height",
           "type": "INT",
           "links": [
-            3
+            3,
+            12
           ]
         },
         {
@@ -80,8 +84,7 @@
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
           "links": [
-            21,
-            22
+            20
           ]
         }
       ],
@@ -98,12 +101,12 @@
       "id": 2,
       "type": "UNETLoader",
       "pos": [
-        18,
-        918
+        800,
+        20
       ],
       "size": [
-        270,
-        82
+        280,
+        120
       ],
       "flags": {},
       "order": 1,
@@ -141,32 +144,32 @@
           ]
         }
       ],
-      "title": "Krea 2 Turbo model",
+      "title": "Ming Image Design model",
       "widgets_values": [
-        "Krea 2\\krea2_turbo_fp8_scaled.safetensors",
+        "MingImage\\ming_image_0.2_design_int8_convrot.safetensors",
         "default"
       ],
       "widgets_values_named": {
-        "unet_name": "Krea 2\\krea2_turbo_fp8_scaled.safetensors",
+        "unet_name": "MingImage\\ming_image_0.2_design_int8_convrot.safetensors",
         "weight_dtype": "default"
       }
     },
     {
       "id": 3,
-      "type": "Poser3DPoseControlLoader",
+      "type": "ModelSamplingFlux",
       "pos": [
-        396,
-        918
+        1264.0,
+        20
       ],
       "size": [
-        280.4439453125,
-        82
+        280,
+        130.0
       ],
       "flags": {},
       "order": 7,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "Poser3DPoseControlLoader"
+        "Node name for S&R": "ModelSamplingFlux"
       },
       "inputs": [
         {
@@ -176,104 +179,79 @@
           "link": 1
         },
         {
-          "localized_name": "lora_name",
-          "name": "lora_name",
-          "type": "COMBO",
+          "localized_name": "max_shift",
+          "name": "max_shift",
+          "type": "FLOAT",
           "widget": {
-            "name": "lora_name"
+            "name": "max_shift"
           },
           "link": null
         },
         {
-          "localized_name": "strength",
-          "name": "strength",
+          "localized_name": "base_shift",
+          "name": "base_shift",
           "type": "FLOAT",
           "widget": {
-            "name": "strength"
+            "name": "base_shift"
           },
           "link": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 2
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 3
         }
       ],
       "outputs": [
         {
-          "localized_name": "model",
-          "name": "model",
+          "localized_name": "MODEL",
+          "name": "MODEL",
           "type": "MODEL",
           "links": [
-            7
+            13
           ]
         }
       ],
-      "title": "3D Poser pose-control loader",
+      "title": "Ming flux-style sampling",
       "widgets_values": [
-        "krea2-pose-control\\krea2-pose-control-mix025.safetensors",
-        1
+        1.15,
+        0.5,
+        1024,
+        1024
       ],
       "widgets_values_named": {
-        "lora_name": "krea2-pose-control\\krea2-pose-control-mix025.safetensors",
-        "strength": 1
+        "max_shift": 1.15,
+        "base_shift": 0.5,
+        "width": 1024,
+        "height": 1024
       }
     },
     {
       "id": 4,
-      "type": "VAELoader",
+      "type": "CLIPLoader",
       "pos": [
-        18,
-        1080
+        800,
+        486.0
       ],
       "size": [
-        270,
-        58
+        280,
+        120
       ],
       "flags": {},
       "order": 2,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "VAELoader"
-      },
-      "inputs": [
-        {
-          "localized_name": "vae_name",
-          "name": "vae_name",
-          "type": "COMBO",
-          "widget": {
-            "name": "vae_name"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "VAE",
-          "name": "VAE",
-          "type": "VAE",
-          "links": [
-            5,
-            19
-          ]
-        }
-      ],
-      "title": "Krea/Qwen VAE",
-      "widgets_values": [
-        "qwen_image_vae.safetensors"
-      ],
-      "widgets_values_named": {
-        "vae_name": "qwen_image_vae.safetensors"
-      }
-    },
-    {
-      "id": 5,
-      "type": "CLIPLoader",
-      "pos": [
-        18,
-        1206
-      ],
-      "size": [
-        270,
-        106
-      ],
-      "flags": {},
-      "order": 3,
       "mode": 0,
       "properties": {
         "Node name for S&R": "CLIPLoader"
@@ -314,319 +292,128 @@
           "name": "CLIP",
           "type": "CLIP",
           "links": [
-            11,
-            12
+            6,
+            7
           ]
         }
       ],
-      "title": "Krea 2 text encoder",
+      "title": "Ming text encoder",
       "widgets_values": [
-        "Huihui-Qwen3-VL-4B-Instruct-abliterated.safetensors",
-        "krea2",
+        "MingImage\\ming_image_0.2_ling_mini_2.0_w4a8.safetensors",
+        "qwen_image",
         "default"
       ],
       "widgets_values_named": {
-        "clip_name": "Huihui-Qwen3-VL-4B-Instruct-abliterated.safetensors",
-        "type": "krea2",
+        "clip_name": "MingImage\\ming_image_0.2_ling_mini_2.0_w4a8.safetensors",
+        "type": "qwen_image",
         "device": "default"
       }
     },
     {
-      "id": 6,
-      "type": "EmptySD3LatentImage",
+      "id": 5,
+      "type": "VAELoader",
       "pos": [
-        756,
-        648
+        800,
+        654.0
       ],
       "size": [
-        270,
-        106
+        280,
+        120
       ],
       "flags": {},
-      "order": 6,
+      "order": 3,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "EmptySD3LatentImage"
+        "Node name for S&R": "VAELoader"
       },
       "inputs": [
         {
-          "localized_name": "width",
-          "name": "width",
-          "type": "INT",
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
           "widget": {
-            "name": "width"
-          },
-          "link": 2
-        },
-        {
-          "localized_name": "height",
-          "name": "height",
-          "type": "INT",
-          "widget": {
-            "name": "height"
-          },
-          "link": 3
-        },
-        {
-          "localized_name": "batch_size",
-          "name": "batch_size",
-          "type": "INT",
-          "widget": {
-            "name": "batch_size"
+            "name": "vae_name"
           },
           "link": null
         }
       ],
       "outputs": [
         {
-          "localized_name": "LATENT",
-          "name": "LATENT",
-          "type": "LATENT",
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
           "links": [
-            6,
-            17
+            9,
+            18
           ]
         }
       ],
-      "title": "Pose-sized latent",
+      "title": "Ming VAE",
       "widgets_values": [
-        1024,
-        1024,
-        1
+        "MingImage\\ming_image_vae_bf16.safetensors"
       ],
       "widgets_values_named": {
-        "width": 1024,
-        "height": 1024,
-        "batch_size": 1
+        "vae_name": "MingImage\\ming_image_vae_bf16.safetensors"
       }
     },
     {
-      "id": 7,
-      "type": "Poser3DPoseControlEncode",
+      "id": 6,
+      "type": "TextEncodeMingImageEdit",
       "pos": [
-        756,
-        396
+        1728.0,
+        20
       ],
       "size": [
-        320.05078125,
-        242
+        400.0,
+        200.0
       ],
       "flags": {},
       "order": 10,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "Poser3DPoseControlEncode"
+        "Node name for S&R": "TextEncodeMingImageEdit"
       },
       "inputs": [
-        {
-          "localized_name": "control_image",
-          "name": "control_image",
-          "type": "IMAGE",
-          "link": 4
-        },
-        {
-          "localized_name": "vae",
-          "name": "vae",
-          "type": "VAE",
-          "link": 5
-        },
-        {
-          "localized_name": "resize",
-          "name": "resize",
-          "type": "COMBO",
-          "widget": {
-            "name": "resize"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "upscale_method",
-          "name": "upscale_method",
-          "type": "COMBO",
-          "widget": {
-            "name": "upscale_method"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "crop",
-          "name": "crop",
-          "type": "COMBO",
-          "widget": {
-            "name": "crop"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "channel_mode",
-          "name": "channel_mode",
-          "type": "COMBO",
-          "widget": {
-            "name": "channel_mode"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "normalize",
-          "name": "normalize",
-          "type": "COMBO",
-          "widget": {
-            "name": "normalize"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "invert",
-          "name": "invert",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "invert"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "batch_mode",
-          "name": "batch_mode",
-          "type": "COMBO",
-          "widget": {
-            "name": "batch_mode"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "latent",
-          "name": "latent",
-          "shape": 7,
-          "type": "LATENT",
-          "link": 6
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "control_latent",
-          "name": "control_latent",
-          "type": "LATENT",
-          "links": [
-            8
-          ]
-        },
-        {
-          "localized_name": "encoded_control_image",
-          "name": "encoded_control_image",
-          "type": "IMAGE",
-          "links": null
-        }
-      ],
-      "title": "Encode exact 3D pose control",
-      "widgets_values": [
-        "match_latent_size",
-        "lanczos",
-        "center",
-        "rgb",
-        "none",
-        false,
-        "independent_images"
-      ],
-      "widgets_values_named": {
-        "resize": "match_latent_size",
-        "upscale_method": "lanczos",
-        "crop": "center",
-        "channel_mode": "rgb",
-        "normalize": "none",
-        "invert": false,
-        "batch_mode": "independent_images"
-      }
-    },
-    {
-      "id": 8,
-      "type": "Poser3DPoseControlApply",
-      "pos": [
-        1134,
-        396
-      ],
-      "size": [
-        173.3443359375,
-        46
-      ],
-      "flags": {},
-      "order": 12,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "Poser3DPoseControlApply"
-      },
-      "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 7
-        },
-        {
-          "localized_name": "control_latent",
-          "name": "control_latent",
-          "type": "LATENT",
-          "link": 8
-        },
-        {
-          "localized_name": "control_strength",
-          "name": "control_strength",
-          "type": "FLOAT",
-          "widget": {
-            "name": "control_strength"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "links": [
-            14
-          ]
-        }
-      ],
-      "title": "Apply 3D Poser pose control",
-      "widgets_values": [
-        1.0
-      ],
-      "widgets_values_named": {
-        "control_strength": 1.0
-      }
-    },
-    {
-      "id": 9,
-      "type": "CLIPTextEncode",
-      "pos": [
-        1170,
-        756
-      ],
-      "size": [
-        400,
-        200
-      ],
-      "flags": {},
-      "order": 11,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "CLIPTextEncode"
-      },
-      "inputs": [
-        {
-          "localized_name": "text",
-          "name": "text",
-          "type": "STRING",
-          "widget": {
-            "name": "text"
-          },
-          "link": 13
-        },
         {
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 11
+          "link": 6
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 8
+        },
+        {
+          "name": "images",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "localized_name": "image_1",
+          "name": "images.image_1",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 10
+        },
+        {
+          "localized_name": "image_2",
+          "name": "images.image_2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": 9
         }
       ],
       "outputs": [
@@ -635,28 +422,28 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            15
+            14
           ]
         }
       ],
-      "title": "Positive conditioning",
+      "title": "Ming positive + pose reference",
       "widgets_values": [
         ""
       ],
       "widgets_values_named": {
-        "text": ""
+        "prompt": ""
       }
     },
     {
-      "id": 10,
+      "id": 7,
       "type": "CLIPTextEncode",
       "pos": [
-        1170,
-        936
+        1264.0,
+        198.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        220
       ],
       "flags": {},
       "order": 8,
@@ -678,7 +465,7 @@
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 12
+          "link": 7
         }
       ],
       "outputs": [
@@ -687,7 +474,7 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            16
+            15
           ]
         }
       ],
@@ -700,15 +487,15 @@
       }
     },
     {
-      "id": 11,
+      "id": 8,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        468,
-        702
+        800,
+        822.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
       "order": 4,
@@ -733,7 +520,7 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            9
+            4
           ]
         }
       ],
@@ -746,15 +533,15 @@
       }
     },
     {
-      "id": 12,
+      "id": 9,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        702
+        1264.0,
+        466.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
       "order": 9,
@@ -770,7 +557,7 @@
           "widget": {
             "name": "string_a"
           },
-          "link": 9
+          "link": 4
         },
         {
           "localized_name": "string_b",
@@ -779,7 +566,7 @@
           "widget": {
             "name": "string_b"
           },
-          "link": 10
+          "link": 5
         },
         {
           "localized_name": "delimiter",
@@ -797,7 +584,7 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            13
+            8
           ]
         }
       ],
@@ -814,18 +601,86 @@
       }
     },
     {
-      "id": 13,
-      "type": "KSampler",
+      "id": 10,
+      "type": "EmptyLatentImage",
       "pos": [
-        1512,
-        576
+        800,
+        1070.0
       ],
       "size": [
-        270,
-        262
+        280,
+        120
       ],
       "flags": {},
-      "order": 13,
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 11
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 12
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            16
+          ]
+        }
+      ],
+      "title": "Pose-sized latent",
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ],
+      "widgets_values_named": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    {
+      "id": 11,
+      "type": "KSampler",
+      "pos": [
+        2192.0,
+        20
+      ],
+      "size": [
+        340,
+        262.0
+      ],
+      "flags": {},
+      "order": 11,
       "mode": 0,
       "properties": {
         "Node name for S&R": "KSampler"
@@ -835,7 +690,7 @@
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 14
+          "link": 13
         },
         {
           "localized_name": "seed",
@@ -886,19 +741,19 @@
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 15
+          "link": 14
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 16
+          "link": 15
         },
         {
           "localized_name": "latent_image",
           "name": "latent_image",
           "type": "LATENT",
-          "link": 17
+          "link": 16
         },
         {
           "localized_name": "denoise",
@@ -916,15 +771,15 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            18
+            17
           ]
         }
       ],
-      "title": "Krea 2 sampler",
+      "title": "Ming sampler",
       "widgets_values": [
         123456789,
         "randomize",
-        8,
+        12,
         1,
         "euler",
         "simple",
@@ -933,7 +788,7 @@
       "widgets_values_named": {
         "seed": 123456789,
         "control_after_generate": "randomize",
-        "steps": 8,
+        "steps": 12,
         "cfg": 1,
         "sampler_name": "euler",
         "scheduler": "simple",
@@ -941,18 +796,18 @@
       }
     },
     {
-      "id": 14,
+      "id": 12,
       "type": "VAEDecode",
       "pos": [
-        1854,
-        576
+        2596.0,
+        20
       ],
       "size": [
-        140,
-        46
+        280,
+        120
       ],
       "flags": {},
-      "order": 14,
+      "order": 12,
       "mode": 0,
       "properties": {
         "Node name for S&R": "VAEDecode"
@@ -962,13 +817,13 @@
           "localized_name": "samples",
           "name": "samples",
           "type": "LATENT",
-          "link": 18
+          "link": 17
         },
         {
           "localized_name": "vae",
           "name": "vae",
           "type": "VAE",
-          "link": 19
+          "link": 18
         }
       ],
       "outputs": [
@@ -977,21 +832,21 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            20
+            19
           ]
         }
       ]
     },
     {
-      "id": 15,
+      "id": 13,
       "type": "SaveImage",
       "pos": [
-        2088,
-        576
+        2940.0,
+        20
       ],
       "size": [
-        270,
-        58
+        270.0,
+        240
       ],
       "flags": {},
       "order": 5,
@@ -1002,7 +857,7 @@
           "localized_name": "images",
           "name": "images",
           "type": "IMAGE",
-          "link": 20
+          "link": 19
         },
         {
           "localized_name": "filename_prefix",
@@ -1023,22 +878,22 @@
         }
       ],
       "widgets_values": [
-        "3DPoser/krea2_native_pose"
+        "3DPoser/ming_reference"
       ],
       "widgets_values_named": {
-        "filename_prefix": "3DPoser/krea2_native_pose"
+        "filename_prefix": "3DPoser/ming_reference"
       }
     },
     {
-      "id": 16,
+      "id": 14,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        778,
-        38
+        800,
+        188
       ],
       "size": [
-        300,
-        250
+        340,
+        250.0
       ],
       "flags": {},
       "order": 1,
@@ -1051,7 +906,7 @@
           "localized_name": "control_pack",
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
-          "link": 21
+          "link": 20
         }
       ],
       "outputs": [
@@ -1112,49 +967,28 @@
       ]
     },
     {
-      "id": 17,
-      "type": "Poser3DKreaPoseRenderer",
+      "id": 15,
+      "type": "Note",
       "pos": [
-        1120,
-        42
+        20,
+        890
       ],
       "size": [
-        300,
-        104
+        720,
+        230
       ],
       "flags": {},
-      "order": 1,
+      "order": 0,
       "mode": 0,
+      "inputs": [],
+      "outputs": [],
       "properties": {
-        "Node name for S&R": "Poser3DKreaPoseRenderer"
+        "text": ""
       },
-      "inputs": [
-        {
-          "localized_name": "control_pack",
-          "name": "control_pack",
-          "type": "POSER3D_CONTROL_PACK",
-          "link": 22
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "krea_pose_image",
-          "name": "krea_pose_image",
-          "type": "IMAGE",
-          "links": [
-            4
-          ]
-        },
-        {
-          "localized_name": "pose_keypoints_json",
-          "name": "pose_keypoints_json",
-          "type": "STRING",
-          "links": null
-        }
-      ],
-      "title": "Render exact Krea pose",
-      "widgets_values": [],
-      "widgets_values_named": {}
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — MING IMAGE REFERENCE GUIDANCE\n\n1. Pose your scene in 3D Poser and press Send + Run.\n2. Uses pose_image as image_1 reference in TextEncodeMingImageEdit."
+      ]
     }
   ],
   "links": [
@@ -1170,167 +1004,151 @@
       2,
       1,
       4,
-      6,
-      0,
+      3,
+      3,
       "INT"
     ],
     [
       3,
       1,
       5,
-      6,
-      1,
+      3,
+      4,
       "INT"
     ],
     [
       4,
-      17,
+      8,
+      0,
+      9,
+      0,
+      "STRING"
+    ],
+    [
+      5,
+      1,
+      3,
+      9,
+      1,
+      "STRING"
+    ],
+    [
+      7,
+      4,
       0,
       7,
+      1,
+      "CLIP"
+    ],
+    [
+      6,
+      4,
       0,
+      6,
+      0,
+      "CLIP"
+    ],
+    [
+      8,
+      9,
+      0,
+      6,
+      1,
+      "STRING"
+    ],
+    [
+      10,
+      1,
+      0,
+      6,
+      3,
       "IMAGE"
     ],
     [
+      9,
       5,
-      4,
       0,
-      7,
-      1,
+      6,
+      5,
       "VAE"
     ],
     [
-      6,
-      6,
-      0,
-      7,
-      9,
-      "LATENT"
-    ],
-    [
-      7,
-      3,
-      0,
-      8,
-      0,
-      "MODEL"
-    ],
-    [
-      8,
-      7,
-      0,
-      8,
-      1,
-      "LATENT"
-    ],
-    [
-      9,
       11,
+      1,
+      4,
+      10,
       0,
-      12,
-      0,
-      "STRING"
+      "INT"
     ],
     [
+      12,
+      1,
+      5,
       10,
       1,
-      3,
-      12,
-      1,
-      "STRING"
-    ],
-    [
-      11,
-      5,
-      0,
-      9,
-      1,
-      "CLIP"
-    ],
-    [
-      12,
-      5,
-      0,
-      10,
-      1,
-      "CLIP"
+      "INT"
     ],
     [
       13,
-      12,
+      3,
       0,
-      9,
+      11,
       0,
-      "STRING"
+      "MODEL"
     ],
     [
       14,
-      8,
+      6,
       0,
-      13,
-      0,
-      "MODEL"
+      11,
+      6,
+      "CONDITIONING"
     ],
     [
       15,
-      9,
+      7,
       0,
-      13,
-      6,
+      11,
+      7,
       "CONDITIONING"
     ],
     [
       16,
       10,
       0,
-      13,
-      7,
-      "CONDITIONING"
+      11,
+      8,
+      "LATENT"
     ],
     [
       17,
-      6,
+      11,
       0,
-      13,
-      8,
+      12,
+      0,
       "LATENT"
     ],
     [
       18,
-      13,
+      5,
       0,
-      14,
-      0,
-      "LATENT"
-    ],
-    [
-      19,
-      4,
-      0,
-      14,
+      12,
       1,
       "VAE"
     ],
     [
-      20,
-      14,
+      19,
+      12,
       0,
-      15,
+      13,
       0,
       "IMAGE"
     ],
     [
-      21,
+      20,
       1,
       6,
-      16,
-      0,
-      "POSER3D_CONTROL_PACK"
-    ],
-    [
-      22,
-      1,
-      6,
-      17,
+      14,
       0,
       "POSER3D_CONTROL_PACK"
     ]

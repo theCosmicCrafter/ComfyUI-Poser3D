@@ -1,15 +1,15 @@
 {
   "id": "5a3b7c9d-1234-4e5f-8a90-abcdef123456",
   "revision": 0,
-  "last_node_id": 9,
+  "last_node_id": 10,
   "last_link_id": 4,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -90,12 +90,12 @@
       "id": 2,
       "type": "Poser3DSequenceBatch",
       "pos": [
-        792,
-        18
+        800,
+        20
       ],
       "size": [
-        340,
-        220
+        340.0,
+        220.0
       ],
       "flags": {},
       "order": 1,
@@ -203,12 +203,12 @@
       "id": 3,
       "type": "PreviewImage",
       "pos": [
-        1180,
-        18
+        1204.0,
+        20
       ],
       "size": [
-        220,
-        240
+        240,
+        240.0
       ],
       "flags": {},
       "order": 5,
@@ -238,12 +238,12 @@
       "id": 4,
       "type": "Poser3DSequenceBatch",
       "pos": [
-        792,
-        290
+        800,
+        288.0
       ],
       "size": [
-        340,
-        220
+        340.0,
+        220.0
       ],
       "flags": {},
       "order": 2,
@@ -351,12 +351,12 @@
       "id": 5,
       "type": "PreviewImage",
       "pos": [
-        1180,
-        290
+        1204.0,
+        308.0
       ],
       "size": [
-        220,
-        240
+        240,
+        240.0
       ],
       "flags": {},
       "order": 6,
@@ -386,12 +386,12 @@
       "id": 6,
       "type": "Poser3DSequenceBatch",
       "pos": [
-        792,
-        562
+        800,
+        556.0
       ],
       "size": [
-        340,
-        220
+        340.0,
+        220.0
       ],
       "flags": {},
       "order": 3,
@@ -499,12 +499,12 @@
       "id": 7,
       "type": "PreviewImage",
       "pos": [
-        1180,
-        562
+        1204.0,
+        596.0
       ],
       "size": [
-        220,
-        240
+        240,
+        240.0
       ],
       "flags": {},
       "order": 7,
@@ -534,12 +534,12 @@
       "id": 8,
       "type": "Poser3DSequenceBatch",
       "pos": [
-        792,
-        834
+        800,
+        824.0
       ],
       "size": [
-        340,
-        220
+        340.0,
+        220.0
       ],
       "flags": {},
       "order": 4,
@@ -647,12 +647,12 @@
       "id": 9,
       "type": "PreviewImage",
       "pos": [
-        1180,
-        834
+        1204.0,
+        884.0
       ],
       "size": [
-        220,
-        240
+        240,
+        240.0
       ],
       "flags": {},
       "order": 8,
@@ -676,6 +676,30 @@
           "type": "IMAGE",
           "links": null
         }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — VIDEO SEQUENCE & 3D OPTICAL FLOW INSPECTOR\n\n1. Open the Timeline in 3D Poser, pick a Motion/Camera Preset (or add 2+ keyframes), enable optical_flow, and click Export Sequence.\n2. Queue to inspect OpenPose, Depth, and dense 3D WebGL Middlebury HSV Optical Flow batches.\n3. Normal preview is bypassed (mode 4) by default — unbypass it if you also checked Normal in Timeline."
       ]
     }
   ],

@@ -1,15 +1,15 @@
 {
   "id": "9c2e8a71-3d11-4b5a-9e04-7a6b5c4d3e21",
   "revision": 0,
-  "last_node_id": 15,
+  "last_node_id": 16,
   "last_link_id": 18,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -93,12 +93,12 @@
       "id": 2,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        792,
-        18
+        800,
+        20
       ],
       "size": [
-        340,
-        260
+        340.0,
+        260.0
       ],
       "flags": {},
       "order": 1,
@@ -183,12 +183,12 @@
       "id": 3,
       "type": "UNETLoader",
       "pos": [
-        18,
-        900
+        800,
+        328.0
       ],
       "size": [
-        320,
-        82
+        320.0,
+        120
       ],
       "flags": {},
       "order": 2,
@@ -240,12 +240,12 @@
       "id": 4,
       "type": "CLIPLoader",
       "pos": [
-        18,
-        1020
+        800,
+        496.0
       ],
       "size": [
-        320,
-        106
+        320.0,
+        120
       ],
       "flags": {},
       "order": 3,
@@ -309,12 +309,12 @@
       "id": 5,
       "type": "VAELoader",
       "pos": [
-        18,
-        1164
+        800,
+        664.0
       ],
       "size": [
-        320,
-        58
+        320.0,
+        120
       ],
       "flags": {},
       "order": 4,
@@ -355,12 +355,12 @@
       "id": 6,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        792,
-        340
+        800,
+        832.0
       ],
       "size": [
-        360,
-        160
+        360.0,
+        190
       ],
       "flags": {},
       "order": 5,
@@ -398,12 +398,12 @@
       "id": 7,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        540
+        1224.0,
+        20
       ],
       "size": [
-        360,
-        110
+        360.0,
+        120
       ],
       "flags": {},
       "order": 6,
@@ -460,12 +460,12 @@
       "id": 8,
       "type": "TextEncodeQwenImage21",
       "pos": [
-        1188,
-        18
+        1648.0,
+        20
       ],
       "size": [
-        380,
-        260
+        380.0,
+        260.0
       ],
       "flags": {},
       "order": 7,
@@ -559,12 +559,12 @@
       "id": 9,
       "type": "CFGGuider",
       "pos": [
-        1188,
-        320
+        2092.0,
+        20
       ],
       "size": [
-        280,
-        110
+        280.0,
+        120
       ],
       "flags": {},
       "order": 8,
@@ -619,12 +619,12 @@
       "id": 10,
       "type": "ManualSigmas",
       "pos": [
-        1188,
-        470
+        800,
+        1070.0
       ],
       "size": [
-        280,
-        82
+        280.0,
+        120
       ],
       "flags": {},
       "order": 9,
@@ -662,12 +662,12 @@
       "id": 11,
       "type": "RandomNoise",
       "pos": [
-        1188,
-        590
+        800,
+        1238.0
       ],
       "size": [
-        280,
-        82
+        280.0,
+        120
       ],
       "flags": {},
       "order": 10,
@@ -705,12 +705,12 @@
       "id": 12,
       "type": "KSamplerSelect",
       "pos": [
-        1188,
-        710
+        800,
+        1406.0
       ],
       "size": [
-        280,
-        58
+        280.0,
+        120
       ],
       "flags": {},
       "order": 11,
@@ -747,12 +747,12 @@
       "id": 13,
       "type": "SamplerCustomAdvanced",
       "pos": [
-        1620,
-        18
+        2436.0,
+        20
       ],
       "size": [
-        280,
-        160
+        340,
+        220
       ],
       "flags": {},
       "order": 12,
@@ -814,12 +814,12 @@
       "id": 14,
       "type": "VAEDecode",
       "pos": [
-        1620,
-        220
+        2840.0,
+        20
       ],
       "size": [
-        240,
-        60
+        280,
+        120
       ],
       "flags": {},
       "order": 13,
@@ -857,12 +857,12 @@
       "id": 15,
       "type": "SaveImage",
       "pos": [
-        1940,
-        18
+        3184.0,
+        20
       ],
       "size": [
-        320,
-        270
+        320.0,
+        270.0
       ],
       "flags": {},
       "order": 14,
@@ -890,6 +890,30 @@
       },
       "widgets_values": [
         "Poser3D/Qwen21_Turbo_Pose"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — QWEN IMAGE 2.1 TURBO POSE TRANSFER\n\n1. Pose your character(s) in 3D Poser and press Send + Run.\n2. Passes shaded_mesh_image (<image1>) through TextEncodeQwenImage21 with 8-step Turbo ManualSigmas."
       ]
     }
   ],

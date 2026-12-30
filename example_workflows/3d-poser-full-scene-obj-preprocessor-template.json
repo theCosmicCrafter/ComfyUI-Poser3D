@@ -1,15 +1,15 @@
 {
   "id": "7c8e5a2b-41d0-4f9e-9b12-3e4f5a6b7c8d",
   "revision": 0,
-  "last_node_id": 21,
+  "last_node_id": 22,
   "last_link_id": 33,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -98,12 +98,12 @@
       "id": 2,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        792,
-        18
+        800,
+        20
       ],
       "size": [
-        340,
-        260
+        340.0,
+        260.0
       ],
       "flags": {},
       "order": 1,
@@ -186,12 +186,12 @@
       "id": 3,
       "type": "UNETLoader",
       "pos": [
-        18,
-        900
+        800,
+        328.0
       ],
       "size": [
-        320,
-        82
+        320.0,
+        120
       ],
       "flags": {},
       "order": 2,
@@ -243,12 +243,12 @@
       "id": 4,
       "type": "CLIPLoader",
       "pos": [
-        18,
-        1020
+        800,
+        496.0
       ],
       "size": [
-        320,
-        106
+        320.0,
+        120
       ],
       "flags": {},
       "order": 3,
@@ -313,12 +313,12 @@
       "id": 5,
       "type": "VAELoader",
       "pos": [
-        18,
-        1164
+        800,
+        664.0
       ],
       "size": [
-        320,
-        58
+        320.0,
+        120
       ],
       "flags": {},
       "order": 4,
@@ -361,12 +361,12 @@
       "id": 6,
       "type": "ModelPatchLoader",
       "pos": [
-        378,
-        900
+        800,
+        832.0
       ],
       "size": [
-        360,
-        58
+        360.0,
+        120
       ],
       "flags": {},
       "order": 5,
@@ -409,12 +409,12 @@
       "id": 7,
       "type": "ZImageFunControlnet",
       "pos": [
-        1188,
-        18
+        1224.0,
+        20
       ],
       "size": [
-        340,
-        210
+        340.0,
+        210.0
       ],
       "flags": {},
       "order": 6,
@@ -518,12 +518,12 @@
       "id": 8,
       "type": "ZImageFunControlnet",
       "pos": [
-        1188,
-        270
+        1628.0,
+        20
       ],
       "size": [
-        340,
-        210
+        340.0,
+        210.0
       ],
       "flags": {},
       "order": 7,
@@ -627,12 +627,12 @@
       "id": 9,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        792,
-        340
+        800,
+        1000.0
       ],
       "size": [
-        340,
-        150
+        340.0,
+        190
       ],
       "flags": {},
       "order": 8,
@@ -670,12 +670,12 @@
       "id": 10,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        530
+        1224.0,
+        278.0
       ],
       "size": [
-        340,
-        110
+        340.0,
+        120
       ],
       "flags": {},
       "order": 9,
@@ -732,12 +732,12 @@
       "id": 11,
       "type": "CLIPTextEncode",
       "pos": [
-        1188,
-        520
+        1628.0,
+        278.0
       ],
       "size": [
-        340,
-        140
+        340.0,
+        220
       ],
       "flags": {},
       "order": 10,
@@ -781,12 +781,12 @@
       "id": 12,
       "type": "CLIPTextEncode",
       "pos": [
-        1188,
-        700
+        1224.0,
+        446.0
       ],
       "size": [
-        340,
-        140
+        340.0,
+        220
       ],
       "flags": {},
       "order": 11,
@@ -830,12 +830,12 @@
       "id": 13,
       "type": "EmptySD3LatentImage",
       "pos": [
-        1188,
-        880
+        800,
+        1238.0
       ],
       "size": [
-        340,
-        106
+        340.0,
+        120
       ],
       "flags": {},
       "order": 12,
@@ -892,12 +892,12 @@
       "id": 14,
       "type": "KSampler",
       "pos": [
-        1584,
-        18
+        2436.0,
+        20
       ],
       "size": [
-        320,
-        262
+        340,
+        262.0
       ],
       "flags": {},
       "order": 13,
@@ -1009,12 +1009,12 @@
       "id": 15,
       "type": "VAEDecode",
       "pos": [
-        1584,
-        320
+        2840.0,
+        20
       ],
       "size": [
-        240,
-        60
+        280,
+        120
       ],
       "flags": {},
       "order": 14,
@@ -1052,12 +1052,12 @@
       "id": 16,
       "type": "SaveImage",
       "pos": [
-        1880,
-        18
+        3184.0,
+        20
       ],
       "size": [
-        320,
-        270
+        320.0,
+        270.0
       ],
       "flags": {},
       "order": 15,
@@ -1091,12 +1091,12 @@
       "id": 17,
       "type": "Poser3DControlPreprocessor",
       "pos": [
-        780,
-        720
+        800,
+        1406.0
       ],
       "size": [
-        340,
-        270
+        340.0,
+        270.0
       ],
       "flags": {},
       "order": 16,
@@ -1177,12 +1177,12 @@
       "id": 18,
       "type": "ZImageFunControlnet",
       "pos": [
-        1560,
-        520
+        2032.0,
+        20
       ],
       "size": [
-        340,
-        210
+        340.0,
+        210.0
       ],
       "flags": {},
       "order": 17,
@@ -1252,12 +1252,12 @@
       "id": 19,
       "type": "PreviewImage",
       "pos": [
-        780,
-        1030
+        1224.0,
+        714.0
       ],
       "size": [
-        220,
-        240
+        240,
+        240.0
       ],
       "flags": {},
       "order": 25,
@@ -1287,12 +1287,12 @@
       "id": 20,
       "type": "PreviewImage",
       "pos": [
-        1020,
-        1030
+        1224.0,
+        1002.0
       ],
       "size": [
-        220,
-        240
+        240,
+        240.0
       ],
       "flags": {},
       "order": 26,
@@ -1322,12 +1322,12 @@
       "id": 21,
       "type": "PreviewImage",
       "pos": [
-        1260,
-        1030
+        1224.0,
+        1290.0
       ],
       "size": [
-        220,
-        240
+        240,
+        240.0
       ],
       "flags": {},
       "order": 28,
@@ -1351,6 +1351,30 @@
           "type": "IMAGE",
           "links": null
         }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — FULL-SCENE SHOWCASE (Z-IMAGE TURBO + CONTROL PREPROCESSOR)\n\n1. Pose 1-4 characters + built-in furniture or .obj/.glb props in 3D Poser.\n2. Edit the scene prompt (3D Poser's prompt_hint is concatenated automatically).\n3. Press Send + Run.\n\nModels (replaceable): IntoRealismZIT5.safetensors (UNET), uncensoredQwen34BLLMForZ_fp8.safetensors (lumina2 CLIP), ae.safetensors (VAE), Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2601-8steps.safetensors.\nTip: Keep soft_edge_image at 0.35-0.45 (end <= 0.65) to avoid white contour halos."
       ]
     }
   ],

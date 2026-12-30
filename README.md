@@ -63,7 +63,7 @@
 3. In the embedded editor, choose the output resolution and the number of characters.
 4. Select a character in **Scene hierarchy**, apply a pose preset, then refine joints or IK targets.
 5. Use **Move object** for placement and the **Facing / yaw** control for whole-character orientation. Use **Seated (three-quarter)** or a 45°/side facing for readable seated poses.
-6. Drag one of the workflow JSON files from `workflows/` into ComfyUI, or wire the outputs manually as described below.
+6. Open a template from **ComfyUI → Browse Templates → Extensions → Poser3D** (or drag any JSON from `example_workflows/` into ComfyUI), or wire the outputs manually as described below.
 7. Press **Send + Run**. Auto-sync normally keeps the node current; **Send to node** is the manual commit fallback.
 
 The editor shows a five-step quick-start overlay on first use. Reopen it any time with the **Quick start** button.
@@ -240,25 +240,25 @@ For shaped, diffusion-tuned controls without external ML preprocessors, wire `co
 
 ## Workflow templates
 
-See [`workflows/README.md`](workflows/README.md) for detailed notes. The most useful starting points are:
+See [`example_workflows/README.md`](example_workflows/README.md) for detailed notes (or open any template directly inside ComfyUI via **Browse Templates → Extensions → Poser3D**). The most useful starting points are:
 
 | File | Purpose |
 |---|---|
-| `workflows/3d-poser-control-pack-validation.json` | Inspect and validate every Expander & `Poser3DControlPreprocessor` output first |
-| `workflows/3d-poser-full-scene-obj-preprocessor-template.json` | Full-scene `.obj` + furniture showcase (Z-Image Turbo + `Poser3DControlPreprocessor` OpenPose/Depth/SoftEdge) |
-| `workflows/3d-poser-flux-openpose-depth-template.json` | Generic Flux union OpenPose + depth baseline |
-| `workflows/3d-poser-flux-preprocessor-suite-template.json` | Flux Union triple-control baseline driven by `Poser3DControlPreprocessor` (`OpenPose` + `Depth` + `SoftEdge` via `hed/pidi/scribble/ted`) |
-| `workflows/poser3d-krea2-fullscene-template.json` | Interactive full-scene Krea native pose-control workflow |
-| `workflows/3d-poser-krea2-native-pose-template.json` | Minimal native Krea pose-control graph |
-| `workflows/3d-poser-anima-lllite-region-template.json` | Anima shaded-mesh/3D-body adapter path |
-| `workflows/3d-poser-moss-region-depth-template.json` | MOSS native region/depth conditioning |
-| `workflows/3d-poser-flux3-klein-reference-template.json` | Flux 3 Klein reference-style composition guidance |
-| `workflows/3d-poser-ming-reference-template.json` | Ming reference/edit guidance |
-| `workflows/3d-poser-zimage-turbo-fun-controlnet-template.json` | Z-Image Turbo OpenPose + shaped depth + SoftEdge via Fun ControlNet Union 2.1 + `Poser3DControlPreprocessor` |
-| `workflows/3d-poser-zimage-framing-locked-template.json` | Z-Image Turbo framing-locked distant/wide-shot template with `Poser3DFramingMask` + `Poser3DControlPreprocessor` |
-| `workflows/3d-poser-qwen21-pose-reference-template.json` | Qwen Image 2.1 Turbo pose-reference transfer via `TextEncodeQwenImage21` |
-| `workflows/3d-poser-minimax-h3-fun-controlnet-video-template.json` | MiniMax H3 video generation driven by `Poser3DSequenceBatch` + `MiniMaxH3FunControlNetApply` |
-| `workflows/3d-poser-video-optical-flow-sequence-template.json` | Multi-pass video sequence inspection (`openpose`, `depth`, `normal`, and 3D WebGL `optical_flow`) |
+| `example_workflows/3d-poser-control-pack-validation.json` | Inspect and validate every Expander & `Poser3DControlPreprocessor` output first |
+| `example_workflows/3d-poser-full-scene-obj-preprocessor-template.json` | Full-scene `.obj` + furniture showcase (Z-Image Turbo + `Poser3DControlPreprocessor` OpenPose/Depth/SoftEdge) |
+| `example_workflows/3d-poser-flux-openpose-depth-template.json` | Generic Flux union OpenPose + depth baseline |
+| `example_workflows/3d-poser-flux-preprocessor-suite-template.json` | Flux Union triple-control baseline driven by `Poser3DControlPreprocessor` (`OpenPose` + `Depth` + `SoftEdge` via `hed/pidi/scribble/ted`) |
+| `example_workflows/poser3d-krea2-fullscene-template.json` | Interactive full-scene Krea native pose-control workflow |
+| `example_workflows/3d-poser-krea2-native-pose-template.json` | Minimal native Krea pose-control graph |
+| `example_workflows/3d-poser-anima-lllite-region-template.json` | Anima shaded-mesh/3D-body adapter path |
+| `example_workflows/3d-poser-moss-region-depth-template.json` | MOSS native region/depth conditioning |
+| `example_workflows/3d-poser-flux3-klein-reference-template.json` | Flux 3 Klein reference-style composition guidance |
+| `example_workflows/3d-poser-ming-reference-template.json` | Ming reference/edit guidance |
+| `example_workflows/3d-poser-zimage-turbo-fun-controlnet-template.json` | Z-Image Turbo OpenPose + shaped depth + SoftEdge via Fun ControlNet Union 2.1 + `Poser3DControlPreprocessor` |
+| `example_workflows/3d-poser-zimage-framing-locked-template.json` | Z-Image Turbo framing-locked distant/wide-shot template with `Poser3DFramingMask` + `Poser3DControlPreprocessor` |
+| `example_workflows/3d-poser-qwen21-pose-reference-template.json` | Qwen Image 2.1 Turbo pose-reference transfer via `TextEncodeQwenImage21` |
+| `example_workflows/3d-poser-minimax-h3-fun-controlnet-video-template.json` | MiniMax H3 video generation driven by `Poser3DSequenceBatch` + `MiniMaxH3FunControlNetApply` |
+| `example_workflows/3d-poser-video-optical-flow-sequence-template.json` | Multi-pass video sequence inspection (`openpose`, `depth`, `normal`, and 3D WebGL `optical_flow`) |
 
 The model filenames inside these templates are examples from the validation machine, not mandatory dependencies. Replace them with compatible files from your own library and check each model card for text encoder, VAE, CFG, scheduler, sampling-shift, and adapter requirements.
 
@@ -375,7 +375,7 @@ Poser3D/
 ├── frontend/           # Three.js editor, control capture, rig UI, camera/lens UI
 │   └── modules/        # Modularized history, serialization, constraints, assets, animation, bone-map UI, pose transfer
 ├── assets/characters/  # Bundled CC0 mannequin bodies
-├── workflows/          # Drag-and-drop example graphs
+├── example_workflows/  # ComfyUI Templates gallery & drag-and-drop example graphs
 ├── docs/               # Control-pack documentation and release images
 ├── tests/              # Offline regression tests
 └── tools/              # Validation and release-asset utilities

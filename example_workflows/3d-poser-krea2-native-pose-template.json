@@ -1,15 +1,15 @@
 {
-  "id": "3e51fe8e-9e6e-42b6-a2bc-ebf194bb35e2",
+  "id": "02ccd2fa-7414-4593-9d7d-932e7b23ea5c",
   "revision": 0,
-  "last_node_id": 15,
-  "last_link_id": 20,
+  "last_node_id": 18,
+  "last_link_id": 22,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -37,9 +37,7 @@
           "localized_name": "pose_image",
           "name": "pose_image",
           "type": "IMAGE",
-          "links": [
-            9
-          ]
+          "links": null
         },
         {
           "localized_name": "background_image",
@@ -58,27 +56,32 @@
           "name": "prompt_hint",
           "type": "STRING",
           "links": [
-            2
+            10
           ]
         },
         {
           "localized_name": "width",
           "name": "width",
           "type": "INT",
-          "links": null
+          "links": [
+            2
+          ]
         },
         {
           "localized_name": "height",
           "name": "height",
           "type": "INT",
-          "links": null
+          "links": [
+            3
+          ]
         },
         {
           "localized_name": "control_pack",
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
           "links": [
-            20
+            21,
+            22
           ]
         }
       ],
@@ -95,12 +98,12 @@
       "id": 2,
       "type": "UNETLoader",
       "pos": [
-        18,
-        900
+        800,
+        20
       ],
       "size": [
-        270,
-        82
+        280,
+        120
       ],
       "flags": {},
       "order": 1,
@@ -134,33 +137,143 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            10
+            1
           ]
         }
       ],
-      "title": "Flux 3 Klein model",
+      "title": "Krea 2 Turbo model",
       "widgets_values": [
-        "flux3-image-klein-int8-convrot.safetensors",
+        "Krea 2\\krea2_turbo_fp8_scaled.safetensors",
         "default"
       ],
       "widgets_values_named": {
-        "unet_name": "flux3-image-klein-int8-convrot.safetensors",
+        "unet_name": "Krea 2\\krea2_turbo_fp8_scaled.safetensors",
         "weight_dtype": "default"
       }
     },
     {
       "id": 3,
-      "type": "CLIPLoader",
+      "type": "Poser3DPoseControlLoader",
       "pos": [
-        18,
-        1026
+        1264.0,
+        20
       ],
       "size": [
-        270,
-        106
+        280.4439453125,
+        120
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DPoseControlLoader"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 1
+        },
+        {
+          "localized_name": "lora_name",
+          "name": "lora_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "strength",
+          "name": "strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "3D Poser pose-control loader",
+      "widgets_values": [
+        "krea2-pose-control\\krea2-pose-control-mix025.safetensors",
+        1
+      ],
+      "widgets_values_named": {
+        "lora_name": "krea2-pose-control\\krea2-pose-control-mix025.safetensors",
+        "strength": 1
+      }
+    },
+    {
+      "id": 4,
+      "type": "VAELoader",
+      "pos": [
+        800,
+        654.0
+      ],
+      "size": [
+        280,
+        120
       ],
       "flags": {},
       "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "inputs": [
+        {
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            5,
+            19
+          ]
+        }
+      ],
+      "title": "Krea/Qwen VAE",
+      "widgets_values": [
+        "qwen_image_vae.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "qwen_image_vae.safetensors"
+      }
+    },
+    {
+      "id": 5,
+      "type": "CLIPLoader",
+      "pos": [
+        800,
+        822.0
+      ],
+      "size": [
+        280,
+        120
+      ],
+      "flags": {},
+      "order": 3,
       "mode": 0,
       "properties": {
         "Node name for S&R": "CLIPLoader"
@@ -201,83 +314,300 @@
           "name": "CLIP",
           "type": "CLIP",
           "links": [
-            3,
-            4
+            11,
+            12
           ]
         }
       ],
-      "title": "Flux 3 text encoder",
+      "title": "Krea 2 text encoder",
       "widgets_values": [
-        "qwen3vl_4b_int8_convrot.safetensors",
-        "flux3",
+        "Huihui-Qwen3-VL-4B-Instruct-abliterated.safetensors",
+        "krea2",
         "default"
       ],
       "widgets_values_named": {
-        "clip_name": "qwen3vl_4b_int8_convrot.safetensors",
-        "type": "flux3",
+        "clip_name": "Huihui-Qwen3-VL-4B-Instruct-abliterated.safetensors",
+        "type": "krea2",
         "device": "default"
       }
     },
     {
-      "id": 4,
-      "type": "VAELoader",
+      "id": 6,
+      "type": "EmptySD3LatentImage",
       "pos": [
-        18,
-        1152
+        800,
+        1238.0
       ],
       "size": [
-        270,
-        58
+        280,
+        120
       ],
       "flags": {},
-      "order": 3,
+      "order": 6,
       "mode": 0,
       "properties": {
-        "Node name for S&R": "VAELoader"
+        "Node name for S&R": "EmptySD3LatentImage"
       },
       "inputs": [
         {
-          "localized_name": "vae_name",
-          "name": "vae_name",
-          "type": "COMBO",
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
           "widget": {
-            "name": "vae_name"
+            "name": "width"
+          },
+          "link": 2
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 3
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
           },
           "link": null
         }
       ],
       "outputs": [
         {
-          "localized_name": "VAE",
-          "name": "VAE",
-          "type": "VAE",
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
           "links": [
-            8,
-            16
+            6,
+            17
           ]
         }
       ],
-      "title": "Flux 2 VAE",
+      "title": "Pose-sized latent",
       "widgets_values": [
-        "flux2-vae.safetensors"
+        1024,
+        1024,
+        1
       ],
       "widgets_values_named": {
-        "vae_name": "flux2-vae.safetensors"
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
       }
     },
     {
-      "id": 5,
-      "type": "CLIPTextEncode",
+      "id": 7,
+      "type": "Poser3DPoseControlEncode",
       "pos": [
-        810,
-        900
+        1264.0,
+        704.0
       ],
       "size": [
-        400,
-        200
+        320.05078125,
+        242.0
       ],
       "flags": {},
-      "order": 9,
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DPoseControlEncode"
+      },
+      "inputs": [
+        {
+          "localized_name": "control_image",
+          "name": "control_image",
+          "type": "IMAGE",
+          "link": 4
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 5
+        },
+        {
+          "localized_name": "resize",
+          "name": "resize",
+          "type": "COMBO",
+          "widget": {
+            "name": "resize"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "upscale_method",
+          "name": "upscale_method",
+          "type": "COMBO",
+          "widget": {
+            "name": "upscale_method"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "crop",
+          "name": "crop",
+          "type": "COMBO",
+          "widget": {
+            "name": "crop"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "channel_mode",
+          "name": "channel_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "channel_mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "normalize",
+          "name": "normalize",
+          "type": "COMBO",
+          "widget": {
+            "name": "normalize"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "invert",
+          "name": "invert",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "invert"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_mode",
+          "name": "batch_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "batch_mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "shape": 7,
+          "type": "LATENT",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "control_latent",
+          "name": "control_latent",
+          "type": "LATENT",
+          "links": [
+            8
+          ]
+        },
+        {
+          "localized_name": "encoded_control_image",
+          "name": "encoded_control_image",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "title": "Encode exact 3D pose control",
+      "widgets_values": [
+        "match_latent_size",
+        "lanczos",
+        "center",
+        "rgb",
+        "none",
+        false,
+        "independent_images"
+      ],
+      "widgets_values_named": {
+        "resize": "match_latent_size",
+        "upscale_method": "lanczos",
+        "crop": "center",
+        "channel_mode": "rgb",
+        "normalize": "none",
+        "invert": false,
+        "batch_mode": "independent_images"
+      }
+    },
+    {
+      "id": 8,
+      "type": "Poser3DPoseControlApply",
+      "pos": [
+        1728.0,
+        288
+      ],
+      "size": [
+        280,
+        120
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DPoseControlApply"
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 7
+        },
+        {
+          "localized_name": "control_latent",
+          "name": "control_latent",
+          "type": "LATENT",
+          "link": 8
+        },
+        {
+          "localized_name": "control_strength",
+          "name": "control_strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "control_strength"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            14
+          ]
+        }
+      ],
+      "title": "Apply 3D Poser pose control",
+      "widgets_values": [
+        1.0
+      ],
+      "widgets_values_named": {
+        "control_strength": 1.0
+      }
+    },
+    {
+      "id": 9,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1728.0,
+        20
+      ],
+      "size": [
+        400.0,
+        220
+      ],
+      "flags": {},
+      "order": 11,
       "mode": 0,
       "properties": {
         "Node name for S&R": "CLIPTextEncode"
@@ -290,13 +620,13 @@
           "widget": {
             "name": "text"
           },
-          "link": 5
+          "link": 13
         },
         {
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 3
+          "link": 11
         }
       ],
       "outputs": [
@@ -305,7 +635,7 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            6
+            15
           ]
         }
       ],
@@ -318,18 +648,18 @@
       }
     },
     {
-      "id": 6,
+      "id": 10,
       "type": "CLIPTextEncode",
       "pos": [
-        810,
-        1062
+        1264.0,
+        188
       ],
       "size": [
-        400,
-        200
+        400.0,
+        220
       ],
       "flags": {},
-      "order": 7,
+      "order": 8,
       "mode": 0,
       "properties": {
         "Node name for S&R": "CLIPTextEncode"
@@ -348,7 +678,7 @@
           "localized_name": "clip",
           "name": "clip",
           "type": "CLIP",
-          "link": 4
+          "link": 12
         }
       ],
       "outputs": [
@@ -357,7 +687,7 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            7
+            16
           ]
         }
       ],
@@ -370,15 +700,15 @@
       }
     },
     {
-      "id": 7,
+      "id": 11,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        468,
-        702
+        800,
+        990.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
       "order": 4,
@@ -403,7 +733,7 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            1
+            9
           ]
         }
       ],
@@ -416,18 +746,18 @@
       }
     },
     {
-      "id": 8,
+      "id": 12,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        702
+        1264.0,
+        456
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
-      "order": 8,
+      "order": 9,
       "mode": 0,
       "properties": {
         "Node name for S&R": "StringConcatenate"
@@ -440,7 +770,7 @@
           "widget": {
             "name": "string_a"
           },
-          "link": 1
+          "link": 9
         },
         {
           "localized_name": "string_b",
@@ -449,7 +779,7 @@
           "widget": {
             "name": "string_b"
           },
-          "link": 2
+          "link": 10
         },
         {
           "localized_name": "delimiter",
@@ -467,7 +797,7 @@
           "name": "STRING",
           "type": "STRING",
           "links": [
-            5
+            13
           ]
         }
       ],
@@ -484,221 +814,18 @@
       }
     },
     {
-      "id": 9,
-      "type": "StimmaFlux3References",
-      "pos": [
-        1170,
-        792
-      ],
-      "size": [
-        214.1822265625,
-        286
-      ],
-      "flags": {},
-      "order": 10,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "StimmaFlux3References"
-      },
-      "inputs": [
-        {
-          "localized_name": "positive",
-          "name": "positive",
-          "type": "CONDITIONING",
-          "link": 6
-        },
-        {
-          "localized_name": "vae",
-          "name": "vae",
-          "type": "VAE",
-          "link": 8
-        },
-        {
-          "localized_name": "negative",
-          "name": "negative",
-          "shape": 7,
-          "type": "CONDITIONING",
-          "link": 7
-        },
-        {
-          "localized_name": "image_1",
-          "name": "image_1",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": 9
-        },
-        {
-          "localized_name": "image_2",
-          "name": "image_2",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "image_3",
-          "name": "image_3",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "image_4",
-          "name": "image_4",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "image_5",
-          "name": "image_5",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "image_6",
-          "name": "image_6",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "image_7",
-          "name": "image_7",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "image_8",
-          "name": "image_8",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "image_9",
-          "name": "image_9",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "image_10",
-          "name": "image_10",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "reference_batch",
-          "name": "reference_batch",
-          "shape": 7,
-          "type": "IMAGE",
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "positive",
-          "name": "positive",
-          "type": "CONDITIONING",
-          "links": [
-            12
-          ]
-        },
-        {
-          "localized_name": "negative",
-          "name": "negative",
-          "type": "CONDITIONING",
-          "links": [
-            13
-          ]
-        },
-        {
-          "localized_name": "edit_latent",
-          "name": "edit_latent",
-          "type": "LATENT",
-          "links": [
-            14
-          ]
-        },
-        {
-          "localized_name": "crop",
-          "name": "crop",
-          "type": "STIMMA_CROP",
-          "links": [
-            18
-          ]
-        }
-      ],
-      "title": "Flux 3 exact-scene reference"
-    },
-    {
-      "id": 10,
-      "type": "StimmaFlux3Sampling",
-      "pos": [
-        504,
-        1008
-      ],
-      "size": [
-        270,
-        58
-      ],
-      "flags": {},
-      "order": 6,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "StimmaFlux3Sampling"
-      },
-      "inputs": [
-        {
-          "localized_name": "model",
-          "name": "model",
-          "type": "MODEL",
-          "link": 10
-        },
-        {
-          "localized_name": "alpha",
-          "name": "alpha",
-          "type": "FLOAT",
-          "widget": {
-            "name": "alpha"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "MODEL",
-          "name": "MODEL",
-          "type": "MODEL",
-          "links": [
-            11
-          ]
-        }
-      ],
-      "title": "Flux 3 sampling patch",
-      "widgets_values": [
-        16
-      ],
-      "widgets_values_named": {
-        "alpha": 16
-      }
-    },
-    {
-      "id": 11,
+      "id": 13,
       "type": "KSampler",
       "pos": [
-        1530,
-        792
+        2192.0,
+        20
       ],
       "size": [
-        270,
-        262
+        340,
+        262.0
       ],
       "flags": {},
-      "order": 11,
+      "order": 13,
       "mode": 0,
       "properties": {
         "Node name for S&R": "KSampler"
@@ -708,7 +835,7 @@
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 11
+          "link": 14
         },
         {
           "localized_name": "seed",
@@ -759,19 +886,19 @@
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 12
+          "link": 15
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 13
+          "link": 16
         },
         {
           "localized_name": "latent_image",
           "name": "latent_image",
           "type": "LATENT",
-          "link": 14
+          "link": 17
         },
         {
           "localized_name": "denoise",
@@ -789,15 +916,15 @@
           "name": "LATENT",
           "type": "LATENT",
           "links": [
-            15
+            18
           ]
         }
       ],
-      "title": "Flux 3 sampler",
+      "title": "Krea 2 sampler",
       "widgets_values": [
         123456789,
         "randomize",
-        16,
+        8,
         1,
         "euler",
         "simple",
@@ -806,7 +933,7 @@
       "widgets_values_named": {
         "seed": 123456789,
         "control_after_generate": "randomize",
-        "steps": 16,
+        "steps": 8,
         "cfg": 1,
         "sampler_name": "euler",
         "scheduler": "simple",
@@ -814,18 +941,18 @@
       }
     },
     {
-      "id": 12,
+      "id": 14,
       "type": "VAEDecode",
       "pos": [
-        1872,
-        792
+        2596.0,
+        20
       ],
       "size": [
-        140,
-        46
+        280,
+        120
       ],
       "flags": {},
-      "order": 12,
+      "order": 14,
       "mode": 0,
       "properties": {
         "Node name for S&R": "VAEDecode"
@@ -835,13 +962,13 @@
           "localized_name": "samples",
           "name": "samples",
           "type": "LATENT",
-          "link": 15
+          "link": 18
         },
         {
           "localized_name": "vae",
           "name": "vae",
           "type": "VAE",
-          "link": 16
+          "link": 19
         }
       ],
       "outputs": [
@@ -850,65 +977,21 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            17
+            20
           ]
         }
       ]
     },
     {
-      "id": 13,
-      "type": "StimmaCropToReference",
-      "pos": [
-        2106,
-        792
-      ],
-      "size": [
-        208.7408203125,
-        46
-      ],
-      "flags": {},
-      "order": 13,
-      "mode": 0,
-      "properties": {
-        "Node name for S&R": "StimmaCropToReference"
-      },
-      "inputs": [
-        {
-          "localized_name": "image",
-          "name": "image",
-          "type": "IMAGE",
-          "link": 17
-        },
-        {
-          "localized_name": "crop",
-          "name": "crop",
-          "shape": 7,
-          "type": "STIMMA_CROP",
-          "link": 18
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "image",
-          "name": "image",
-          "type": "IMAGE",
-          "links": [
-            19
-          ]
-        }
-      ],
-      "title": "Crop reference padding"
-    },
-    {
-      "id": 14,
+      "id": 15,
       "type": "SaveImage",
       "pos": [
-        2358,
-        792
+        2940.0,
+        20
       ],
       "size": [
-        270,
-        58
+        270.0,
+        240
       ],
       "flags": {},
       "order": 5,
@@ -919,7 +1002,7 @@
           "localized_name": "images",
           "name": "images",
           "type": "IMAGE",
-          "link": 19
+          "link": 20
         },
         {
           "localized_name": "filename_prefix",
@@ -940,22 +1023,22 @@
         }
       ],
       "widgets_values": [
-        "3DPoser/flux3_klein_reference"
+        "3DPoser/krea2_native_pose"
       ],
       "widgets_values_named": {
-        "filename_prefix": "3DPoser/flux3_klein_reference"
+        "filename_prefix": "3DPoser/krea2_native_pose"
       }
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        778,
-        38
+        800,
+        188
       ],
       "size": [
-        300,
-        250
+        340,
+        250.0
       ],
       "flags": {},
       "order": 1,
@@ -968,7 +1051,7 @@
           "localized_name": "control_pack",
           "name": "control_pack",
           "type": "POSER3D_CONTROL_PACK",
-          "link": 20
+          "link": 21
         }
       ],
       "outputs": [
@@ -1027,166 +1110,251 @@
           "links": null
         }
       ]
+    },
+    {
+      "id": 17,
+      "type": "Poser3DKreaPoseRenderer",
+      "pos": [
+        800,
+        486.0
+      ],
+      "size": [
+        300.0,
+        120
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "Poser3DKreaPoseRenderer"
+      },
+      "inputs": [
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "link": 22
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "krea_pose_image",
+          "name": "krea_pose_image",
+          "type": "IMAGE",
+          "links": [
+            4
+          ]
+        },
+        {
+          "localized_name": "pose_keypoints_json",
+          "name": "pose_keypoints_json",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Render exact Krea pose",
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 18,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — KREA 2 NATIVE POSE CONTROL (MINIMAL)\n\n1. Pose characters in 3D Poser and press Send + Run.\n2. Uses 3D Poser | Krea Pose Renderer + native Pose Control Loader/Encode/Apply.\nModels: Krea 2 UNET + krea2-pose-control-mix025.safetensors + Qwen text encoder/VAE."
+      ]
     }
   ],
   "links": [
     [
       1,
-      7,
+      2,
       0,
-      8,
+      3,
       0,
-      "STRING"
+      "MODEL"
     ],
     [
       2,
       1,
-      3,
-      8,
-      1,
-      "STRING"
+      4,
+      6,
+      0,
+      "INT"
     ],
     [
       3,
-      3,
-      0,
-      5,
       1,
-      "CLIP"
+      5,
+      6,
+      1,
+      "INT"
     ],
     [
       4,
-      3,
+      17,
       0,
-      6,
-      1,
-      "CLIP"
-    ],
-    [
-      5,
-      8,
-      0,
-      5,
-      0,
-      "STRING"
-    ],
-    [
-      6,
-      5,
-      0,
-      9,
-      0,
-      "CONDITIONING"
-    ],
-    [
       7,
-      6,
       0,
-      9,
-      2,
-      "CONDITIONING"
+      "IMAGE"
     ],
     [
-      8,
+      5,
       4,
       0,
-      9,
+      7,
       1,
       "VAE"
     ],
     [
+      6,
+      6,
+      0,
+      7,
+      9,
+      "LATENT"
+    ],
+    [
+      7,
+      3,
+      0,
+      8,
+      0,
+      "MODEL"
+    ],
+    [
+      8,
+      7,
+      0,
+      8,
+      1,
+      "LATENT"
+    ],
+    [
+      9,
+      11,
+      0,
+      12,
+      0,
+      "STRING"
+    ],
+    [
+      10,
+      1,
+      3,
+      12,
+      1,
+      "STRING"
+    ],
+    [
+      11,
+      5,
+      0,
       9,
       1,
-      0,
-      9,
-      3,
-      "IMAGE"
-    ],
-    [
-      10,
-      2,
-      0,
-      10,
-      0,
-      "MODEL"
-    ],
-    [
-      11,
-      10,
-      0,
-      11,
-      0,
-      "MODEL"
+      "CLIP"
     ],
     [
       12,
-      9,
+      5,
       0,
-      11,
-      6,
-      "CONDITIONING"
+      10,
+      1,
+      "CLIP"
     ],
     [
       13,
+      12,
+      0,
       9,
-      1,
-      11,
-      7,
-      "CONDITIONING"
+      0,
+      "STRING"
     ],
     [
       14,
-      9,
-      2,
-      11,
       8,
-      "LATENT"
+      0,
+      13,
+      0,
+      "MODEL"
     ],
     [
       15,
-      11,
+      9,
       0,
-      12,
-      0,
-      "LATENT"
+      13,
+      6,
+      "CONDITIONING"
     ],
     [
       16,
-      4,
+      10,
       0,
-      12,
-      1,
-      "VAE"
+      13,
+      7,
+      "CONDITIONING"
     ],
     [
       17,
-      12,
+      6,
       0,
       13,
-      0,
-      "IMAGE"
+      8,
+      "LATENT"
     ],
     [
       18,
-      9,
-      3,
-      13,
-      1,
-      "STIMMA_CROP"
-    ],
-    [
-      19,
       13,
       0,
       14,
       0,
-      "IMAGE"
+      "LATENT"
+    ],
+    [
+      19,
+      4,
+      0,
+      14,
+      1,
+      "VAE"
     ],
     [
       20,
+      14,
+      0,
+      15,
+      0,
+      "IMAGE"
+    ],
+    [
+      21,
       1,
       6,
-      15,
+      16,
+      0,
+      "POSER3D_CONTROL_PACK"
+    ],
+    [
+      22,
+      1,
+      6,
+      17,
       0,
       "POSER3D_CONTROL_PACK"
     ]

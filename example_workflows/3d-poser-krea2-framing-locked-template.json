@@ -1,15 +1,15 @@
 {
-  "id": "f948c80f-1c8e-4696-b30e-422d66424263",
-  "revision": 1,
-  "last_node_id": 16,
-  "last_link_id": 21,
+  "id": "02ccd2fa-7414-4593-9d7d-932e7b23ea5c",
+  "revision": 0,
+  "last_node_id": 29,
+  "last_link_id": 49,
   "nodes": [
     {
       "id": 1,
       "type": "Poser3D",
       "pos": [
-        18,
-        18
+        20,
+        20
       ],
       "size": [
         720,
@@ -81,7 +81,8 @@
           "type": "POSER3D_CONTROL_PACK",
           "links": [
             21,
-            22
+            22,
+            23
           ]
         }
       ],
@@ -98,12 +99,12 @@
       "id": 2,
       "type": "UNETLoader",
       "pos": [
-        18,
-        918
+        800,
+        20
       ],
       "size": [
-        270,
-        82
+        280,
+        120
       ],
       "flags": {},
       "order": 1,
@@ -137,7 +138,8 @@
           "name": "MODEL",
           "type": "MODEL",
           "links": [
-            1
+            1,
+            45
           ]
         }
       ],
@@ -155,12 +157,12 @@
       "id": 3,
       "type": "Poser3DPoseControlLoader",
       "pos": [
-        396,
-        918
+        1264.0,
+        20
       ],
       "size": [
         280.4439453125,
-        82
+        120
       ],
       "flags": {},
       "order": 7,
@@ -218,12 +220,12 @@
       "id": 4,
       "type": "VAELoader",
       "pos": [
-        18,
-        1080
+        800,
+        654.0
       ],
       "size": [
-        270,
-        58
+        280,
+        120
       ],
       "flags": {},
       "order": 2,
@@ -249,7 +251,9 @@
           "type": "VAE",
           "links": [
             5,
-            19
+            19,
+            39,
+            48
           ]
         }
       ],
@@ -265,12 +269,12 @@
       "id": 5,
       "type": "CLIPLoader",
       "pos": [
-        18,
-        1206
+        800,
+        1090.0
       ],
       "size": [
-        270,
-        106
+        280,
+        120
       ],
       "flags": {},
       "order": 3,
@@ -315,7 +319,9 @@
           "type": "CLIP",
           "links": [
             11,
-            12
+            12,
+            24,
+            43
           ]
         }
       ],
@@ -335,12 +341,12 @@
       "id": 6,
       "type": "EmptySD3LatentImage",
       "pos": [
-        756,
-        648
+        800,
+        1506.0
       ],
       "size": [
-        270,
-        106
+        280,
+        120
       ],
       "flags": {},
       "order": 6,
@@ -404,12 +410,12 @@
       "id": 7,
       "type": "Poser3DPoseControlEncode",
       "pos": [
-        756,
-        396
+        1264.0,
+        704.0
       ],
       "size": [
         320.05078125,
-        242
+        242.0
       ],
       "flags": {},
       "order": 10,
@@ -541,12 +547,12 @@
       "id": 8,
       "type": "Poser3DPoseControlApply",
       "pos": [
-        1134,
-        396
+        1728.0,
+        288
       ],
       "size": [
-        173.3443359375,
-        46
+        280,
+        120
       ],
       "flags": {},
       "order": 12,
@@ -599,12 +605,12 @@
       "id": 9,
       "type": "CLIPTextEncode",
       "pos": [
-        1170,
-        756
+        1728.0,
+        20
       ],
       "size": [
-        400,
-        200
+        400.0,
+        220
       ],
       "flags": {},
       "order": 11,
@@ -635,7 +641,8 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            15
+            26,
+            46
           ]
         }
       ],
@@ -651,12 +658,12 @@
       "id": 10,
       "type": "CLIPTextEncode",
       "pos": [
-        1170,
-        936
+        1264.0,
+        188
       ],
       "size": [
-        400,
-        200
+        400.0,
+        220
       ],
       "flags": {},
       "order": 8,
@@ -687,13 +694,14 @@
           "name": "CONDITIONING",
           "type": "CONDITIONING",
           "links": [
-            16
+            16,
+            47
           ]
         }
       ],
       "title": "Negative conditioning",
       "widgets_values": [
-        "studio background, plain backdrop, grey background, white background, blank background, mannequin, doll, articulated doll joints, exposed joint seams, robot, cyborg, exoskeleton, skeleton, exposed bones, anatomy diagram, medical illustration, control diagram, annotation, labels, border, frame, crop marks, watermark, text artifacts, broken anatomy, incorrect pose, extra limbs, missing limbs, bad hands, distorted perspective, cropped body, cropped head, low quality, blurry"
+        "mannequin, doll, articulated doll joints, exposed joint seams, robot, cyborg, exoskeleton, skeleton, exposed bones, anatomy diagram, medical illustration, control diagram, annotation, labels, border, frame, crop marks, watermark, text artifacts, broken anatomy, incorrect pose, extra limbs, missing limbs, bad hands, distorted perspective, low quality, blurry"
       ],
       "widgets_values_named": {
         "text": "mannequin, doll, articulated doll joints, exposed joint seams, robot, cyborg, exoskeleton, skeleton, exposed bones, anatomy diagram, medical illustration, control diagram, annotation, labels, border, frame, crop marks, watermark, text artifacts, broken anatomy, incorrect pose, extra limbs, missing limbs, bad hands, distorted perspective, low quality, blurry"
@@ -703,12 +711,12 @@
       "id": 11,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        468,
-        702
+        800,
+        1258.0
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
       "order": 4,
@@ -739,7 +747,7 @@
       ],
       "title": "Subject / style prompt",
       "widgets_values": [
-        "full-body cinematic photograph of a real adult woman in the exact posed scene, preserve the control pose, camera framing, scale, occlusion, object placement, and composition, natural human skin, hair, facial features, hands, and clothing, detailed environmental scene with meaningful background depth, cinematic lighting, high quality, coherent anatomy; edit this prompt to describe the outfit, character, location, mood, and scene you want"
+        "full-body cinematic portrait of a real adult woman in the exact posed scene, transform the control mannequin completely into a natural human subject with skin, hair, facial features, hands, and simple dark clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, high quality, coherent anatomy"
       ],
       "widgets_values_named": {
         "value": "full-body cinematic portrait of a real adult woman in the exact posed scene, transform the control mannequin completely into a natural human subject with skin, hair, facial features, hands, and simple dark clothing, preserve the exact body pose, viewpoint framing, scale, occlusion, object placement, and composition, high quality, coherent anatomy"
@@ -749,12 +757,12 @@
       "id": 12,
       "type": "StringConcatenate",
       "pos": [
-        792,
-        702
+        1264.0,
+        456
       ],
       "size": [
-        400,
-        200
+        400.0,
+        200.0
       ],
       "flags": {},
       "order": 9,
@@ -817,12 +825,12 @@
       "id": 13,
       "type": "KSampler",
       "pos": [
-        1512,
-        576
+        2596.0,
+        20
       ],
       "size": [
-        270,
-        262
+        340,
+        262.0
       ],
       "flags": {},
       "order": 13,
@@ -886,7 +894,7 @@
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 15
+          "link": 32
         },
         {
           "localized_name": "negative",
@@ -924,7 +932,7 @@
       "widgets_values": [
         123456789,
         "randomize",
-        8,
+        10,
         1,
         "euler",
         "simple",
@@ -933,7 +941,7 @@
       "widgets_values_named": {
         "seed": 123456789,
         "control_after_generate": "randomize",
-        "steps": 8,
+        "steps": 10,
         "cfg": 1,
         "sampler_name": "euler",
         "scheduler": "simple",
@@ -944,12 +952,12 @@
       "id": 14,
       "type": "VAEDecode",
       "pos": [
-        1854,
-        576
+        3000.0,
+        20
       ],
       "size": [
-        140,
-        46
+        280,
+        120
       ],
       "flags": {},
       "order": 14,
@@ -977,7 +985,8 @@
           "name": "IMAGE",
           "type": "IMAGE",
           "links": [
-            20
+            33,
+            37
           ]
         }
       ]
@@ -986,12 +995,12 @@
       "id": 15,
       "type": "SaveImage",
       "pos": [
-        2088,
-        576
+        5164.0,
+        20
       ],
       "size": [
-        270,
-        58
+        270.0,
+        240
       ],
       "flags": {},
       "order": 5,
@@ -1002,7 +1011,7 @@
           "localized_name": "images",
           "name": "images",
           "type": "IMAGE",
-          "link": 20
+          "link": 42
         },
         {
           "localized_name": "filename_prefix",
@@ -1023,7 +1032,7 @@
         }
       ],
       "widgets_values": [
-        "Poser3D/fullscene_pose"
+        "3DPoser/krea2_native_pose"
       ],
       "widgets_values_named": {
         "filename_prefix": "3DPoser/krea2_native_pose"
@@ -1033,12 +1042,12 @@
       "id": 16,
       "type": "Poser3DControlPackExpander",
       "pos": [
-        778,
-        38
+        800,
+        188
       ],
       "size": [
-        300,
-        250
+        340,
+        250.0
       ],
       "flags": {},
       "order": 1,
@@ -1115,12 +1124,12 @@
       "id": 17,
       "type": "Poser3DKreaPoseRenderer",
       "pos": [
-        1120,
-        42
+        800,
+        486.0
       ],
       "size": [
-        300,
-        104
+        300.0,
+        120
       ],
       "flags": {},
       "order": 1,
@@ -1155,6 +1164,634 @@
       "title": "Render exact Krea pose",
       "widgets_values": [],
       "widgets_values_named": {}
+    },
+    {
+      "id": 18,
+      "type": "Poser3DFramingMask",
+      "pos": [
+        800,
+        822.0
+      ],
+      "size": [
+        340.0,
+        220.0
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "control_pack",
+          "name": "control_pack",
+          "type": "POSER3D_CONTROL_PACK",
+          "link": 23
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "subject_mask (character prompt)",
+          "name": "subject_mask",
+          "type": "MASK",
+          "links": [
+            27,
+            34
+          ]
+        },
+        {
+          "localized_name": "background_mask (environment prompt)",
+          "name": "background_mask",
+          "type": "MASK",
+          "links": [
+            29
+          ]
+        },
+        {
+          "localized_name": "bbox_json (margins & coords)",
+          "name": "bbox_json",
+          "type": "STRING",
+          "links": [
+            35
+          ]
+        },
+        {
+          "localized_name": "preview_image",
+          "name": "preview_image",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DFramingMask"
+      },
+      "title": "3D Poser | Framing Mask (1:1 Position Lock)",
+      "widgets_values": [
+        "hybrid",
+        0.06,
+        0.1,
+        0.06,
+        32
+      ]
+    },
+    {
+      "id": 19,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        800,
+        1674.0
+      ],
+      "size": [
+        340.0,
+        190
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            25
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "title": "Environment / Background Prompt (Empty Margins Only)",
+      "widgets_values": [
+        "Wide establishing cinematic photograph of an ancient twilight stone temple hall, dark stone floor stretching into the foreground, carved wooden pillars at the outer edges, warm lantern glow, natural film grain, 35mm wide-angle photography, no extra people"
+      ]
+    },
+    {
+      "id": 20,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1264.0,
+        994.0
+      ],
+      "size": [
+        340.0,
+        220
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 24
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 25
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            28
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "title": "Background Positive Prompt",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 21,
+      "type": "Poser3DFramingConditioning",
+      "pos": [
+        2192.0,
+        20
+      ],
+      "size": [
+        340.0,
+        240.0
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "subject_cond",
+          "name": "subject_cond",
+          "type": "CONDITIONING",
+          "link": 26
+        },
+        {
+          "localized_name": "background_cond",
+          "name": "background_cond",
+          "type": "CONDITIONING",
+          "link": 28
+        },
+        {
+          "localized_name": "subject_mask",
+          "name": "subject_mask",
+          "type": "MASK",
+          "link": 27
+        },
+        {
+          "localized_name": "background_mask",
+          "name": "background_mask",
+          "type": "MASK",
+          "link": 29
+        },
+        {
+          "localized_name": "global_cond",
+          "name": "global_cond",
+          "type": "CONDITIONING",
+          "link": 30,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "conditioning",
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "links": [
+            32
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DFramingConditioning"
+      },
+      "title": "3D Poser | Framing Lock Conditioning",
+      "widgets_values": [
+        0.5,
+        0.2,
+        1.0,
+        1.0
+      ],
+      "widgets_values_named": {
+        "lock_end_percent": 0.5,
+        "global_bleed": 0.2,
+        "subject_strength": 1.0,
+        "background_strength": 1.0
+      }
+    },
+    {
+      "id": 22,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        800,
+        1912.0
+      ],
+      "size": [
+        340.0,
+        190
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            36
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "title": "Unified Wide-Shot Prompt (Stage 2 Unifier)",
+      "widgets_values": [
+        "Wide-angle establishing full-scene cinematic photograph inside a vast twilight stone temple hall, full-body character positioned in the middle distance at exact posed scale, wide stone floor in the foreground, tall pillars and ceiling above, dramatic warm lantern lighting, 35mm wide-angle lens, natural film grain"
+      ]
+    },
+    {
+      "id": 23,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1264.0,
+        1262.0
+      ],
+      "size": [
+        340.0,
+        220
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 43
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 36
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            30
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "title": "Unified Wide Positive Prompt",
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 24,
+      "type": "Poser3DSubjectCrop",
+      "pos": [
+        3344.0,
+        20
+      ],
+      "size": [
+        320.0,
+        180.0
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "link": 33
+        },
+        {
+          "localized_name": "bbox_json",
+          "name": "bbox_json",
+          "type": "STRING",
+          "link": 35
+        },
+        {
+          "localized_name": "subject_mask",
+          "name": "subject_mask",
+          "type": "MASK",
+          "link": 34
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "cropped_image",
+          "name": "cropped_image",
+          "type": "IMAGE",
+          "links": [
+            38
+          ]
+        },
+        {
+          "localized_name": "cropped_mask",
+          "name": "cropped_mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "cropped_control",
+          "name": "cropped_control",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "crop_info_json",
+          "name": "crop_info_json",
+          "type": "STRING",
+          "links": [
+            44
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DSubjectCrop"
+      },
+      "title": "3D Poser | Subject Detail Crop (Pass 2)",
+      "widgets_values": [
+        768,
+        0.15
+      ]
+    },
+    {
+      "id": 25,
+      "type": "VAEEncode",
+      "pos": [
+        3728.0,
+        20
+      ],
+      "size": [
+        280,
+        120
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "pixels",
+          "name": "pixels",
+          "type": "IMAGE",
+          "link": 38
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 39
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            40
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEEncode"
+      }
+    },
+    {
+      "id": 26,
+      "type": "KSampler",
+      "pos": [
+        4072.0,
+        20
+      ],
+      "size": [
+        340,
+        262.0
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 45
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 46
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 47
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 40
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            41
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "title": "Pass 2 Subject Detail Sampler",
+      "widgets_values": [
+        123456790,
+        "randomize",
+        8,
+        1,
+        "euler",
+        "simple",
+        0.38
+      ]
+    },
+    {
+      "id": 27,
+      "type": "VAEDecode",
+      "pos": [
+        4476.0,
+        20
+      ],
+      "size": [
+        280,
+        120
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 41
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 48
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            49
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      }
+    },
+    {
+      "id": 28,
+      "type": "Poser3DSubjectComposite",
+      "pos": [
+        4820.0,
+        20
+      ],
+      "size": [
+        280.0,
+        140.0
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "base_image",
+          "name": "base_image",
+          "type": "IMAGE",
+          "link": 37
+        },
+        {
+          "localized_name": "refined_crop",
+          "name": "refined_crop",
+          "type": "IMAGE",
+          "link": 49
+        },
+        {
+          "localized_name": "crop_info_json",
+          "name": "crop_info_json",
+          "type": "STRING",
+          "link": 44
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            42
+          ]
+        },
+        {
+          "localized_name": "composite_mask",
+          "name": "composite_mask",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Poser3DSubjectComposite"
+      },
+      "title": "3D Poser | Subject Detail Composite",
+      "widgets_values": [
+        24
+      ]
+    },
+    {
+      "id": 29,
+      "type": "Note",
+      "pos": [
+        20,
+        890
+      ],
+      "size": [
+        720,
+        230
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "text": ""
+      },
+      "title": "Quick Start & Notes",
+      "widgets_values": [
+        "3D POSER — KREA 2 FRAMING-LOCKED WIDE SHOT\n\n1. Frame a wide/distant scene in 3D Poser and press Send + Run.\n2. Combines native Krea 2 Pose Control with Poser3DFramingMask + Poser3DFramingConditioning."
+      ]
     }
   ],
   "links": [
@@ -1271,14 +1908,6 @@
       "MODEL"
     ],
     [
-      15,
-      9,
-      0,
-      13,
-      6,
-      "CONDITIONING"
-    ],
-    [
       16,
       10,
       0,
@@ -1311,14 +1940,6 @@
       "VAE"
     ],
     [
-      20,
-      14,
-      0,
-      15,
-      0,
-      "IMAGE"
-    ],
-    [
       21,
       1,
       6,
@@ -1333,6 +1954,214 @@
       17,
       0,
       "POSER3D_CONTROL_PACK"
+    ],
+    [
+      23,
+      1,
+      6,
+      18,
+      0,
+      "POSER3D_CONTROL_PACK"
+    ],
+    [
+      24,
+      5,
+      0,
+      20,
+      0,
+      "CLIP"
+    ],
+    [
+      25,
+      19,
+      0,
+      20,
+      1,
+      "STRING"
+    ],
+    [
+      26,
+      9,
+      0,
+      21,
+      0,
+      "CONDITIONING"
+    ],
+    [
+      27,
+      18,
+      0,
+      21,
+      2,
+      "MASK"
+    ],
+    [
+      28,
+      20,
+      0,
+      21,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      29,
+      18,
+      1,
+      21,
+      3,
+      "MASK"
+    ],
+    [
+      32,
+      21,
+      0,
+      13,
+      6,
+      "CONDITIONING"
+    ],
+    [
+      30,
+      23,
+      0,
+      21,
+      4,
+      "CONDITIONING"
+    ],
+    [
+      33,
+      14,
+      0,
+      24,
+      0,
+      "IMAGE"
+    ],
+    [
+      34,
+      18,
+      0,
+      24,
+      2,
+      "MASK"
+    ],
+    [
+      35,
+      18,
+      2,
+      24,
+      1,
+      "STRING"
+    ],
+    [
+      36,
+      22,
+      0,
+      23,
+      1,
+      "STRING"
+    ],
+    [
+      37,
+      14,
+      0,
+      28,
+      0,
+      "IMAGE"
+    ],
+    [
+      38,
+      24,
+      0,
+      25,
+      0,
+      "IMAGE"
+    ],
+    [
+      39,
+      4,
+      0,
+      25,
+      1,
+      "VAE"
+    ],
+    [
+      40,
+      25,
+      0,
+      26,
+      3,
+      "LATENT"
+    ],
+    [
+      41,
+      26,
+      0,
+      27,
+      0,
+      "LATENT"
+    ],
+    [
+      42,
+      28,
+      0,
+      15,
+      0,
+      "IMAGE"
+    ],
+    [
+      43,
+      5,
+      0,
+      23,
+      0,
+      "CLIP"
+    ],
+    [
+      44,
+      24,
+      3,
+      28,
+      2,
+      "STRING"
+    ],
+    [
+      45,
+      2,
+      0,
+      26,
+      0,
+      "MODEL"
+    ],
+    [
+      46,
+      9,
+      0,
+      26,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      47,
+      10,
+      0,
+      26,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      48,
+      4,
+      0,
+      27,
+      1,
+      "VAE"
+    ],
+    [
+      49,
+      27,
+      0,
+      28,
+      1,
+      "IMAGE"
     ]
   ],
   "groups": [],
@@ -1344,8 +2173,7 @@
         416,
         110
       ]
-    },
-    "poser3d_usage": "Pose the figure in the 3D Poser editor, use Send + Run or Send to node before queueing, then edit the positive prompt primitive for the desired full scene."
+    }
   },
   "version": 0.4
 }
