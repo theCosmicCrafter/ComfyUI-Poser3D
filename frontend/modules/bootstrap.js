@@ -159,6 +159,7 @@ function animate() {
     updateHUD();
     updatePlanLabels();
     window.SkeletonRig?.updateFrame?.();
+    window.Poser3DViewportGuides?.update?.();
 
     renderer.render(scene, camera);
     if (renderCameraLocked) {

@@ -3496,16 +3496,41 @@
         return true;
     }
 
-    function applyBuiltinPose(name) {
+    function applyBuiltinPose(name, options) {
         if (lockedObjectBlocked()) return false;
         var preset = BUILTIN_POSES[name];
         if (!preset || skeletonBones.length === 0) return;
+        options = options || {};
+        var allowedBones = (options.regions && window.Poser3DPosePresets?.bonesForRegions)
+            ? window.Poser3DPosePresets.bonesForRegions(options.regions)
+            : null;
+        var blendStrength = Number.isFinite(Number(options.strength))
+            ? Math.max(0, Math.min(1, Number(options.strength)))
+            : 1;
+        var preSnapshot = (allowedBones || blendStrength < 0.999)
+            ? skeletonBones.map(function (bone) {
+                return {
+                    bone: bone,
+                    pos: bone.position.clone(),
+                    quat: bone.quaternion.clone(),
+                    scl: bone.scale.clone()
+                };
+            })
+            : null;
 
         // Presets are complete poses, not deltas layered over whatever pose is
         // currently loaded. Reset first so repeated application is deterministic.
         resetAllBones();
         var ctx = measurePoseSkeleton();
         if (!ctx) {
+            if (preSnapshot) {
+                preSnapshot.forEach(function (entry) {
+                    entry.bone.position.copy(entry.pos);
+                    entry.bone.quaternion.copy(entry.quat);
+                    entry.bone.scale.copy(entry.scl);
+                });
+                forceSkeletonUpdate();
+            }
             if (typeof showStatus === "function") showStatus("Pose preset requires the standard body rig", "error");
             return;
         }
@@ -3535,6 +3560,20 @@
         });
 
         orientPoseFeet(preset, ctx, footReferences);
+        if (preSnapshot) {
+            preSnapshot.forEach(function (entry) {
+                var b = entry.bone;
+                if (allowedBones && !allowedBones.has(b.name)) {
+                    b.position.copy(entry.pos);
+                    b.quaternion.copy(entry.quat);
+                    b.scale.copy(entry.scl);
+                } else if (blendStrength < 0.999) {
+                    b.position.copy(entry.pos).lerp(b.position, blendStrength);
+                    b.quaternion.copy(entry.quat).slerp(b.quaternion, blendStrength).normalize();
+                    b.scale.copy(entry.scl).lerp(b.scale, blendStrength);
+                }
+            });
+        }
         propagateBoneChange();
         syncIKTargets();
         updateSlidersFromBone();
@@ -4191,12 +4230,32 @@
         return { ok: false, reason: "unsupported-kind", error: "Unsupported pose payload." };
     }
 
-    function applyEstimatedPose(estimate) {
+    function applyEstimatedPose(estimate, options) {
         if (lockedObjectBlocked()) return { ok: false, reason: "object-locked" };
         if (!estimate || !estimate.keypoints || skeletonBones.length === 0) {
             return { ok: false, reason: "No skeleton or keypoints available" };
         }
-        var kps = estimate.keypoints;
+        options = options || {};
+        var mirrored = options.mirrored === true;
+        var rawKps = estimate.keypoints;
+        var kps = rawKps;
+        if (mirrored) {
+            kps = {};
+            Object.keys(rawKps).forEach(function (kpName) {
+                var pt = rawKps[kpName];
+                if (!Array.isArray(pt) || pt.length < 3) return;
+                var mapped = kpName.startsWith("left_")
+                    ? "right_" + kpName.slice(5)
+                    : (kpName.startsWith("right_") ? "left_" + kpName.slice(6) : kpName);
+                kps[mapped] = [1 - Number(pt[0]), Number(pt[1]), Number(pt[2])];
+            });
+        }
+        var flipDepth = options.flipDepth || {};
+        var depthScale = Number.isFinite(Number(options.depthScale)) ? Math.max(0, Math.min(2.5, Number(options.depthScale))) : 1;
+        var blendStrength = Number.isFinite(Number(options.strength)) ? Math.max(0, Math.min(1, Number(options.strength))) : 1;
+        var allowedBones = (options.regions && window.Poser3DPosePresets?.bonesForRegions)
+            ? window.Poser3DPosePresets.bonesForRegions(options.regions)
+            : null;
         var hasKp = function (name, minConf) {
             var pt = kps[name];
             return !!(pt && pt.length >= 3 && pt[2] >= (minConf || 0.3));
@@ -4279,14 +4338,14 @@
         };
 
         var hipsBone = findSkeletonBone("hips");
-        var yawRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, Number(estimate.yaw_deg) || 0)));
+        var yawRad = THREE.MathUtils.degToRad(Math.max(-75, Math.min(75, (Number(estimate.yaw_deg) || 0) * (mirrored ? -1 : 1))));
         var torsoRotated = false;
         if (hipsBone && Math.abs(yawRad) > 0.03) {
             applyWorldRotationDelta(hipsBone, new THREE.Quaternion().setFromAxisAngle(ctx.up, yawRad * 0.45));
             torsoRotated = true;
         }
         var spineBone = findSkeletonBone("spine") || findSkeletonBone("chest");
-        var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, Number(estimate.torso_lean_deg) || 0)));
+        var leanRad = THREE.MathUtils.degToRad(Math.max(-30, Math.min(30, (Number(estimate.torso_lean_deg) || 0) * (mirrored ? -1 : 1))));
         if (spineBone && Math.abs(leanRad) > 0.02) {
             applyWorldRotationDelta(spineBone, new THREE.Quaternion().setFromAxisAngle(ctx.forward, -leanRad * 0.6));
             torsoRotated = true;
@@ -4310,10 +4369,10 @@
             }
         };
 
-        solveLimb("upperarm_l", "forearm_l", "hand_l", "left_elbow", "left_wrist", poseDirection(ctx, [0.5, -0.2, -0.6]), 0.12);
-        solveLimb("upperarm_r", "forearm_r", "hand_r", "right_elbow", "right_wrist", poseDirection(ctx, [-0.5, -0.2, -0.6]), 0.12);
-        solveLimb("thigh_l", "shin_l", "foot_l", "left_knee", "left_ankle", poseDirection(ctx, [0.1, 0.0, 1.0]), 0.04);
-        solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, 1.0]), 0.04);
+        solveLimb("upperarm_l", "forearm_l", "hand_l", "left_elbow", "left_wrist", poseDirection(ctx, [0.5, -0.2, flipDepth.leftArm ? 0.6 : -0.6]), 0.12 * depthScale * (flipDepth.leftArm ? -1 : 1));
+        solveLimb("upperarm_r", "forearm_r", "hand_r", "right_elbow", "right_wrist", poseDirection(ctx, [-0.5, -0.2, flipDepth.rightArm ? 0.6 : -0.6]), 0.12 * depthScale * (flipDepth.rightArm ? -1 : 1));
+        solveLimb("thigh_l", "shin_l", "foot_l", "left_knee", "left_ankle", poseDirection(ctx, [0.1, 0.0, flipDepth.leftLeg ? -1.0 : 1.0]), 0.04 * depthScale * (flipDepth.leftLeg ? -1 : 1));
+        solveLimb("thigh_r", "shin_r", "foot_r", "right_knee", "right_ankle", poseDirection(ctx, [-0.1, 0.0, flipDepth.rightLeg ? -1.0 : 1.0]), 0.04 * depthScale * (flipDepth.rightLeg ? -1 : 1));
 
         var headBone = findSkeletonBone("head");
         var headRotated = false;
@@ -4329,6 +4388,21 @@
         if (appliedLimbs === 0 && !torsoRotated && !headRotated) {
             restoreSnapshot();
             return { ok: false, reason: "No limb chains could be solved" };
+        }
+
+        if (allowedBones || blendStrength < 0.999) {
+            snapshot.forEach(function (entry) {
+                var b = entry.bone;
+                if (allowedBones && !allowedBones.has(b.name)) {
+                    b.position.copy(entry.pos);
+                    b.quaternion.copy(entry.quat);
+                    b.scale.copy(entry.scl);
+                } else if (blendStrength < 0.999) {
+                    b.position.copy(entry.pos).lerp(b.position, blendStrength);
+                    b.quaternion.copy(entry.quat).slerp(b.quaternion, blendStrength).normalize();
+                    b.scale.copy(entry.scl).lerp(b.scale, blendStrength);
+                }
+            });
         }
 
         invalidateAdvancedHandBaselines();
@@ -4356,7 +4430,7 @@
 
     function withoutHelpers(draw) {
         var objects = [];
-        [transformCtrl, skeletonGroup, ikTargetGroup, window.Poser3DAutoposeLite?.getOverlayGroup?.()].forEach(function(obj) {
+        [transformCtrl, skeletonGroup, ikTargetGroup, window.Poser3DAutoposeLite?.getOverlayGroup?.(), window.Poser3DViewportGuides?.getOverlayGroup?.()].forEach(function(obj) {
             if (obj && objects.indexOf(obj) === -1) objects.push(obj);
         });
         var states = objects.map(function(obj) { return obj.visible; });

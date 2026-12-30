@@ -19,7 +19,7 @@
             if (frame) new MutationObserver(sync).observe(frame, { attributes: true, attributeFilter: ['style', 'class'] });
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=0.5.10">
+    <link rel="stylesheet" href="style.css?v=0.6.0">
     <!-- Three.js CDN -->
     <script src="vendor/three.min.js"></script>
     <script src="vendor/OrbitControls.js"></script>
@@ -352,6 +352,19 @@
             <button id="btn-frame-all" class="dock-btn" type="button" title="Move the camera to frame every visible scene object">Frame all</button>
             <button id="btn-render-camera-lock" class="dock-btn" type="button" title="Lock the output/render camera while continuing to move the editor camera">Render cam: free</button>
             <label class="dock-check" title="Include perspective ground-plane gradient in the depth pass so ControlNet preserves camera distance"><input type="checkbox" id="depth-floor-toggle" checked><span>Floor depth</span></label>
+            <select id="camera-quick-view" class="res-dropdown" title="Snap camera to cardinal view" onchange="if(this.value){window.Poser3DCameraViews?.snapView?.(this.value);this.value='';}">
+                <option value="">View ▾</option>
+                <option value="three_quarter">3/4 View</option>
+                <option value="front">Front</option>
+                <option value="back">Back</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+            </select>
+            <button id="btn-guide-thirds" class="dock-btn" type="button" title="Toggle Rule of Thirds composition guide" onclick="window.Poser3DViewportGuides?.toggleGuide?.('ruleOfThirds')">Thirds</button>
+            <button id="btn-guide-gate" class="dock-btn" type="button" title="Toggle render framing gate overlay" onclick="window.Poser3DViewportGuides?.toggleGuide?.('framingGate')">Gate</button>
+            <button id="btn-guide-centerlines" class="dock-btn" type="button" title="Toggle mannequin symmetry centerlines" onclick="window.Poser3DViewportGuides?.toggleGuide?.('mannequinCenterlines')">Axes</button>
         </div>
 
         <div class="dock-group">
@@ -388,6 +401,16 @@
                 <input type="range" id="light-intensity" class="light-slider" min="0" max="5" step="0.1" value="0.8">
                 <span class="dock-label" style="opacity:0.4;">5</span>
             </div>
+            <select id="lighting-preset-select" class="res-dropdown" title="Studio lighting preset" onchange="if(this.value){window.Poser3DLightingPresets?.applyPreset?.(this.value);}">
+                <option value="">Lighting ▾</option>
+                <option value="studio_3point">Studio 3-Point</option>
+                <option value="rembrandt">Rembrandt</option>
+                <option value="dramatic_rim">Dramatic Rim</option>
+                <option value="soft_daylight">Soft Daylight</option>
+                <option value="noir_spotlight">Noir Spotlight</option>
+            </select>
+            <input type="file" id="smart-import-file" accept=".json" style="display:none;" onchange="const f=this.files?.[0];if(f){f.text().then(t=>window.Poser3DSmartImport?.importJSON?.(t));}this.value='';">
+            <button id="btn-smart-import" class="dock-btn" type="button" title="Smart Import any Poser3D JSON (Scene, Pose, Library, Hand, Proportions, Lighting)" onclick="document.getElementById('smart-import-file')?.click()">Smart Import</button>
         </div>
 
         <span class="dock-break" aria-hidden="true"></span>
@@ -532,32 +555,35 @@
     <div id="scene-plan-labels" class="scene-plan-labels" hidden></div>
 
     <!-- WebGL Canvas will be injected here by app.js -->
-    <script src="modules/humanoidRig.js?v=0.5.10"></script>
-    <script src="modules/ikHardening.js?v=0.5.10"></script>
-    <script src="modules/directPoseSolver.js?v=0.5.10"></script>
-    <script src="modules/skinSelection.js?v=0.5.10"></script>
-    <script src="controlPasses.js?v=0.5.10"></script>
-    <script src="app.js?v=0.5.10"></script>
-    <script src="modules/morphTargets.js?v=0.5.10"></script>
-    <script src="modules/proportions.js?v=0.5.10"></script>
-    <script src="modules/autoposeLite.js?v=0.5.10"></script>
-    <script src="modules/materialsAndAssets.js?v=0.5.10"></script>
-    <script src="modules/sceneObjectCatalog.js?v=0.5.10"></script>
-    <script src="modules/constraints.js?v=0.5.10"></script>
-    <script src="modules/diagnostics.js?v=0.5.10"></script>
-    <script src="modules/serialization.js?v=0.5.10"></script>
-    <script src="modules/history.js?v=0.5.10"></script>
-    <script src="modules/animationScrubber.js?v=0.5.10"></script>
-    <script src="modules/boneMappingUI.js?v=0.5.10"></script>
-    <script src="modules/photoPose.js?v=0.5.10"></script>
-    <script src="modules/turntableCapture.js?v=0.5.10"></script>
-    <script src="modules/bvhMocap.js?v=0.5.10"></script>
-    <script src="modules/sequenceTimeline.js?v=0.5.10"></script>
-    <script src="modules/bootstrap.js?v=0.5.10"></script>
-    <script src="modules/handRigController.js?v=0.5.10"></script>
-    <script src="modules/posePresets.js?v=0.5.10"></script>
-    <script src="modules/poseTransfer.js?v=0.5.10"></script>
-    <script src="skeletonRig.js?v=0.5.10"></script>
-    <script src="lensCamera.js?v=0.5.10"></script>
+    <script src="modules/humanoidRig.js?v=0.6.0"></script>
+    <script src="modules/ikHardening.js?v=0.6.0"></script>
+    <script src="modules/directPoseSolver.js?v=0.6.0"></script>
+    <script src="modules/skinSelection.js?v=0.6.0"></script>
+    <script src="controlPasses.js?v=0.6.0"></script>
+    <script src="app.js?v=0.6.0"></script>
+    <script src="modules/morphTargets.js?v=0.6.0"></script>
+    <script src="modules/proportions.js?v=0.6.0"></script>
+    <script src="modules/autoposeLite.js?v=0.6.0"></script>
+    <script src="modules/materialsAndAssets.js?v=0.6.0"></script>
+    <script src="modules/sceneObjectCatalog.js?v=0.6.0"></script>
+    <script src="modules/constraints.js?v=0.6.0"></script>
+    <script src="modules/diagnostics.js?v=0.6.0"></script>
+    <script src="modules/serialization.js?v=0.6.0"></script>
+    <script src="modules/history.js?v=0.6.0"></script>
+    <script src="modules/animationScrubber.js?v=0.6.0"></script>
+    <script src="modules/boneMappingUI.js?v=0.6.0"></script>
+    <script src="modules/photoPose.js?v=0.6.0"></script>
+    <script src="modules/turntableCapture.js?v=0.6.0"></script>
+    <script src="modules/bvhMocap.js?v=0.6.0"></script>
+    <script src="modules/sequenceTimeline.js?v=0.6.0"></script>
+    <script src="modules/bootstrap.js?v=0.6.0"></script>
+    <script src="modules/handRigController.js?v=0.6.0"></script>
+    <script src="modules/posePresets.js?v=0.6.0"></script>
+    <script src="modules/poseTransfer.js?v=0.6.0"></script>
+    <script src="modules/viewportGuides.js?v=0.6.0"></script>
+    <script src="modules/lightingPresets.js?v=0.6.0"></script>
+    <script src="modules/smartImport.js?v=0.6.0"></script>
+    <script src="skeletonRig.js?v=0.6.0"></script>
+    <script src="lensCamera.js?v=0.6.0"></script>
 </body>
 </html>

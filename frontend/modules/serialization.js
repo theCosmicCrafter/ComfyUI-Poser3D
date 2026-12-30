@@ -153,9 +153,11 @@ function buildSceneMetadata(nodeId, options = {}) {
         },
         camera,
         render_camera: renderCameraMetadata(),
+        camera_views: window.Poser3DCameraViews?.getState?.() || null,
         lighting: {
             key_intensity: metadataNumber(dirLight.intensity, 3),
-            ambient_intensity: metadataNumber(ambientLight.intensity, 3)
+            ambient_intensity: metadataNumber(ambientLight.intensity, 3),
+            studio_preset: window.Poser3DLightingPresets?.serialize?.() || null
         },
         materials: {
             mode: currentMaterialMode(),
@@ -571,6 +573,21 @@ function restoreSceneState(sceneData) {
     }
 
     const light = sceneData.lighting || {};
+    if (sceneData.camera_views && typeof sceneData.camera_views === "object" && window.Poser3DCameraViews) {
+        const curViews = window.Poser3DCameraViews.getState?.() || {};
+        if (typeof sceneData.camera_views.orthographic === "boolean" && sceneData.camera_views.orthographic !== curViews.orthographic) {
+            window.Poser3DCameraViews.setOrthographic?.(sceneData.camera_views.orthographic);
+        }
+        if (Number.isFinite(Number(sceneData.camera_views.rollDeg)) && Math.abs(Number(sceneData.camera_views.rollDeg) - Number(curViews.rollDeg || 0)) > 1e-4) {
+            window.Poser3DCameraViews.setRollDegrees?.(sceneData.camera_views.rollDeg);
+        }
+        if (typeof sceneData.camera_views.locked === "boolean" && sceneData.camera_views.locked !== curViews.locked) {
+            window.Poser3DCameraViews.setLocked?.(sceneData.camera_views.locked);
+        }
+    }
+    if (light.studio_preset && typeof light.studio_preset === "object") {
+        window.Poser3DLightingPresets?.restore?.(light.studio_preset, { markDirty: false });
+    }
     if (Number.isFinite(light.key_intensity) && lightSlider) {
         lightSlider.value = light.key_intensity;
         dirLight.intensity = light.key_intensity;

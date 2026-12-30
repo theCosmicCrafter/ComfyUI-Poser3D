@@ -55,6 +55,10 @@ DEFAULT_TESTS = [
     "test_review_bugfixes.py",
     "test_photo_to_pose.py",
     "test_turntable_and_bg_opacity.py",
+    "test_pose_mask_and_blend.py",
+    "test_photo_pose_refinements.py",
+    "test_hand_grips_and_custom.py",
+    "test_guides_lighting_smart_import.py",
 ]
 
 MODEL_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")

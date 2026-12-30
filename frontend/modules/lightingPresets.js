@@ -1,0 +1,488 @@
+// ============================================================
+// LIGHTING PRESETS & CAMERA VIEWS
+// ============================================================
+(function () {
+    "use strict";
+
+    // ============================================================
+    // LIGHTING PRESETS
+    // ============================================================
+    const KEY_LIGHT_NAME = "__Poser3DStudioKeyLight__";
+    const FILL_LIGHT_NAME = "__Poser3DStudioFillLight__";
+    const RIM_LIGHT_NAME = "__Poser3DStudioRimLight__";
+    const HEMI_LIGHT_NAME = "__Poser3DStudioHemiLight__";
+
+    const PRESETS = {
+        studio_3point: {
+            id: "studio_3point",
+            label: "Studio 3-Point",
+            key: { color: 0xffffff, intensity: 0.9, position: [4, 8, 6] },
+            fill: { color: 0x90b8ff, intensity: 0.4, position: [-4, 3, 3] },
+            rim: { color: 0xffd6a5, intensity: 0.55, position: [-2, 5, -5] },
+            hemi: { skyColor: 0xdbeafe, groundColor: 0x334155, intensity: 0.35 },
+            ambientIntensity: 0.25
+        },
+        rembrandt: {
+            id: "rembrandt",
+            label: "Rembrandt",
+            key: { color: 0xfff1e0, intensity: 1.35, position: [4.5, 6.5, 4.5] },
+            fill: { color: 0x7b93b8, intensity: 0.18, position: [-4, 2, 2] },
+            rim: { color: 0xffdeb3, intensity: 0.3, position: [-3, 4.5, -4] },
+            hemi: { skyColor: 0x64748b, groundColor: 0x1e293b, intensity: 0.18 },
+            ambientIntensity: 0.12
+        },
+        dramatic_rim: {
+            id: "dramatic_rim",
+            label: "Dramatic Rim",
+            key: { color: 0xdbeafe, intensity: 0.35, position: [3, 5, 4] },
+            fill: { color: 0x607d8b, intensity: 0.12, position: [-4, 2, 3] },
+            rim: { color: 0xffe4b5, intensity: 1.5, position: [0, 5.5, -5.5] },
+            hemi: { skyColor: 0x334155, groundColor: 0x0f172a, intensity: 0.15 },
+            ambientIntensity: 0.1
+        },
+        soft_daylight: {
+            id: "soft_daylight",
+            label: "Soft Daylight",
+            key: { color: 0xfffbeb, intensity: 0.7, position: [3, 9, 5] },
+            fill: { color: 0xbae6fd, intensity: 0.35, position: [-4, 4, 3] },
+            rim: { color: 0xfef3c7, intensity: 0.2, position: [0, 5, -5] },
+            hemi: { skyColor: 0xe0f2fe, groundColor: 0x475569, intensity: 0.75 },
+            ambientIntensity: 0.35
+        },
+        noir_spotlight: {
+            id: "noir_spotlight",
+            label: "Noir Spotlight",
+            key: { color: 0xffffff, intensity: 1.65, position: [2.5, 8.5, 3.5] },
+            fill: { color: 0x475569, intensity: 0.06, position: [-4, 2, 2] },
+            rim: { color: 0xcbd5e1, intensity: 0.45, position: [-2, 5, -4.5] },
+            hemi: { skyColor: 0x1e293b, groundColor: 0x090d16, intensity: 0.08 },
+            ambientIntensity: 0.05
+        }
+    };
+
+    let activePresetId = "studio_3point";
+
+    function getScene() {
+        return typeof scene !== "undefined" && scene ? scene : null;
+    }
+
+    function ensureDirectionalLight(name, existingGlobal, defaultColor, defaultIntensity) {
+        const s = getScene();
+        if (!s || typeof THREE === "undefined") return null;
+
+        let light = s.getObjectByName(name);
+        if (!light && existingGlobal && existingGlobal.isLight) {
+            light = existingGlobal;
+            light.name = name;
+        }
+        if (!light) {
+            light = new THREE.DirectionalLight(defaultColor, defaultIntensity);
+            light.name = name;
+            s.add(light);
+        }
+        return light;
+    }
+
+    function ensureHemiLight() {
+        const s = getScene();
+        if (!s || typeof THREE === "undefined") return null;
+
+        let light = s.getObjectByName(HEMI_LIGHT_NAME);
+        if (!light) {
+            light = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.35);
+            light.name = HEMI_LIGHT_NAME;
+            s.add(light);
+        }
+        return light;
+    }
+
+    function ensureLights() {
+        const globalDir = typeof dirLight !== "undefined" ? dirLight : null;
+        const globalFill = typeof fillLight !== "undefined" ? fillLight : null;
+        return {
+            key: ensureDirectionalLight(KEY_LIGHT_NAME, globalDir, 0xffffff, 0.9),
+            fill: ensureDirectionalLight(FILL_LIGHT_NAME, globalFill, 0x90b8ff, 0.4),
+            rim: ensureDirectionalLight(RIM_LIGHT_NAME, null, 0xffd6a5, 0.55),
+            hemi: ensureHemiLight()
+        };
+    }
+
+    function applyLightProps(light, cfg) {
+        if (!light || !cfg) return;
+        if (cfg.color !== undefined) light.color.set(cfg.color);
+        if (Number.isFinite(Number(cfg.intensity))) light.intensity = Number(cfg.intensity);
+        if (Array.isArray(cfg.position) && cfg.position.length === 3) {
+            light.position.set(
+                Number(cfg.position[0]) || 0,
+                Number(cfg.position[1]) || 0,
+                Number(cfg.position[2]) || 0
+            );
+        }
+    }
+
+    function snapshotDirectional(light) {
+        if (!light) return null;
+        return {
+            color: `#${light.color.getHexString()}`,
+            intensity: Number(light.intensity.toFixed(4)),
+            position: [
+                Number(light.position.x.toFixed(3)),
+                Number(light.position.y.toFixed(3)),
+                Number(light.position.z.toFixed(3))
+            ]
+        };
+    }
+
+    function applyPreset(id, options = {}) {
+        const preset = PRESETS[id];
+        if (!preset) {
+            return { ok: false, reason: "unknown-preset", preset: id };
+        }
+
+        const lights = ensureLights();
+        applyLightProps(lights.key, preset.key);
+        applyLightProps(lights.fill, preset.fill);
+        applyLightProps(lights.rim, preset.rim);
+
+        if (lights.hemi && preset.hemi) {
+            lights.hemi.color.set(preset.hemi.skyColor);
+            lights.hemi.groundColor.set(preset.hemi.groundColor);
+            lights.hemi.intensity = preset.hemi.intensity;
+        }
+
+        if (typeof ambientLight !== "undefined" && ambientLight && ambientLight.isLight) {
+            ambientLight.intensity = preset.ambientIntensity;
+        }
+
+        activePresetId = id;
+        syncLightDockUI(lights.key, activePresetId);
+
+        if (options.markDirty !== false && typeof markSceneDirty === "function") {
+            markSceneDirty();
+        }
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("lighting-preset");
+        }
+        return { ok: true, preset: activePresetId, state: getLightingState() };
+    }
+
+    function syncLightDockUI(keyLight, presetId) {
+        if (typeof document === "undefined") return;
+        const slider = document.getElementById("light-intensity");
+        const valEl = document.getElementById("light-val");
+        const presetSel = document.getElementById("lighting-preset-select");
+        if (keyLight && Number.isFinite(Number(keyLight.intensity))) {
+            if (slider) slider.value = String(keyLight.intensity);
+            if (valEl) valEl.innerText = Number(keyLight.intensity).toFixed(1);
+        }
+        if (presetSel && typeof presetId === "string" && PRESETS[presetId]) {
+            presetSel.value = presetId;
+        }
+    }
+
+    function getLightingState() {
+        const s = getScene();
+        const key = s?.getObjectByName(KEY_LIGHT_NAME) || (typeof dirLight !== "undefined" ? dirLight : null);
+        const fill = s?.getObjectByName(FILL_LIGHT_NAME) || (typeof fillLight !== "undefined" ? fillLight : null);
+        const rim = s?.getObjectByName(RIM_LIGHT_NAME) || null;
+        const hemi = s?.getObjectByName(HEMI_LIGHT_NAME) || null;
+
+        return {
+            preset: activePresetId,
+            keyIntensity: key ? Number(key.intensity.toFixed(4)) : null,
+            fillIntensity: fill ? Number(fill.intensity.toFixed(4)) : null,
+            rimIntensity: rim ? Number(rim.intensity.toFixed(4)) : null,
+            hemiIntensity: hemi ? Number(hemi.intensity.toFixed(4)) : null
+        };
+    }
+
+    function serializeLighting() {
+        const lights = ensureLights();
+        return {
+            schema: "poser3d-lighting/v1",
+            preset: activePresetId,
+            ambientIntensity: (typeof ambientLight !== "undefined" && ambientLight)
+                ? Number(ambientLight.intensity.toFixed(4))
+                : null,
+            lights: {
+                key: snapshotDirectional(lights.key),
+                fill: snapshotDirectional(lights.fill),
+                rim: snapshotDirectional(lights.rim),
+                hemi: lights.hemi ? {
+                    skyColor: `#${lights.hemi.color.getHexString()}`,
+                    groundColor: `#${lights.hemi.groundColor.getHexString()}`,
+                    intensity: Number(lights.hemi.intensity.toFixed(4))
+                } : null
+            }
+        };
+    }
+
+    function restoreLighting(state, options = {}) {
+        if (!state || typeof state !== "object") {
+            return { ok: false, reason: "invalid-lighting-state" };
+        }
+        if (state.preset && PRESETS[state.preset]) {
+            applyPreset(state.preset, { markDirty: false });
+        } else if (state.preset && !PRESETS[state.preset] && !state.lights) {
+            return { ok: false, reason: "unknown-preset", preset: state.preset };
+        }
+
+        if (state.lights && typeof state.lights === "object") {
+            const lights = ensureLights();
+            applyLightProps(lights.key, state.lights.key);
+            applyLightProps(lights.fill, state.lights.fill);
+            applyLightProps(lights.rim, state.lights.rim);
+            if (lights.hemi && state.lights.hemi) {
+                if (state.lights.hemi.skyColor !== undefined) lights.hemi.color.set(state.lights.hemi.skyColor);
+                if (state.lights.hemi.groundColor !== undefined) lights.hemi.groundColor.set(state.lights.hemi.groundColor);
+                if (Number.isFinite(Number(state.lights.hemi.intensity))) {
+                    lights.hemi.intensity = Number(state.lights.hemi.intensity);
+                }
+            }
+        }
+        if (Number.isFinite(Number(state.ambientIntensity)) && typeof ambientLight !== "undefined" && ambientLight) {
+            ambientLight.intensity = Number(state.ambientIntensity);
+        }
+        const currentLights = getScene()?.getObjectByName(KEY_LIGHT_NAME) || (typeof dirLight !== "undefined" ? dirLight : null);
+        syncLightDockUI(currentLights, activePresetId);
+
+        if (options.markDirty !== false && typeof markSceneDirty === "function") {
+            markSceneDirty();
+        }
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("lighting-restore");
+        }
+        return { ok: true, preset: activePresetId, state: getLightingState() };
+    }
+
+    function exportLightingJSON() {
+        return JSON.stringify(serializeLighting(), null, 2);
+    }
+
+    window.Poser3DLightingPresets = {
+        PRESETS,
+        applyPreset,
+        getState: getLightingState,
+        serialize: serializeLighting,
+        restore: restoreLighting,
+        exportLightingJSON
+    };
+
+    // ============================================================
+    // CAMERA VIEWS
+    // ============================================================
+    const VIEW_DIRECTIONS = {
+        front: [0, 0, 1],
+        back: [0, 0, -1],
+        left: [-1, 0, 0],
+        right: [1, 0, 0],
+        top: [0, 1, 0.001],
+        bottom: [0, -1, 0.001],
+        three_quarter: [0.65, 0.3, 0.7]
+    };
+
+    const cameraState = {
+        view: "three_quarter",
+        orthographic: false,
+        rollDeg: 0,
+        locked: false
+    };
+
+    let savedPerspectiveUpdate = null;
+
+    function getCamera() {
+        return typeof camera !== "undefined" && camera ? camera : null;
+    }
+
+    function getControls() {
+        return typeof controls !== "undefined" && controls ? controls : null;
+    }
+
+    function getFramingBounds() {
+        const fallback = {
+            center: new THREE.Vector3(0, 0.9, 0),
+            radius: 1.1
+        };
+        if (typeof THREE === "undefined") return fallback;
+
+        const box = new THREE.Box3();
+        if (typeof activeItem !== "undefined" && activeItem?.root) {
+            activeItem.root.updateMatrixWorld(true);
+            box.setFromObject(activeItem.root);
+        } else if (typeof sceneRegistry !== "undefined" && Array.isArray(sceneRegistry)) {
+            for (const item of sceneRegistry) {
+                if (item?.root && item.root.visible !== false) {
+                    item.root.updateMatrixWorld(true);
+                    box.expandByObject(item.root);
+                }
+            }
+        }
+
+        if (box.isEmpty()) return fallback;
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        return {
+            center: sphere.center.clone(),
+            radius: Math.max(sphere.radius, 0.35)
+        };
+    }
+
+    function applyRollToCamera(cam, targetVec, rollDeg) {
+        if (!cam || typeof THREE === "undefined") return;
+        const forward = targetVec.clone().sub(cam.position).normalize();
+        const baseUp = Math.abs(forward.y) > 0.98
+            ? new THREE.Vector3(0, 0, forward.y > 0 ? 1 : -1)
+            : new THREE.Vector3(0, 1, 0);
+        const right = new THREE.Vector3().crossVectors(forward, baseUp).normalize();
+        const orthoUp = new THREE.Vector3().crossVectors(right, forward).normalize();
+        const rad = THREE.MathUtils.degToRad(rollDeg || 0);
+        orthoUp.applyAxisAngle(forward, rad).normalize();
+        cam.up.copy(orthoUp);
+        cam.lookAt(targetVec);
+    }
+
+    function syncOrthoProjection(cam) {
+        if (!cam || typeof THREE === "undefined") return;
+        const ctrl = getControls();
+        const targetVec = ctrl?.target ? ctrl.target : new THREE.Vector3(0, 0.9, 0);
+        const dist = Math.max(cam.position.distanceTo(targetVec), 0.1);
+        const fovRad = THREE.MathUtils.degToRad(cam.fov || 45);
+        const halfH = (Math.tan(fovRad * 0.5) * dist) / Math.max(cam.zoom || 1, 0.01);
+        const halfW = halfH * (cam.aspect || 1);
+
+        cam.left = -halfW;
+        cam.right = halfW;
+        cam.top = halfH;
+        cam.bottom = -halfH;
+        cam.projectionMatrix.makeOrthographic(
+            -halfW,
+            halfW,
+            halfH,
+            -halfH,
+            cam.near || 0.1,
+            cam.far || 1000
+        );
+        cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    }
+
+    function setOrthographic(enabled) {
+        const cam = getCamera();
+        const ctrl = getControls();
+        const next = !!enabled;
+        cameraState.orthographic = next;
+
+        if (cam) {
+            if (next) {
+                if (!savedPerspectiveUpdate && Object.prototype.hasOwnProperty.call(cam, "updateProjectionMatrix")) {
+                    savedPerspectiveUpdate = cam.updateProjectionMatrix;
+                }
+                cam.isOrthographicCamera = true;
+                cam.isPerspectiveCamera = false;
+                cam.updateProjectionMatrix = function () {
+                    syncOrthoProjection(this);
+                };
+                cam.updateProjectionMatrix();
+            } else {
+                if (savedPerspectiveUpdate) {
+                    cam.updateProjectionMatrix = savedPerspectiveUpdate;
+                    savedPerspectiveUpdate = null;
+                } else {
+                    delete cam.updateProjectionMatrix;
+                }
+                cam.isOrthographicCamera = false;
+                cam.isPerspectiveCamera = true;
+                cam.updateProjectionMatrix();
+            }
+        }
+
+        ctrl?.update?.();
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("camera-ortho");
+        }
+        return getCameraState();
+    }
+
+    function snapView(viewName, options = {}) {
+        const dirArr = VIEW_DIRECTIONS[viewName];
+        if (!dirArr) {
+            return { ok: false, reason: "unknown-view", view: viewName };
+        }
+        if (cameraState.locked && options.force !== true) {
+            return { ok: false, reason: "camera-locked" };
+        }
+
+        const cam = getCamera();
+        const ctrl = getControls();
+        if (!cam || typeof THREE === "undefined") {
+            return { ok: false, reason: "camera-unavailable" };
+        }
+
+        const { center, radius } = getFramingBounds();
+        const dir = new THREE.Vector3(dirArr[0], dirArr[1], dirArr[2]).normalize();
+        const halfFov = THREE.MathUtils.degToRad((cam.fov || 45) * 0.5);
+        const distance = (radius / Math.sin(Math.max(halfFov, 0.08))) * 1.15;
+
+        if (ctrl?.target) {
+            ctrl.target.copy(center);
+        }
+        cam.position.copy(center).addScaledVector(dir, distance);
+        applyRollToCamera(cam, center, cameraState.rollDeg);
+        cam.updateProjectionMatrix();
+        ctrl?.update?.();
+
+        cameraState.view = viewName;
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("camera-view");
+        }
+        return { ok: true, view: viewName, state: getCameraState() };
+    }
+
+    function setRollDegrees(deg) {
+        const numeric = Number(deg);
+        cameraState.rollDeg = Number.isFinite(numeric) ? numeric : 0;
+        const cam = getCamera();
+        const ctrl = getControls();
+        if (cam && typeof THREE !== "undefined") {
+            const targetVec = ctrl?.target ? ctrl.target : new THREE.Vector3(0, 0.9, 0);
+            applyRollToCamera(cam, targetVec, cameraState.rollDeg);
+            ctrl?.update?.();
+        }
+        if (typeof window.Poser3DRequestRender === "function") {
+            window.Poser3DRequestRender("camera-roll");
+        }
+        return getCameraState();
+    }
+
+    function setLocked(locked) {
+        cameraState.locked = !!locked;
+        const ctrl = getControls();
+        if (ctrl) {
+            ctrl.enabled = !cameraState.locked;
+            ctrl.enableRotate = !cameraState.locked;
+            ctrl.enablePan = !cameraState.locked;
+            ctrl.enableZoom = !cameraState.locked;
+        }
+        return getCameraState();
+    }
+
+    function isLocked() {
+        return !!cameraState.locked;
+    }
+
+    function getCameraState() {
+        return {
+            view: cameraState.view,
+            orthographic: !!cameraState.orthographic,
+            rollDeg: cameraState.rollDeg,
+            locked: !!cameraState.locked
+        };
+    }
+
+    window.Poser3DCameraViews = {
+        snapView,
+        setOrthographic,
+        setRollDegrees,
+        setLocked,
+        isLocked,
+        getState: getCameraState
+    };
+})();

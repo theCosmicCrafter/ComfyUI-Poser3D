@@ -1976,9 +1976,40 @@ function setBackgroundOpacity(value, options = {}) {
     return bgOpacity;
 }
 
+function loadBackgroundFromDataUrl(dataUrl, fileName) {
+    if (typeof dataUrl !== "string" || !dataUrl) return false;
+    const previousBackgroundId = currentBgAsset?.id || null;
+    currentBgBase64 = dataUrl;
+    currentBgAsset = {
+        id: `background-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        kind: "background",
+        name: String(fileName || "background").replace(/\.[^/.]+$/, "") || "background",
+        file_name: fileName || "background.png",
+        mime_type: "image/png",
+        size: Math.floor(dataUrl.length * 0.75),
+        portable: true,
+        omitted_reason: "",
+        data_url: dataUrl
+    };
+    if (previousBackgroundId && previousBackgroundId !== currentBgAsset.id) {
+        retainOrphanedAsset(previousBackgroundId);
+    }
+    portableAssets.set(currentBgAsset.id, currentBgAsset);
+    new THREE.TextureLoader().load(dataUrl, (texture) => {
+        if (currentBgAsset) {
+            currentBgAsset.width = texture.image?.naturalWidth || texture.image?.width || null;
+            currentBgAsset.height = texture.image?.naturalHeight || texture.image?.height || null;
+        }
+        applyBackgroundTextureWithOpacity(texture.image || texture);
+        markSceneDirty();
+    });
+    return true;
+}
+
 window.Poser3DBackground = {
     getOpacity: () => bgOpacity,
-    setOpacity: setBackgroundOpacity
+    setOpacity: setBackgroundOpacity,
+    loadDataUrl: loadBackgroundFromDataUrl
 };
 
 if (bgOpacitySlider) {
