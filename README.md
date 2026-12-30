@@ -6,6 +6,10 @@
 
 > **Status: beta.** The editor, multi-character control capture, workflow persistence, native Krea pose-control path, material preservation, expanded model import path, scene-building metadata, object locking, plan view, simple layout primitives, interaction constraints, floor/lying pose expansion, and dual classic/Nodes 2.0 host compatibility have been locally validated. Backend workflow templates still depend on external models and third-party ComfyUI nodes; treat them as starting points and validate them against your own model stack.
 
+![Three real-world Poser3D v0.6.4 scenes (Oni Warrior Queen, Sci-Fi Orbital Bridge, Dark Fantasy Paladin vs. Dwarf) showing Lighting+Shadow, Shaped OpenPose, and Z-Image Turbo renders](docs/images/showcase-3scene-lighting-validation.jpg)
+
+![Redesigned Poser3D v0.6.4 Studio UI with zero-overlap 2-row tabbed dock, Scene accordions, 3D Light Gizmo, and Pop Out window mode](docs/images/editor-studio-v064.jpg)
+
 ![Full-scene Obsidian War Council: 3 imported .obj props, built-in furniture presets, and 2 posed characters rendered through Z-Image Turbo](docs/images/showcase-full-scene-obj-war-council.jpg)
 
 ![Hero Z-Image Turbo render (Seed 970101) preserving seated warrior queen, pointing strategist, war table, skull relic, fortress relief map, and back-wall conduits](docs/images/showcase-war-council-hero.jpg)
@@ -24,8 +28,11 @@
 
 ![OpenPose and depth controls beside generated scenes for one through four characters](docs/images/showcase-control-to-image.jpg)
 
-## What's new in v0.6 — Complete Scene Control & Zero-ML Preprocessor Suite
+## What's new in v0.6.4 — Studio Ergonomics, Directional Lighting & Zero-ML Preprocessor Suite
 
+- **Redesigned Zero-Overlap Studio UI & Pop-Out Window Mode:** compact 2-row tabbed bottom dock (`Scene / Camera / Light / Backdrop`), Scene-first & Pose Library accordions, top-center camera distance HUD, and **Pop Out ↗** full-screen browser window with persistent `BroadcastChannel` + `sessionStorage` sync and one-click **Send + Run** back to ComfyUI.
+- **In-Editor Studio Tools (`studioTools.js`):** live **Control Pass Peek** with draggable **Split-Wipe**, interactive **3D Light & Shadow Gizmo**, one-click **Drop Floor** (`y=0`), **Multi-Character Staging Presets** (`Action Duel`, `Back-to-Back Duo`, `Council / Seated`, `Squad Wedge`), **Orthographic Camera** toggle, and cinematic **Color-Gel Lighting Presets** (`golden_hour`, `cyberpunk_neon`, `moonlight_noir`).
+- **Studio Posing, Hand Grips, Photo→Pose & Smart Import:** built-in and custom **Hand-Shape Presets & Finger Curls** (`Open`, `Relaxed`, `Spread`, `Fist`, `Loose Fist`, `Cupped`), local **Photo → Pose** estimation, **Viewport Framing Guides**, **Smart Import** for Poser3D JSON bundles, and **17 ComfyUI Templates Gallery workflows** (`Workflow → Browse Templates → Extensions → Poser3D`).
 - **Zero-ML `3D Poser | Control Preprocessor` (`Poser3DControlPreprocessor`):** generates 3D-geometry-exact `soft_edge_image` (crisp characters + softened prop edges), `shaped_depth_image` (`full_scene` / `foreground_only` + invert + gamma), `shaped_normal_image` (`opengl_y_up` / `directx_y_down`), `semantic_seg_image` (ADE20K palette + wall/floor), `shading_ao_image`, and `shaped_openpose_image` with optional **`BODY_25` 6-point foot landmarks**.
 - **Camera-angle & spatial accuracy:** camera-relative facing labels (`front`, `rear three-quarter`, `back`, `left/right profile`) in `prompt_hint`, back-facing/pixel-clipped OpenPose visibility gating, head-bone-aware OpenPose eye/ear projection, continuous perspective frustum floor depth, and horizon-free `line_art_image` + `edge_control_image`.
 - **4-Region `Poser3DFramingConditioning`:** extends subject + background framing lock with optional `region_2_mask` / `region_2_cond` and `region_3_mask` / `region_3_cond` regions plus `global_cond` bleed control.

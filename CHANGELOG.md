@@ -2,6 +2,13 @@
 
 ## v0.6.4-beta — 2026-12-30
 
+### Added (Studio UI Redesign, Pop-Out Sync & Studio Tools)
+
+- **Zero-Overlap 2-Row Tabbed Dock & Scene/Pose Accordions** (`frontend/index.html`, `frontend/style.css`, `frontend/modules/studioTools.js`, `frontend/skeletonRig.js`): reorganized the editor chrome into a compact 2-row tabbed dock (`Scene / Camera / Light / Backdrop`), collapsible Scene-hierarchy and Pose-Library accordions, and a centered `#camera-hud` pill.
+- **Pop-Out Separate Browser Window Sync** (`frontend/app.js`, `web/Poser3DUI.js`): added **Pop Out ↗** full-screen posing with `BroadcastChannel("poser3d-window-sync")` + `sessionStorage` link persistence across ComfyUI reloads and one-click **Send** / **Send + Run** back to the originating ComfyUI node.
+- **In-Editor Studio Tools** (`frontend/modules/studioTools.js`, `frontend/modules/lightingPresets.js`): added live **Control Pass Peek** with draggable **Split-Wipe**, interactive **3D Light & Shadow Gizmo**, one-click **Drop Floor** (`y=0`), **Multi-Character Staging Presets**, **Orthographic Camera** toggle, and color-gel presets (`golden_hour`, `cyberpunk_neon`, `moonlight_noir`).
+- **Normalized `lighting_shadow` Exposure** (`frontend/controlPasses.js`): tuned ambient + key-light balance and expanded the floor shadow catcher (`120m`) so `lighting_shadow_image` renders with `0%` clipped highlights and crisp grounded floor shadows.
+
 ### Added (Directional Lighting & Cast-Shadow Control)
 
 - **Interactive Key-Light Direction Controls** (`frontend/index.html`, `frontend/modules/lightingPresets.js`, `frontend/app.js`): added **Az (`-180°..180°`)** and **El (`5°..85°`)** sliders in the Lighting dock, widened the `dirLight` shadow frustum (`±7 m`) for full multi-character scenes, and serialized `key_direction` + `camera_relative` lighting metadata.
