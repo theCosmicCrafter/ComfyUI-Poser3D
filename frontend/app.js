@@ -1,3 +1,10 @@
+function poser3dStorageSet(key, value) {
+    try {
+        localStorage.setItem(key, String(value));
+    } catch (_) {}
+}
+window.poser3dStorageSet = poser3dStorageSet;
+
 // ============================================================
 // RENDERER + SCENE + CAMERA
 // ============================================================

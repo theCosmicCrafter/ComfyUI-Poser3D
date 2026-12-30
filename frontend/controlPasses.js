@@ -1435,9 +1435,14 @@
                 if (needLightingShadow) {
                     const groundPlanes = [];
                     const shadowStates = [];
+                    const savedLights = [];
+                    const prevBg = scene.background;
                     scene.traverse((obj) => {
                         if (obj.userData?.poser3dGroundPlane) {
                             groundPlanes.push({ obj, vis: obj.visible, mat: obj.material, recv: obj.receiveShadow });
+                        }
+                        if (obj.isLight) {
+                            savedLights.push({ light: obj, intensity: obj.intensity, castShadow: obj.castShadow });
                         }
                     });
                     visibleRegistry.forEach((item) => {
@@ -1449,23 +1454,60 @@
                             }
                         });
                     });
-                    const floorMat = new THREE.MeshStandardMaterial({ color: 0x8e8e8e, roughness: 1.0, metalness: 0.0 });
+
+                    // Normalize light intensities for lighting_shadow so cast shadows stay dark
+                    // and lit surfaces never clip to white regardless of user slider/preset.
+                    const dirLights = savedLights.filter((entry) => entry.light.isDirectionalLight && entry.light.visible !== false);
+                    let keyEntry = dirLights.find((entry) => entry.castShadow)
+                        || dirLights.find((entry) => entry.light.name === "__Poser3DStudioKeyLight__")
+                        || dirLights.reduce((best, cur) => (!best || cur.intensity > best.intensity ? cur : best), null);
+                    const origKey = keyEntry ? keyEntry.intensity : 0;
+                    if (keyEntry) {
+                        keyEntry.light.castShadow = true;
+                        keyEntry.light.intensity = origKey > 0.01 ? Math.max(0.95, Math.min(1.35, 0.85 + origKey * 0.25)) : 0.0;
+                        if (keyEntry.light.shadow) {
+                            keyEntry.light.shadow.needsUpdate = true;
+                        }
+                    }
+                    savedLights.forEach((entry) => {
+                        if (keyEntry && entry.light === keyEntry.light) return;
+                        if (entry.light.isAmbientLight) {
+                            entry.light.intensity = Math.min(entry.intensity, 0.06);
+                        } else if (entry.light.isHemisphereLight) {
+                            entry.light.intensity = Math.min(entry.intensity, 0.05);
+                        } else if (entry.light.isDirectionalLight) {
+                            if (origKey > 0.01 && entry.intensity > origKey * 1.5) {
+                                entry.light.intensity = 0.30;
+                            } else {
+                                entry.light.intensity = Math.min(entry.intensity * 0.18, 0.10);
+                            }
+                        }
+                    });
+
+                    const floorMat = new THREE.MeshStandardMaterial({ color: 0x8c8c8c, roughness: 1.0, metalness: 0.0 });
                     groundPlanes.forEach((gp) => {
                         gp.obj.visible = true;
                         gp.obj.material = floorMat;
                         gp.obj.receiveShadow = true;
                     });
+                    scene.background = new THREE.Color(0x46464a);
                     renderer.shadowMap.enabled = true;
+                    renderer.shadowMap.needsUpdate = true;
                     renderer.outputEncoding = THREE.sRGBEncoding;
                     try {
                         renderWithMeshMaterials(renderer, scene, camera, visibleRegistry, (flags) => applyMeshMaterialFlags(new THREE.MeshStandardMaterial({
-                            color: 0xc4c4c4,
-                            roughness: 0.88,
+                            color: 0xb0b0b0,
+                            roughness: 0.90,
                             metalness: 0.0,
                             side: THREE.DoubleSide
                         }), flags));
                         lightingShadow = copyRendererCanvas(renderer, width, height).toDataURL("image/png");
                     } finally {
+                        scene.background = prevBg;
+                        savedLights.forEach(({ light, intensity, castShadow }) => {
+                            light.intensity = intensity;
+                            light.castShadow = castShadow;
+                        });
                         renderer.shadowMap.enabled = false;
                         renderer.outputEncoding = THREE.LinearEncoding;
                         groundPlanes.forEach((gp) => {
