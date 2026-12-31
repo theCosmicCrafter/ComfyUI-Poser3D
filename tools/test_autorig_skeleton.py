@@ -107,6 +107,7 @@ def main():
             staggered.getObjectByName('foot_right').position.z = -0.02;
             staggered.updateMatrixWorld(true);
             out.staggered_feet = window.Poser3DAutoRigSkeleton.estimate(staggered);
+            out.wide_apose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A', [], 5.0));
             const rotated = makeHumanoid('T');
             rotated.rotation.y = Math.PI / 4;
             rotated.scale.setScalar(1.35);
@@ -172,6 +173,11 @@ def main():
         staggered = result["staggered_feet"]
         assert -0.03 < staggered["joints"]["RightToeBase"]["position"][2] < 0.075, staggered["joints"]["RightToeBase"]
         assert staggered["joints"]["LeftToeBase"]["position"][2] > 0.16, staggered["joints"]["LeftToeBase"]
+
+        wide_apose = result["wide_apose"]
+        assert abs(wide_apose["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, wide_apose["joints"]["RightHand"]
+        assert abs(wide_apose["joints"]["RightHand"]["position"][0] - 0.56) < 0.09, wide_apose["joints"]["RightHand"]
+        assert wide_apose["joints"]["RightHand"]["confidence"] <= 0.451, wide_apose["joints"]["RightHand"]
 
         base = result["tpose"]["joints"]
         rotated = result["rotated_scaled"]["joints"]
