@@ -1,0 +1,318 @@
+// Humanoid skeleton estimation for unrigged static meshes. Produces preview-only
+// canonical joint positions; no bones, skin weights, pose state, or mesh mutation.
+(function () {
+    "use strict";
+
+    const BODY_SLOTS = window.Poser3DHumanoidRig?.CORE_SLOTS || [
+        "Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
+        "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
+        "RightShoulder", "RightArm", "RightForeArm", "RightHand",
+        "LeftUpLeg", "LeftLeg", "LeftFoot",
+        "RightUpLeg", "RightLeg", "RightFoot", "LeftToeBase", "RightToeBase"
+    ];
+
+    const PARENT = {
+        Hips: null,
+        Spine: "Hips",
+        Spine1: "Spine",
+        Spine2: "Spine1",
+        Neck: "Spine2",
+        Head: "Neck",
+        LeftShoulder: "Spine2",
+        LeftArm: "LeftShoulder",
+        LeftForeArm: "LeftArm",
+        LeftHand: "LeftForeArm",
+        RightShoulder: "Spine2",
+        RightArm: "RightShoulder",
+        RightForeArm: "RightArm",
+        RightHand: "RightForeArm",
+        LeftUpLeg: "Hips",
+        LeftLeg: "LeftUpLeg",
+        LeftFoot: "LeftLeg",
+        LeftToeBase: "LeftFoot",
+        RightUpLeg: "Hips",
+        RightLeg: "RightUpLeg",
+        RightFoot: "RightLeg",
+        RightToeBase: "RightFoot"
+    };
+
+    function clamp01(value) {
+        return Math.max(0, Math.min(1, value));
+    }
+
+    function median(values, fallback = 0) {
+        if (!values.length) return fallback;
+        const sorted = values.slice().sort((a, b) => a - b);
+        const middle = Math.floor(sorted.length / 2);
+        return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) * 0.5;
+    }
+
+    function meanVector(points, fallback) {
+        if (!points.length) return fallback.clone();
+        const out = new THREE.Vector3();
+        points.forEach((point) => out.add(point));
+        return out.multiplyScalar(1 / points.length);
+    }
+
+    function collectSamples(root) {
+        const points = [];
+        const vertex = new THREE.Vector3();
+        const rootInverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
+        const bounds = new THREE.Box3();
+        root.updateMatrixWorld(true);
+        root.traverse((object) => {
+            if (object.userData?.poser3dEnvironment || object.userData?.poser3dAutoRigPreview) return;
+            if (!object.isMesh || object.isSkinnedMesh) return;
+            const position = object.geometry?.getAttribute?.("position");
+            if (!position) return;
+            const localMatrix = new THREE.Matrix4().multiplyMatrices(rootInverse, object.matrixWorld);
+            const stride = Math.max(1, Math.ceil(position.count / 2500));
+            for (let index = 0; index < position.count; index += stride) {
+                vertex.fromBufferAttribute(position, index).applyMatrix4(localMatrix);
+                points.push(vertex.clone());
+                bounds.expandByPoint(vertex);
+            }
+        });
+        return { points, bounds };
+    }
+
+    function horizontalYaw(points, centerX, centerZ) {
+        let count = 0;
+        let meanX = 0;
+        let meanZ = 0;
+        points.forEach((point) => {
+            meanX += point.x - centerX;
+            meanZ += point.z - centerZ;
+            count += 1;
+        });
+        if (!count) return 0;
+        meanX /= count;
+        meanZ /= count;
+        let xx = 0;
+        let zz = 0;
+        let xz = 0;
+        points.forEach((point) => {
+            const x = point.x - centerX - meanX;
+            const z = point.z - centerZ - meanZ;
+            xx += x * x;
+            zz += z * z;
+            xz += x * z;
+        });
+        return 0.5 * Math.atan2(2 * xz, xx - zz);
+    }
+
+    function estimate(root, options = {}) {
+        if (!root?.traverse) return null;
+        const { points: sourcePoints, bounds } = collectSamples(root);
+        if (sourcePoints.length < 40 || bounds.isEmpty()) return null;
+
+        const size = bounds.getSize(new THREE.Vector3());
+        const height = Math.max(1e-8, size.y);
+        const centerX = (bounds.min.x + bounds.max.x) * 0.5;
+        const centerZ = (bounds.min.z + bounds.max.z) * 0.5;
+        const baseYaw = horizontalYaw(sourcePoints, centerX, centerZ);
+        const yawSteps = ((Number(options.yawSteps) || 0) % 4 + 4) % 4;
+        const yaw = baseYaw + yawSteps * Math.PI * 0.5;
+        const cos = Math.cos(yaw);
+        const sin = Math.sin(yaw);
+        const mirror = options.mirrorX ? -1 : 1;
+        const forwardSign = options.forwardSign === -1 ? -1 : 1;
+
+        const points = sourcePoints.map((point) => {
+            const dx = point.x - centerX;
+            const dz = point.z - centerZ;
+            return new THREE.Vector3(
+                mirror * (cos * dx + sin * dz),
+                point.y,
+                forwardSign * (-sin * dx + cos * dz)
+            );
+        });
+
+        let minY = Infinity;
+        let maxY = -Infinity;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        points.forEach((point) => {
+            minY = Math.min(minY, point.y);
+            maxY = Math.max(maxY, point.y);
+            minX = Math.min(minX, point.x);
+            maxX = Math.max(maxX, point.x);
+            minZ = Math.min(minZ, point.z);
+            maxZ = Math.max(maxZ, point.z);
+        });
+        const orientedHeight = Math.max(1e-8, maxY - minY);
+        const orientedWidth = Math.max(1e-8, maxX - minX);
+        const orientedDepth = Math.max(1e-8, maxZ - minZ);
+        const yAt = (fraction) => minY + orientedHeight * fraction;
+        const zCenter = median(points.map((point) => point.z), 0);
+
+        function inBand(from, to) {
+            const low = yAt(from);
+            const high = yAt(to);
+            return points.filter((point) => point.y >= low && point.y <= high);
+        }
+
+        const lower = inBand(0.08, 0.46);
+        const leftLower = lower.filter((point) => point.x < -orientedWidth * 0.018);
+        const rightLower = lower.filter((point) => point.x > orientedWidth * 0.018);
+        const defaultLegX = orientedWidth * 0.105;
+        const leftLegX = median(leftLower.map((point) => point.x), -defaultLegX);
+        const rightLegX = median(rightLower.map((point) => point.x), defaultLegX);
+        const legEvidence = Math.min(leftLower.length, rightLower.length) / Math.max(1, Math.max(leftLower.length, rightLower.length));
+        const legCountScore = clamp01(Math.min(leftLower.length, rightLower.length) / 35);
+        const legConfidence = clamp01(legEvidence * 0.55 + legCountScore * 0.45);
+
+        function sideFoot(sign, legX) {
+            const footBand = inBand(0.0, 0.13).filter((point) => Math.sign(point.x - legX) === sign || Math.abs(point.x - legX) < orientedWidth * 0.06);
+            return {
+                z: median(footBand.map((point) => point.z), zCenter),
+                front: median(footBand.map((point) => point.z), zCenter) + orientedDepth * 0.12
+            };
+        }
+
+        const leftFootInfo = sideFoot(-1, leftLegX);
+        const rightFootInfo = sideFoot(1, rightLegX);
+        const hipY = yAt(0.515);
+        const ankleY = yAt(0.065);
+        const kneeY = yAt(0.285);
+        const toeY = yAt(0.025);
+        const upperWidths = [];
+        for (let bin = 0; bin < 8; bin += 1) {
+            const from = 0.64 + bin * 0.025;
+            const band = inBand(from, from + 0.025);
+            if (band.length < 5) continue;
+            const xs = band.map((point) => point.x);
+            upperWidths.push(Math.max(...xs) - Math.min(...xs));
+        }
+        upperWidths.sort((a, b) => a - b);
+        const narrowUpperWidth = upperWidths.length ? upperWidths[Math.floor(upperWidths.length * 0.25)] : orientedWidth * 0.24;
+        const torsoHalfWidth = Math.max(orientedWidth * 0.05, Math.min(orientedWidth * 0.25, narrowUpperWidth * 0.5));
+        const shoulderY = yAt(0.805);
+        const armRootY = yAt(0.775);
+
+        function armChain(sideName, sign) {
+            const upperLow = yAt(0.50);
+            const upperHigh = yAt(0.86);
+            const lateral = points.filter((point) =>
+                point.y >= upperLow && point.y <= upperHigh &&
+                sign * point.x > torsoHalfWidth * 1.12
+            );
+            const count = lateral.length;
+            const xs = lateral.map((point) => point.x);
+            const ys = lateral.map((point) => point.y);
+            const horizontalSpan = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
+            const verticalSpan = ys.length ? Math.max(...ys) - Math.min(...ys) : 0;
+            const shoulder = new THREE.Vector3(sign * torsoHalfWidth * 0.72, shoulderY, zCenter);
+            const rootPosition = new THREE.Vector3(sign * torsoHalfWidth, armRootY, zCenter);
+            let wrist;
+            if (count >= 8 && horizontalSpan > verticalSpan * 0.72) {
+                const extremeX = sign > 0 ? Math.max(...xs) : Math.min(...xs);
+                const distal = lateral.filter((point) => sign > 0
+                    ? point.x > extremeX - horizontalSpan * 0.18
+                    : point.x < extremeX + horizontalSpan * 0.18);
+                wrist = meanVector(distal, new THREE.Vector3(sign * orientedWidth * 0.43, armRootY, zCenter));
+            } else if (count >= 8) {
+                const lowY = Math.min(...ys);
+                const distal = lateral.filter((point) => point.y < lowY + Math.max(orientedHeight * 0.055, verticalSpan * 0.18));
+                wrist = meanVector(distal, new THREE.Vector3(sign * orientedWidth * 0.19, yAt(0.39), zCenter));
+            } else {
+                wrist = new THREE.Vector3(sign * orientedWidth * 0.19, yAt(0.39), zCenter);
+            }
+            wrist.z = count ? median(lateral.map((point) => point.z), wrist.z) : wrist.z;
+            const elbow = new THREE.Vector3().lerpVectors(rootPosition, wrist, 0.52);
+            elbow.x += sign * orientedWidth * 0.012;
+            const confidence = clamp01(count / 42);
+            return {
+                confidence,
+                slots: {
+                    [`${sideName}Shoulder`]: shoulder,
+                    [`${sideName}Arm`]: rootPosition,
+                    [`${sideName}ForeArm`]: elbow,
+                    [`${sideName}Hand`]: wrist
+                }
+            };
+        }
+
+        const leftArm = armChain("Left", -1);
+        const rightArm = armChain("Right", 1);
+        const spineZ = zCenter;
+        const jointPositions = {
+            Hips: new THREE.Vector3(0, hipY, spineZ),
+            Spine: new THREE.Vector3(0, yAt(0.595), spineZ),
+            Spine1: new THREE.Vector3(0, yAt(0.685), spineZ),
+            Spine2: new THREE.Vector3(0, yAt(0.765), spineZ),
+            Neck: new THREE.Vector3(0, yAt(0.86), spineZ),
+            Head: new THREE.Vector3(0, yAt(0.93), spineZ),
+            LeftUpLeg: new THREE.Vector3(leftLegX, hipY, spineZ),
+            LeftLeg: new THREE.Vector3(leftLegX, kneeY, spineZ),
+            LeftFoot: new THREE.Vector3(leftLegX, ankleY, leftFootInfo.z),
+            LeftToeBase: new THREE.Vector3(leftLegX, toeY, leftFootInfo.front),
+            RightUpLeg: new THREE.Vector3(rightLegX, hipY, spineZ),
+            RightLeg: new THREE.Vector3(rightLegX, kneeY, spineZ),
+            RightFoot: new THREE.Vector3(rightLegX, ankleY, rightFootInfo.z),
+            RightToeBase: new THREE.Vector3(rightLegX, toeY, rightFootInfo.front)
+        };
+        Object.assign(jointPositions, leftArm.slots, rightArm.slots);
+
+        const joints = {};
+        BODY_SLOTS.forEach((slot) => {
+            const position = jointPositions[slot];
+            if (!position) return;
+            const side = slot.startsWith("Left") ? "Left" : slot.startsWith("Right") ? "Right" : null;
+            const armConfidence = side === "Left" ? leftArm.confidence : rightArm.confidence;
+            const isArmSlot = /Shoulder|Arm|Hand/.test(slot) && !/UpLeg|Leg|Foot|Toe/.test(slot);
+            const confidence = side
+                ? (isArmSlot ? armConfidence : legConfidence)
+                : clamp01(0.55 + (options.analysis?.humanoid_confidence || 0.65) * 0.35);
+            const canonicalAcross = mirror * position.x;
+            const canonicalForward = forwardSign * position.z;
+            const inverseX = cos * canonicalAcross - sin * canonicalForward;
+            const inverseZ = sin * canonicalAcross + cos * canonicalForward;
+            joints[slot] = {
+                position: [inverseX + centerX, position.y, inverseZ + centerZ],
+                normalized: [position.x / orientedHeight, (position.y - minY) / orientedHeight, position.z / orientedHeight],
+                confidence,
+                estimated: true
+            };
+        });
+
+        const limbConfidences = BODY_SLOTS
+            .filter((slot) => slot.startsWith("Left") || slot.startsWith("Right"))
+            .map((slot) => joints[slot]?.confidence ?? 0);
+        const minimumLimbConfidence = limbConfidences.length ? Math.min(...limbConfidences) : 0;
+        const meanConfidence = BODY_SLOTS.reduce((sum, slot) => sum + (joints[slot]?.confidence ?? 0), 0) / Math.max(1, BODY_SLOTS.length);
+        const warnings = [];
+        if (minimumLimbConfidence < 0.35) warnings.push("One or more limbs have weak geometric evidence; drag those preview joints manually before any future binding step.");
+        if (Math.abs(yaw) > 0.08) warnings.push("Body symmetry was rotated into the estimation frame; use the orientation controls if the preview faces the wrong way.");
+
+        return {
+            schema: "poser3d-autorig-estimate/v1",
+            joints,
+            parent: { ...PARENT },
+            requiredSlots: BODY_SLOTS.slice(),
+            confidence: clamp01(meanConfidence * 0.65 + minimumLimbConfidence * 0.35),
+            complete: minimumLimbConfidence >= 0.35,
+            normalization: {
+                height,
+                width: orientedWidth,
+                depth: orientedDepth,
+                floorY: minY,
+                center: [centerX, minY, centerZ],
+                baseYawDegrees: baseYaw * 180 / Math.PI,
+                yawDegrees: yaw * 180 / Math.PI,
+                yawSteps,
+                forwardSign,
+                mirrorX: Boolean(options.mirrorX)
+            },
+            warnings
+        };
+    }
+
+    window.Poser3DAutoRigSkeleton = {
+        estimate,
+        parent: () => ({ ...PARENT }),
+        slots: () => BODY_SLOTS.slice()
+    };
+})();

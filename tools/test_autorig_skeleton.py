@@ -1,0 +1,238 @@
+import argparse
+
+from playwright.sync_api import sync_playwright
+
+
+REQUIRED_SLOTS = [
+    "Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
+    "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
+    "RightShoulder", "RightArm", "RightForeArm", "RightHand",
+    "LeftUpLeg", "LeftLeg", "LeftFoot",
+    "RightUpLeg", "RightLeg", "RightFoot",
+]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:8194")
+    args = parser.parse_args()
+    base_url = args.base_url.rstrip("/")
+    errors = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
+        page = browser.new_page(viewport={"width": 1100, "height": 800})
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(base_url + "/poser3d_ui/index.html?autorig-skeleton=1", timeout=90000)
+        page.wait_for_load_state("networkidle", timeout=90000)
+        if page.locator("#btn-quickstart-close").count():
+            page.click("#btn-quickstart-close", force=True)
+        page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
+
+        result = page.evaluate("""() => {
+            const out = {};
+            function addCylinder(root, name, radius, height, position) {
+                const mesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(radius, radius, height, 12, 1),
+                    new THREE.MeshStandardMaterial()
+                );
+                mesh.name = name;
+                mesh.position.fromArray(position);
+                root.add(mesh);
+                return mesh;
+            }
+            function addSphere(root, name, radius, position, scale = [1, 1, 1]) {
+                const mesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(radius, 14, 10),
+                    new THREE.MeshStandardMaterial()
+                );
+                mesh.name = name;
+                mesh.position.fromArray(position);
+                mesh.scale.fromArray(scale);
+                root.add(mesh);
+                return mesh;
+            }
+            function addLimb(root, name, radius, start, end) {
+                const a = new THREE.Vector3().fromArray(start);
+                const b = new THREE.Vector3().fromArray(end);
+                const direction = b.clone().sub(a);
+                const length = direction.length();
+                const mesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(radius, radius, length, 12, 1),
+                    new THREE.MeshStandardMaterial()
+                );
+                mesh.name = name;
+                mesh.position.copy(a).add(b).multiplyScalar(0.5);
+                mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+                root.add(mesh);
+                return mesh;
+            }
+            function makeHumanoid(pose = 'T', omit = []) {
+                const root = new THREE.Group();
+                root.name = `synthetic-${pose}-humanoid`;
+                if (!omit.includes('torso')) {
+                    addCylinder(root, 'torso', 0.17, 0.72, [0, 1.12, 0]);
+                    addSphere(root, 'pelvis', 0.16, [0, 0.80, 0], [1.15, 0.75, 0.85]);
+                    addCylinder(root, 'neck', 0.045, 0.14, [0, 1.48, 0]);
+                    addSphere(root, 'head', 0.12, [0, 1.64, 0.01], [0.9, 1.08, 0.92]);
+                }
+                [-1, 1].forEach((sign) => {
+                    const side = sign < 0 ? 'left' : 'right';
+                    if (!omit.includes(`${side}_arm`)) {
+                        if (pose === 'T') {
+                            addLimb(root, `arm_${side}`, 0.042, [sign * 0.18, 1.35, 0], [sign * 0.76, 1.35, 0]);
+                            addSphere(root, `hand_${side}`, 0.052, [sign * 0.80, 1.35, 0], [0.8, 1.1, 0.8]);
+                        } else {
+                            addLimb(root, `arm_${side}`, 0.042, [sign * 0.20, 1.34, 0], [sign * 0.55, 0.73, 0]);
+                            addSphere(root, `hand_${side}`, 0.052, [sign * 0.56, 0.70, 0], [0.8, 1.1, 0.8]);
+                        }
+                    }
+                    if (!omit.includes(`${side}_leg`)) {
+                        addCylinder(root, `leg_${side}`, 0.064, 0.72, [sign * 0.105, 0.39, 0]);
+                        addSphere(root, `foot_${side}`, 0.07, [sign * 0.105, 0.04, 0.055], [0.9, 0.35, 1.65]);
+                    }
+                });
+                root.updateMatrixWorld(true);
+                return root;
+            }
+
+            out.requiredSlots = window.Poser3DHumanoidRig.REQUIRED_SLOTS.slice();
+            out.tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T'));
+            out.apose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A'));
+            const rotated = makeHumanoid('T');
+            rotated.rotation.y = Math.PI / 4;
+            rotated.scale.setScalar(1.35);
+            rotated.updateMatrixWorld(true);
+            out.rotated_scaled = window.Poser3DAutoRigSkeleton.estimate(rotated);
+            out.missing = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', ['right_arm', 'right_leg']));
+
+            const humanoid = makeHumanoid('A');
+            const meshPositions = [];
+            humanoid.traverse((object) => {
+                if (object.isMesh) meshPositions.push(Array.from(object.geometry.getAttribute('position').array.slice(0, 18)));
+            });
+            out.original_mesh_positions = meshPositions;
+            out.history_before = window.Poser3DHistory.debugInfo();
+            const item = insertGLTFIntoScene({ scene: humanoid, animations: [] }, 'Skeleton estimate humanoid', false, 'skeleton_estimate_humanoid', null, 'skeleton_estimate_humanoid.glb', { markDirty: false });
+            out.item_id = item.id;
+            window.Poser3DAutoRigUI.open();
+            out.estimate_button_visible = document.getElementById('btn-autorig-estimate')?.hidden === false;
+            document.getElementById('btn-autorig-estimate')?.click();
+            out.preview_started = Boolean(window.Poser3DAutoRigPreview.active());
+            out.preview_state_before = window.Poser3DAutoRigPreview.state();
+            out.panel_visible = document.getElementById('autorig-preview-panel')?.hidden === false;
+            const point = new THREE.Vector3().fromArray(out.preview_state_before.joints.RightHand.position);
+            item.root.localToWorld(point);
+            point.project(camera);
+            const rect = renderer.domElement.getBoundingClientRect();
+            out.right_hand_screen = {
+                x: rect.left + (point.x + 1) * 0.5 * rect.width,
+                y: rect.top + (1 - point.y) * 0.5 * rect.height
+            };
+            return JSON.parse(JSON.stringify(out));
+        }""")
+
+        required = result["requiredSlots"]
+        assert len(required) == 20, required
+        for pose_key in ["tpose", "apose"]:
+            estimate = result[pose_key]
+            assert estimate["schema"] == "poser3d-autorig-estimate/v1", estimate
+            assert estimate["complete"] is True, estimate
+            assert estimate["confidence"] >= 0.55, estimate
+            for slot in required:
+                assert slot in estimate["joints"], {"pose": pose_key, "slot": slot, "estimate": estimate}
+                assert estimate["joints"][slot]["confidence"] >= 0.35, {"pose": pose_key, "slot": slot, "joint": estimate["joints"][slot]}
+            assert abs(estimate["joints"]["Hips"]["normalized"][1] - 0.515) < 0.04, estimate["joints"]["Hips"]
+            assert abs(estimate["joints"]["Head"]["normalized"][1] - 0.93) < 0.04, estimate["joints"]["Head"]
+            assert estimate["joints"]["LeftHand"]["normalized"][0] < -0.12, estimate["joints"]["LeftHand"]
+            assert estimate["joints"]["RightHand"]["normalized"][0] > 0.12, estimate["joints"]["RightHand"]
+
+        base = result["tpose"]["joints"]
+        rotated = result["rotated_scaled"]["joints"]
+        for slot in required:
+            for component in range(3):
+                assert abs(base[slot]["normalized"][component] - rotated[slot]["normalized"][component]) < 1e-5, {
+                    "slot": slot,
+                    "base": base[slot],
+                    "rotated": rotated[slot]
+                }
+
+        missing = result["missing"]
+        assert missing["complete"] is False, missing
+        assert missing["confidence"] < 0.65, missing
+        assert any("weak geometric evidence" in warning for warning in missing["warnings"]), missing
+        assert min(
+            missing["joints"][slot]["confidence"]
+            for slot in ["RightUpLeg", "RightLeg", "RightFoot", "RightArm", "RightHand"]
+        ) < 0.35, missing
+
+        assert result["estimate_button_visible"] is True, result
+        assert result["preview_started"] is True, result
+        assert result["panel_visible"] is True, result
+        before = result["preview_state_before"]
+        assert len(before["joints"]) >= 22, before
+        assert before["normalization"]["forwardSign"] == 1, before
+
+        page.select_option("#autorig-forward-select", "-1")
+        page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.forwardSign === -1", timeout=5000)
+        flipped = page.evaluate("() => window.Poser3DAutoRigPreview.state()")
+        assert flipped["joints"]["RightToeBase"]["position"][2] * before["joints"]["RightToeBase"]["position"][2] < 0 or abs(flipped["joints"]["RightToeBase"]["position"][2] + before["joints"]["RightToeBase"]["position"][2]) < 0.08, flipped["joints"]["RightToeBase"]
+        page.select_option("#autorig-yaw-select", "2")
+        page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 2", timeout=5000)
+        page.select_option("#autorig-yaw-select", "0")
+        page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 0", timeout=5000)
+        assert page.locator("#autorig-mirror-edit-toggle").is_checked()
+
+        start = result["right_hand_screen"]
+        page.evaluate("() => window.Poser3DHistory.reset()")
+        before_drag = page.evaluate("""() => ({
+            state: window.Poser3DAutoRigPreview.state(),
+            history: window.Poser3DHistory.debugInfo()
+        })""")
+        page.mouse.move(start["x"], start["y"])
+        page.mouse.down()
+        page.mouse.move(start["x"] + 72, start["y"] - 36, steps=8)
+        page.mouse.up()
+        page.wait_for_timeout(100)
+        after_drag = page.evaluate("""() => ({
+            state: window.Poser3DAutoRigPreview.state(),
+            history: window.Poser3DHistory.debugInfo(),
+            meshPositions: (() => {
+                const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
+                const output = [];
+                item.root.traverse((object) => {
+                    if (object.isMesh && !object.userData.poser3dAutoRigPreview) output.push(Array.from(object.geometry.getAttribute('position').array.slice(0, 18)));
+                });
+                return output;
+            })(),
+            previewEnvironmentFlagged: (() => {
+                const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
+                let allFlagged = true;
+                item.root.traverse((object) => {
+                    if (object.userData.poser3dAutoRigPreview && !object.userData.poser3dEnvironment) allFlagged = false;
+                });
+                return allFlagged;
+            })()
+        })""")
+
+        before_pos = before_drag["state"]["joints"]["RightHand"]["position"]
+        after_pos = after_drag["state"]["joints"]["RightHand"]["position"]
+        moved = sum((after_pos[index] - before_pos[index]) ** 2 for index in range(3)) ** 0.5
+        assert moved > 0.01, {"before": before_pos, "after": after_pos}
+        left_before = before_drag["state"]["joints"]["LeftHand"]["position"]
+        left_after = after_drag["state"]["joints"]["LeftHand"]["position"]
+        left_moved = sum((left_after[index] - left_before[index]) ** 2 for index in range(3)) ** 0.5
+        assert left_moved > 0.005, {"before": left_before, "after": left_after}
+        assert after_drag["history"]["entries"] == before_drag["history"]["entries"], {"before": before_drag["history"], "after": after_drag["history"]}
+        assert after_drag["history"]["batchDepth"] == 0, after_drag["history"]
+        assert after_drag["meshPositions"] == result["original_mesh_positions"], "preview drag mutated source mesh geometry"
+        assert after_drag["previewEnvironmentFlagged"] is True, "preview helpers must be excluded from control passes"
+
+        browser.close()
+
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    main()

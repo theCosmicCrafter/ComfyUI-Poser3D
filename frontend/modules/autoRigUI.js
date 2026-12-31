@@ -13,6 +13,7 @@
     let reasonsEl = null;
     let warningsEl = null;
     let lockNoticeEl = null;
+    let estimateBtn = null;
 
     function activeTarget() {
         return typeof activeItem !== "undefined" ? activeItem : null;
@@ -38,7 +39,10 @@
                 <ul id="autorig-reasons" class="autorig-list"></ul>
                 <div class="autorig-section-label">Warnings</div>
                 <ul id="autorig-warnings" class="autorig-list"></ul>
-                <p class="autorig-next-step">Read-only diagnostics. Skeleton estimation, editable preview, weight generation, and mesh binding are later slices of the approved auto-rigging plan; this panel does not mutate the asset.</p>
+                <div class="autorig-actions">
+                    <button id="btn-autorig-estimate" type="button" class="dock-btn dock-btn--accent">Estimate skeleton preview</button>
+                </div>
+                <p class="autorig-next-step">Diagnostics and skeleton preview are mesh-safe. Weight generation and mesh binding are later slices of the approved auto-rigging plan.</p>
             </div>`;
         document.body.appendChild(modal);
         titleEl = document.getElementById("autorig-title");
@@ -48,6 +52,13 @@
         reasonsEl = document.getElementById("autorig-reasons");
         warningsEl = document.getElementById("autorig-warnings");
         lockNoticeEl = document.getElementById("autorig-lock-notice");
+        estimateBtn = document.getElementById("btn-autorig-estimate");
+        estimateBtn?.addEventListener("click", () => {
+            const item = activeTarget();
+            const preview = window.Poser3DAutoRigPreview?.start?.(item);
+            if (preview) close();
+            else if (typeof showStatus === "function") showStatus("Could not estimate a skeleton for this mesh", "error");
+        });
         document.getElementById("btn-autorig-close")?.addEventListener("click", close);
         modal.addEventListener("click", (event) => {
             if (event.target === modal) close();
@@ -111,6 +122,7 @@
         statusBadgeEl.dataset.status = state;
         summaryEl.textContent = stateSummary(state);
         lockNoticeEl.hidden = item.locked !== true;
+        if (estimateBtn) estimateBtn.hidden = state !== "unrigged_humanoid_candidate";
 
         metricsEl.replaceChildren();
         metricsEl.appendChild(metricRow("Rig family", analysis.rig_family || "none detected"));
