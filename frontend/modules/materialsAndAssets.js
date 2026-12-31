@@ -122,7 +122,8 @@ function refreshItemAssetReport(item) {
         item.assetId,
         item.root.name || item.name,
         item.boneMap || {},
-        item.sourceFileName || null
+        item.sourceFileName || null,
+        { objectKind: item.catalogKind || null }
     );
     window.dispatchEvent(new CustomEvent("poser3d:humanoid-rig-changed"));
 }
@@ -241,7 +242,7 @@ function importUnitScaleForModel(model, fileName) {
     return Math.max(0.000001, scale);
 }
 
-function inspectLoadedAsset(gltf, root, assetId, storageName, boneMap = null, sourceFileName = null) {
+function inspectLoadedAsset(gltf, root, assetId, storageName, boneMap = null, sourceFileName = null, analysisOptions = null) {
     let meshCount = 0;
     let skinnedMeshCount = 0;
     let boneCount = 0;
@@ -272,7 +273,7 @@ function inspectLoadedAsset(gltf, root, assetId, storageName, boneMap = null, so
         matched_core_joint_count: 0,
         core_joint_count: 0
     };
-    const autoRigAnalysis = window.Poser3DAutoRigAnalysis?.inspect?.(root, { boneMap, rigReport }) || null;
+    const autoRigAnalysis = window.Poser3DAutoRigAnalysis?.inspect?.(root, { boneMap, rigReport, ...(analysisOptions || {}) }) || null;
 
     return {
         schema: "poser3d-asset-report/v1",

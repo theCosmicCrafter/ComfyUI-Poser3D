@@ -216,7 +216,7 @@
                     `scene_object_${asset.id.replace(/[^a-z0-9]+/gi, "_")}`,
                     null,
                     asset.file.split("/").pop(),
-                    { markDirty: false }
+                    { markDirty: false, autoRigObjectKind: "scene_object" }
                 );
                 if (!item) {
                     resolve(null);

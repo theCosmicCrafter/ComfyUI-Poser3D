@@ -115,6 +115,21 @@ def main():
             MHR_PARENTS,
         )
 
+        catalog_results = page.evaluate("""async () => {
+            const ids = ['08_drinks/drink_cola', '11_industrial/barrel_yellow'];
+            const output = [];
+            for (const id of ids) {
+                const item = await window.Poser3DSceneObjects.spawn(id, { markDirty: false });
+                output.push({
+                    id,
+                    rigState: item?.assetReport?.rig_state || null,
+                    buttonShown: window.Poser3DAutoRigUI.shouldShowButton(item),
+                    reasons: item?.assetReport?.autorig_analysis?.classification_reasons || []
+                });
+            }
+            return output;
+        }""")
+
         validation = result["mhr_validation"]
         assert validation["rigFamily"] == "mhr", validation
         assert validation["missingRequiredBones"] == [], validation["missingRequiredBones"]
@@ -139,6 +154,10 @@ def main():
         cube = result["cube_analysis"]
         assert cube["rig_state"] == "static_prop", cube
         assert result["cube_button_shown"] is False, result
+        for catalog_result in catalog_results:
+            assert catalog_result["rigState"] == "static_prop", catalog_result
+            assert catalog_result["buttonShown"] is False, catalog_result
+            assert any("scene-object catalog" in reason for reason in catalog_result["reasons"]), catalog_result
 
         report = result["imported_report"]
         assert report["rig_state"] == "unrigged_humanoid_candidate", report

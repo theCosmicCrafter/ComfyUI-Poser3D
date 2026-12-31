@@ -61,6 +61,7 @@
     function shouldShowButton(item) {
         const report = item?.assetReport;
         if (!item?.root || !report) return false;
+        if (item.catalogAssetId || item.catalogKind || item.primitiveType) return false;
         if (!report.mesh_count && !report.vertex_count) return false;
         if (report.pre_skinned === true || report.rig_state === "pre_skinned") return false;
         if (report.rig_state === "static_prop") return false;

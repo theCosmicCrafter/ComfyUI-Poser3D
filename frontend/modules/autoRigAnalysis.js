@@ -366,7 +366,7 @@
         };
     }
 
-    function classify(metrics, rigValidation = null) {
+    function classify(metrics, rigValidation = null, options = {}) {
         const width = metrics.bounds.maxX - metrics.bounds.minX;
         const height = metrics.bounds.maxY - metrics.bounds.minY;
         const depth = metrics.bounds.maxZ - metrics.bounds.minZ;
@@ -388,11 +388,15 @@
             rigState = "unsupported";
             reasons.push("The asset contains bones but no skinned mesh binding; bone mapping cannot repair missing skin weights.");
         } else {
+            const knownStaticProp = ["scene_object", "furniture", "prop", "primitive"].includes(String(options.objectKind || ""));
             reasons.push(`Humanoid shape confidence is ${Math.round(scores.confidence * 100)}%.`);
             reasons.push(`Left/right symmetry score is ${Math.round(scores.symmetry * 100)}%.`);
             reasons.push(`Height-to-width ratio is ${round(scores.verticalRatio, 2)}.`);
             if (scores.legGap >= 0.45) reasons.push("The lower body shows separated left/right leg masses.");
-            if (scores.confidence >= 0.60 && scores.orientationScore >= 0.25) {
+            if (knownStaticProp) {
+                rigState = "static_prop";
+                reasons.push("The object comes from the scene-object catalog or is explicitly marked as a prop, so object transforms and attachments are the right controls.");
+            } else if (scores.confidence >= 0.60 && scores.orientationScore >= 0.25) {
                 rigState = "unrigged_humanoid_candidate";
                 reasons.push("The mesh is a candidate for the planned humanoid skeleton-estimation pass.");
             } else {
@@ -432,7 +436,7 @@
         if (metrics.bones.length && window.Poser3DHumanoidRig?.validateRigBones) {
             rigValidation = window.Poser3DHumanoidRig.validateRigBones(metrics.bones, options.boneMap || null);
         }
-        const classification = classify(metrics, rigValidation);
+        const classification = classify(metrics, rigValidation, options);
         const vertexCount = metrics.vertexCount;
         const performanceClass = vertexCount > 500000 ? "very_large" : vertexCount > 100000 ? "large" : vertexCount > 25000 ? "medium" : "small";
         return {

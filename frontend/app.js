@@ -801,7 +801,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     item.humanoidRig = window.Poser3DHumanoidRig?.build?.(rootGroup, item.boneMap) || null;
     window.dispatchEvent(new CustomEvent("poser3d:humanoid-rig-changed"));
     if (item === activeItem) window.Poser3DProportions?.refresh?.(item);
-    item.assetReport = inspectLoadedAsset(gltf, rootGroup, assetId, storageName, item.boneMap, sourceFileName);
+    item.assetReport = inspectLoadedAsset(gltf, rootGroup, assetId, storageName, item.boneMap, sourceFileName, { objectKind: options.autoRigObjectKind || null });
     applyMaterialModeToItem(item, currentMaterialMode());
     window.Poser3DAnimation?.refreshUI?.();
     window.Poser3DBoneMappingUI?.refreshButton?.();
