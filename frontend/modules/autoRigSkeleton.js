@@ -190,23 +190,29 @@
         const legCountScore = clamp01(Math.min(leftLower.length, rightLower.length) / 35);
         const legConfidence = clamp01(legEvidence * 0.55 + legCountScore * 0.45);
         const legColumnBinWidth = Math.max(orientedHeight * 0.022, 1e-6);
-        const legColumnKey = (x) => Math.round(x / legColumnBinWidth);
+        const legColumnKey = (x, z) => `${Math.round(x / legColumnBinWidth)}|${Math.round(z / legColumnBinWidth)}`;
 
         function legColumnMask(sign) {
             const rowsByBin = new Map();
+            const floorBins = new Set();
             const lowCutoff = yAt(0.55);
+            const floorCutoff = yAt(0.14);
             points.forEach((point) => {
                 if (point.y > lowCutoff || Math.sign(point.x || sign) !== sign) return;
-                const key = legColumnKey(point.x);
+                const key = legColumnKey(point.x, point.z);
                 if (!rowsByBin.has(key)) rowsByBin.set(key, new Set());
                 rowsByBin.get(key).add(Math.floor(((point.y - minY) / orientedHeight) * 28));
+                if (point.y <= floorCutoff) floorBins.add(key);
             });
             const mask = new Set();
             rowsByBin.forEach((rows, key) => {
-                if (rows.size < 5) return;
-                mask.add(key - 1);
-                mask.add(key);
-                mask.add(key + 1);
+                if (rows.size < 5 || !floorBins.has(key)) return;
+                const [binX, binZ] = key.split("|").map(Number);
+                for (let xOffset = -1; xOffset <= 1; xOffset += 1) {
+                    for (let zOffset = -1; zOffset <= 1; zOffset += 1) {
+                        mask.add(`${binX + xOffset}|${binZ + zOffset}`);
+                    }
+                }
             });
             return mask;
         }
@@ -266,36 +272,43 @@
             const upperLow = yAt(0.30);
             const upperHigh = yAt(0.86);
             const legColumns = sign < 0 ? leftLegColumnMask : rightLegColumnMask;
-            const lateral = points.filter((point) =>
+            const isLegColumn = (point) => legColumns.has(legColumnKey(point.x, point.z));
+            const allLateral = points.filter((point) =>
                 point.y >= upperLow && point.y <= upperHigh &&
-                sign * point.x > torsoHalfWidth * 1.12 &&
-                !legColumns.has(legColumnKey(point.x))
+                sign * point.x > torsoHalfWidth * 1.12
             );
+            const lateral = allLateral.filter((point) => !isLegColumn(point));
             const count = lateral.length;
-            const xs = lateral.map((point) => point.x);
-            const ys = lateral.map((point) => point.y);
-            const horizontalSpan = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
-            const verticalSpan = ys.length ? Math.max(...ys) - Math.min(...ys) : 0;
+            const xs = allLateral.map((point) => point.x);
             const shoulder = new THREE.Vector3(sign * torsoHalfWidth * 0.72, shoulderY, zCenter);
             const rootPosition = new THREE.Vector3(sign * torsoHalfWidth, armRootY, zCenter);
+            const extremeX = xs.length ? (sign > 0 ? Math.max(...xs) : Math.min(...xs)) : sign * torsoHalfWidth;
+            const distalTolerance = orientedHeight * 0.05;
+            const distalAll = allLateral.filter((point) => sign > 0
+                ? point.x > extremeX - distalTolerance
+                : point.x < extremeX + distalTolerance);
+            const distalClean = distalAll.filter((point) => !isLegColumn(point));
+            const distalEvidence = distalClean.length >= 4 ? distalClean : distalAll;
+            const distalY = median(distalAll.map((point) => point.y), armRootY);
+            const overlapRatio = distalAll.length ? (distalAll.length - distalClean.length) / distalAll.length : 0;
             let wrist;
-            if (count >= 8 && horizontalSpan > verticalSpan * 0.72) {
-                const extremeX = sign > 0 ? Math.max(...xs) : Math.min(...xs);
-                const distal = lateral.filter((point) => sign > 0
-                    ? point.x > extremeX - horizontalSpan * 0.18
-                    : point.x < extremeX + horizontalSpan * 0.18);
-                wrist = meanVector(distal, new THREE.Vector3(sign * orientedWidth * 0.43, armRootY, zCenter));
-            } else if (count >= 8) {
-                const lowY = Math.min(...ys);
-                const distal = lateral.filter((point) => point.y < lowY + Math.max(orientedHeight * 0.055, verticalSpan * 0.18));
-                wrist = meanVector(distal, new THREE.Vector3(sign * orientedWidth * 0.19, yAt(0.39), zCenter));
+            let distalUsed = false;
+            if (count >= 8 && distalEvidence.length >= 3 && distalY > yAt(0.60)) {
+                wrist = meanVector(distalEvidence, new THREE.Vector3(sign * orientedWidth * 0.43, armRootY, zCenter));
+                distalUsed = true;
+            } else if (count >= 8 && distalEvidence.length >= 3) {
+                const lowY = Math.min(...distalEvidence.map((point) => point.y));
+                const lowBand = distalEvidence.filter((point) => point.y < lowY + orientedHeight * 0.04);
+                wrist = meanVector(lowBand.length ? lowBand : distalEvidence, new THREE.Vector3(sign * orientedWidth * 0.19, yAt(0.39), zCenter));
+                distalUsed = true;
             } else {
                 wrist = new THREE.Vector3(sign * orientedWidth * 0.19, yAt(0.39), zCenter);
             }
-            wrist.z = count ? median(lateral.map((point) => point.z), wrist.z) : wrist.z;
+            if (distalUsed) wrist.z = median(distalEvidence.map((point) => point.z), wrist.z);
             const elbow = new THREE.Vector3().lerpVectors(rootPosition, wrist, 0.52);
             elbow.x += sign * orientedWidth * 0.012;
-            const confidence = clamp01(count / 42);
+            let confidence = clamp01(count / 42);
+            if (distalUsed && distalY <= yAt(0.60) && overlapRatio > 0.25) confidence = Math.min(confidence, 0.45);
             return {
                 confidence,
                 slots: {
