@@ -57,6 +57,10 @@
     function collectSamples(root) {
         const points = [];
         const vertex = new THREE.Vector3();
+        const triA = new THREE.Vector3();
+        const triB = new THREE.Vector3();
+        const triC = new THREE.Vector3();
+        const sample = new THREE.Vector3();
         const rootInverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
         const bounds = new THREE.Box3();
         root.updateMatrixWorld(true);
@@ -66,11 +70,33 @@
             const position = object.geometry?.getAttribute?.("position");
             if (!position) return;
             const localMatrix = new THREE.Matrix4().multiplyMatrices(rootInverse, object.matrixWorld);
+            const readVertex = (index, target) => target.fromBufferAttribute(position, index).applyMatrix4(localMatrix);
             const stride = Math.max(1, Math.ceil(position.count / 2500));
             for (let index = 0; index < position.count; index += stride) {
-                vertex.fromBufferAttribute(position, index).applyMatrix4(localMatrix);
+                readVertex(index, vertex);
                 points.push(vertex.clone());
                 bounds.expandByPoint(vertex);
+            }
+
+            const indexAttribute = object.geometry.index;
+            const triangleCount = Math.floor((indexAttribute ? indexAttribute.count : position.count) / 3);
+            const triangleStride = Math.max(1, Math.ceil(triangleCount / 625));
+            for (let triangle = 0; triangle < triangleCount; triangle += triangleStride) {
+                const offset = triangle * 3;
+                const indexA = indexAttribute ? indexAttribute.getX(offset) : offset;
+                const indexB = indexAttribute ? indexAttribute.getX(offset + 1) : offset + 1;
+                const indexC = indexAttribute ? indexAttribute.getX(offset + 2) : offset + 2;
+                readVertex(indexA, triA);
+                readVertex(indexB, triB);
+                readVertex(indexC, triC);
+                sample.copy(triA).add(triB).add(triC).multiplyScalar(1 / 3);
+                points.push(sample.clone());
+                sample.copy(triA).add(triB).multiplyScalar(0.5);
+                points.push(sample.clone());
+                sample.copy(triB).add(triC).multiplyScalar(0.5);
+                points.push(sample.clone());
+                sample.copy(triC).add(triA).multiplyScalar(0.5);
+                points.push(sample.clone());
             }
         });
         return { points, bounds };
