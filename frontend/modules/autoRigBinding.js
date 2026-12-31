@@ -43,7 +43,7 @@
         return `${positions.length / 3}:${hashArrayValues(positions)}:${indices ? `${indices.length}:${hashArrayValues(indices, 1)}` : "unindexed"}`;
     }
 
-    function collectMeshes(item) {
+    function collectMeshes(item, includeGeneratedSkinned = false) {
         const root = item?.root;
         if (!root) return [];
         root.updateMatrixWorld(true);
@@ -51,7 +51,8 @@
         const rootInverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
         const meshes = [];
         scanRoot.traverse((object) => {
-            if (!object.isMesh || object.isSkinnedMesh) return;
+            if (!object.isMesh) return;
+            if (object.isSkinnedMesh && !(includeGeneratedSkinned && object.userData?.poser3dAutoRigMesh)) return;
             if (object.userData?.poser3dEnvironment || object.userData?.poser3dAutoRigPreview) return;
             const position = object.geometry?.getAttribute?.("position");
             if (!position?.count) return;
@@ -290,6 +291,7 @@
 
     function unbind(item) {
         if (!item?.autoRig && !(item?.autoRigOriginals || []).length && !hasGeneratedBones(item)) return false;
+        if (window.Poser3DAutoRigInspect?.active?.()?.item === item) window.Poser3DAutoRigInspect.disable();
         restoreOriginalMeshes(item);
         removeGeneratedBones(item);
         item.autoRig = null;
@@ -345,11 +347,11 @@
                 mirroredFrom: joint.mirroredFrom || undefined
             };
         });
-        const parent = window.Poser3DAutoRigSkeleton?.parent?.() || {};
+        const parent = { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
         const boneSlots = encodedWeights.bone_slots || window.Poser3DAutoRigSkeleton?.slots?.() || Object.keys(joints);
         return {
             schema: "poser3d-autorig/v1",
-            algorithm_version: 1,
+            algorithm_version: 2,
             source: {
                 asset_id: item.assetId || null,
                 file_name: item.sourceFileName || null,
@@ -379,8 +381,10 @@
         if (item.autoRig) throw new Error("This asset already has a generated auto-rig.");
         const sourceMeshes = collectMeshes(item);
         if (!sourceMeshes.length) throw new Error("No unskinned meshes are available for auto-rig binding.");
-        const parent = window.Poser3DAutoRigSkeleton?.parent?.() || {};
-        const boneSlots = (window.Poser3DAutoRigSkeleton?.slots?.() || Object.keys(state.joints)).filter((slot) => state.joints[slot]);
+        const parent = { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
+        const baseSlots = (window.Poser3DAutoRigSkeleton?.slots?.() || []).filter((slot) => state.joints[slot]);
+        const extraSlots = Object.keys(state.joints).filter((slot) => !baseSlots.includes(slot));
+        const boneSlots = [...baseSlots, ...extraSlots];
         const height = Math.max(Number(state.normalization?.height) || 1.7, 0.01);
         const segments = window.Poser3DAutoRigWeights.buildSegments(state.joints, parent, height, boneSlots);
         const job = {
@@ -420,6 +424,7 @@
             refreshRigState(item);
             const validation = window.Poser3DAutoRigValidation?.validate?.(item) || null;
             const payload = buildPayload(item, state, encodedWeights, conversion, validation);
+            payload.finger_status = state.finger_status || null;
             cachePayload(payload);
             item.autoRig = payload;
             refreshRigState(item);
@@ -430,15 +435,153 @@
         }
     }
 
+
+    function captureGeneratedBonePose(item, payload) {
+        const joints = payload?.skeleton?.joints || {};
+        const parentMap = payload?.skeleton?.parent || {};
+        const capture = new Map();
+        item.root?.traverse?.((object) => {
+            if (!object.isBone || !object.userData?.poser3dAutoRigBone) return;
+            const joint = joints[object.name]?.position;
+            const parent = parentMap[object.name];
+            const parentJoint = parent ? joints[parent]?.position : null;
+            const restLocal = joint ? new THREE.Vector3().fromArray(joint) : null;
+            if (restLocal && parentJoint) restLocal.sub(new THREE.Vector3().fromArray(parentJoint));
+            capture.set(object.name, {
+                positionDelta: restLocal ? object.position.clone().sub(restLocal) : object.position.clone(),
+                quaternion: object.quaternion.clone(),
+                scale: object.scale.clone()
+            });
+        });
+        return capture;
+    }
+
+    function restoreGeneratedBonePose(item, capture) {
+        item.root?.traverse?.((object) => {
+            if (!object.isBone || !object.userData?.poser3dAutoRigBone) return;
+            const state = capture?.get(object.name);
+            if (!state) return;
+            object.position.add(state.positionDelta);
+            object.quaternion.copy(state.quaternion);
+            object.scale.copy(state.scale);
+        });
+        item.root?.updateMatrixWorld?.(true);
+    }
+
+    async function recomputeTargeted(item, state, changedSlots = []) {
+        if (!item?.root || !item.autoRig) throw new Error("No generated auto-rig is available for targeted recomputation.");
+        if (!state?.joints) throw new Error("No edited skeleton state is available for targeted recomputation.");
+        const previousPayload = resolvePayload(item.autoRig);
+        const decoded = window.Poser3DAutoRigWeights.decodePackedWeights(previousPayload?.weight_data);
+        if (!decoded?.meshes?.length) throw new Error("Stored auto-rig weights could not be decoded.");
+        const parent = { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
+        const storedSlots = (previousPayload.skeleton?.bone_slots || []).filter((slot) => state.joints[slot]);
+        const missingSlots = Object.keys(state.joints).filter((slot) => !storedSlots.includes(slot));
+        const boneSlots = [...storedSlots, ...missingSlots];
+        const changed = new Set((changedSlots || []).filter((slot) => state.joints[slot]));
+        if (!changed.size) return { item, payload: item.autoRig, validation: item.autoRig.validation, targeted: true, updatedVertices: 0 };
+        const targetSlots = new Set();
+        changed.forEach((slot) => {
+            targetSlots.add(slot);
+            if (parent[slot]) targetSlots.add(parent[slot]);
+        });
+        const targetBoneIndices = boneSlots
+            .map((slot, index) => ({ slot, index }))
+            .filter((entry) => targetSlots.has(entry.slot))
+            .map((entry) => entry.index);
+        if (!targetBoneIndices.length) throw new Error("Edited joints are not part of the generated auto-rig skeleton.");
+
+        const sourceMeshes = collectMeshes(item, true);
+        const decodedByKey = new Map(decoded.meshes.map((mesh) => [mesh.key, mesh]));
+        const missing = sourceMeshes.filter((mesh) => !decodedByKey.has(mesh.key)).map((mesh) => mesh.key);
+        if (!sourceMeshes.length || missing.length) throw new Error("Generated auto-rig source meshes no longer match the stored weight data.");
+        const height = Math.max(Number(state.normalization?.height) || Number(previousPayload.orientation?.normalization?.height) || 1.7, 0.01);
+        const segments = window.Poser3DAutoRigWeights.buildSegments(state.joints, parent, height, boneSlots);
+        const job = {
+            jobId: `autorig-target-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            boneCount: boneSlots.length,
+            bodyHeight: height,
+            segments,
+            target: {
+                boneIndices: targetBoneIndices,
+                radius: height * 0.18
+            },
+            meshes: sourceMeshes.map((mesh) => {
+                const existing = decodedByKey.get(mesh.key);
+                return {
+                    key: mesh.key,
+                    positions: mesh.positions,
+                    indices: mesh.indices,
+                    existingSkinIndices: existing.skinIndices,
+                    existingSkinWeights: existing.rawSkinWeights || existing.skinWeights
+                };
+            })
+        };
+        const geometryHashByKey = new Map(sourceMeshes.map((mesh) => [mesh.key, mesh.geometryHash]));
+        const weightTask = window.Poser3DAutoRigWeights.generateWithWorker(job);
+        activeWeightJobs.set(item, weightTask);
+        let weightResults;
+        try {
+            weightResults = await weightTask.promise;
+        } finally {
+            if (activeWeightJobs.get(item) === weightTask) activeWeightJobs.delete(item);
+        }
+        weightResults.forEach((mesh) => {
+            mesh.geometry_hash = geometryHashByKey.get(mesh.key) || null;
+        });
+        const packed = window.Poser3DAutoRigWeights.packWeights(weightResults, boneSlots);
+        const encodedWeights = window.Poser3DAutoRigWeights.encodePackedWeights(packed);
+        const quantizedWeights = window.Poser3DAutoRigWeights.decodePackedWeights(encodedWeights)?.meshes || weightResults;
+        const skeletonState = {
+            bone_slots: boneSlots,
+            joints: state.joints,
+            parent
+        };
+        const posedBones = captureGeneratedBonePose(item, previousPayload);
+        try {
+            unbind(item);
+            const conversion = applyRig(item, skeletonState, quantizedWeights);
+            restoreGeneratedBonePose(item, posedBones);
+            refreshRigState(item);
+            const validation = window.Poser3DAutoRigValidation?.validate?.(item) || null;
+            const payload = buildPayload(item, state, encodedWeights, conversion, validation);
+            payload.finger_status = state.finger_status || previousPayload.finger_status || null;
+            payload.weight_generation = {
+                targeted: true,
+                changed_slots: [...changed],
+                updated_vertices: weightResults.reduce((sum, mesh) => sum + (mesh.updatedVertexCount || 0), 0)
+            };
+            cachePayload(payload);
+            item.autoRig = payload;
+            refreshRigState(item);
+            return {
+                item,
+                payload,
+                validation,
+                targeted: true,
+                updatedVertices: payload.weight_generation.updated_vertices
+            };
+        } catch (error) {
+            try {
+                if (restore(item, previousPayload)) restoreGeneratedBonePose(item, posedBones);
+            } catch (restoreError) {
+                console.warn("3D Poser auto-rig rollback failed:", restoreError);
+            }
+            throw error;
+        }
+    }
+
     function payloadsEquivalent(a, b) {
         return a?.schema === "poser3d-autorig/v1" && b?.schema === "poser3d-autorig/v1" &&
             a?.weight_data?.data === b?.weight_data?.data &&
-            (a?.weight_data?.cache_key || "") === (b?.weight_data?.cache_key || "");
+            (a?.weight_data?.cache_key || "") === (b?.weight_data?.cache_key || "") &&
+            JSON.stringify(a?.skeleton || null) === JSON.stringify(b?.skeleton || null) &&
+            JSON.stringify(a?.weight_generation || null) === JSON.stringify(b?.weight_generation || null);
     }
 
     function restore(item, storedPayload, options = {}) {
         const payload = resolvePayload(storedPayload);
-        if (!item?.root || payload?.schema !== "poser3d-autorig/v1" || Number(payload.algorithm_version) !== 1) return false;
+        if (!item?.root || payload?.schema !== "poser3d-autorig/v1" || ![1, 2].includes(Number(payload.algorithm_version))) return false;
         const decoded = window.Poser3DAutoRigWeights.decodePackedWeights(payload.weight_data);
         if (!decoded) return false;
         if (payloadsEquivalent(item.autoRig, payload)) return true;
@@ -493,6 +636,7 @@
 
     window.Poser3DAutoRigBinding = {
         generate,
+        recomputeTargeted,
         restore,
         unbind,
         cancel,

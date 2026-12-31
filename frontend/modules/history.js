@@ -58,6 +58,15 @@ function captureHistoryState() {
     return cloneHistoryState(state);
 }
 
+
+function historyComparisonState(state) {
+    const copy = cloneHistoryState(state);
+    (copy.objects || []).forEach((entry) => {
+        delete entry.asset_report;
+    });
+    return copy;
+}
+
 function historyStatesEqual(a, b) {
     if (Object.is(a, b)) return true;
     if (typeof a === "number" && typeof b === "number") {
@@ -115,6 +124,7 @@ function resetHistoryBaseline() {
     updateHistoryButtons();
 }
 
+
 function commitHistory() {
     if (historyApplying) return false;
     clearTimeout(historyTimer);
@@ -130,7 +140,7 @@ function commitHistory() {
         updateHistoryButtons();
         return false;
     }
-    if (historyStatesEqual(next, historyCurrent)) return false;
+    if (historyStatesEqual(historyComparisonState(next), historyComparisonState(historyCurrent))) return false;
     historyPast.push(historyCurrent);
     while (historyPast.length > HISTORY_LIMIT) historyPast.shift();
     historyFuture = [];

@@ -68,16 +68,28 @@
                 if (!window.confirm(message)) return;
             }
             const state = serializedState();
+            const rebind = current.rebind === true;
+            const changedSlots = rebind ? [...current.jointStates.entries()]
+                .filter(([slot, position]) => {
+                    const original = current.originalPositions?.get(slot);
+                    return original && original.distanceToSquared(position) > 1e-10;
+                })
+                .map(([slot]) => slot) : [];
             const button = document.getElementById("btn-autorig-generate");
             button.disabled = true;
-            button.textContent = "Generating…";
+            button.textContent = rebind ? "Rebinding…" : "Generating…";
             window.Poser3DHistory?.commit?.();
-            window.Poser3DAutoRigBinding.generate(generationItem, state).then((result) => {
+            const operation = rebind ?
+                window.Poser3DAutoRigBinding.recomputeTargeted(generationItem, state, changedSlots) :
+                window.Poser3DAutoRigBinding.generate(generationItem, state);
+            operation.then((result) => {
                 if (current?.item === generationItem) stop();
                 if (typeof markSceneDirty === "function") markSceneDirty();
+                window.Poser3DHistory?.commit?.();
                 const issueCount = result?.validation?.issues?.length || 0;
                 if (typeof showStatus === "function") {
-                    showStatus(issueCount ? `Auto-rig generated with ${issueCount} validation warning${issueCount === 1 ? "" : "s"}.` : "Auto-rig generated.");
+                    const action = rebind ? "Auto-rig joints updated" : "Auto-rig generated";
+                    showStatus(issueCount ? `${action} with ${issueCount} validation warning${issueCount === 1 ? "" : "s"}.` : `${action}.`);
                 }
             }).catch((error) => {
                 if (/cancelled/i.test(error?.message || "")) return;
@@ -85,7 +97,7 @@
                 if (typeof showStatus === "function") showStatus(`Auto-rig generation failed: ${error?.message || error}`);
             }).finally(() => {
                 button.disabled = false;
-                button.textContent = "Generate rig";
+                button.textContent = rebind ? "Rebind edited joints" : "Generate rig";
             });
         });
         document.getElementById("btn-autorig-clear-preview")?.addEventListener("click", stop);
@@ -124,7 +136,28 @@
         document.getElementById("autorig-mirror-edit-toggle").checked = current.mirrorEdit !== false;
         const percent = Math.round((current.estimate?.confidence || 0) * 100);
         const completeness = current.estimate?.complete ? "complete" : "low-confidence limbs";
-        document.getElementById("autorig-preview-summary").textContent = `${current.item.name}: ${percent}% confidence, ${completeness}`;
+        const fingerSummary = current.estimate?.finger_status ? ["Left", "Right"].map((side) => {
+            const status = current.estimate.finger_status[side];
+            return status?.state === "detected" ?
+                `${side} hand: ${status.separated_count} separated finger chains` :
+                `${side} hand: mitten rig (${status?.reason || "low confidence"})`;
+        }).join("; ") : "";
+        document.getElementById("autorig-preview-summary").textContent = current.rebind ?
+            `${current.item.name}: adjust bind joints, then recompute affected weights` :
+            `${current.item.name}: ${percent}% confidence, ${completeness}${fingerSummary ? `. ${fingerSummary}` : ""}`;
+        const orientationDisabled = current.rebind === true;
+        ["autorig-yaw-select", "autorig-forward-select", "autorig-mirror-toggle"].forEach((id) => {
+            const control = document.getElementById(id);
+            if (control) control.disabled = orientationDisabled;
+        });
+        const reestimate = document.getElementById("btn-autorig-reestimate");
+        if (reestimate) reestimate.hidden = orientationDisabled;
+        const generate = document.getElementById("btn-autorig-generate");
+        if (generate && !generate.disabled) generate.textContent = orientationDisabled ? "Rebind edited joints" : "Generate rig";
+        const note = panel.querySelector(".autorig-preview-note");
+        if (note) note.textContent = orientationDisabled ?
+            "Drag joints to correct the bind skeleton. Only vertices near edited bones are recomputed." :
+            "Drag joints to correct the estimate. Generate creates a reversible skinned rig.";
     }
 
     function colorFor(slot, confidence) {
@@ -238,6 +271,7 @@
                 yawSteps: ((Number(options.yawSteps) || 0) % 4 + 4) % 4
             },
             mirrorEdit: previousMirrorEdit !== undefined ? previousMirrorEdit : options.mirrorEdit !== false,
+            rebind: false,
             ...buildVisuals(item, estimate)
         };
         correctedPositions.forEach((position, slot) => {
@@ -247,6 +281,44 @@
             current.estimate.joints[slot].position = target.toArray();
             current.estimate.joints[slot].corrected = true;
         });
+        syncVisuals();
+        updatePanel();
+        return current;
+    }
+
+    function startFromState(item, skeletonState) {
+        if (!item?.root || !skeletonState?.joints) return null;
+        const joints = {};
+        Object.entries(skeletonState.joints).forEach(([slot, joint]) => {
+            joints[slot] = {
+                position: joint.position.slice(),
+                confidence: Number(joint.confidence) || 1,
+                corrected: joint.corrected === true || undefined,
+                mirroredFrom: joint.mirroredFrom || undefined,
+                estimated: true
+            };
+        });
+        const estimate = {
+            schema: "poser3d-autorig-estimate/v1",
+            joints,
+            parent: { ...(skeletonState.parent || {}) },
+            confidence: 1,
+            complete: true,
+            normalization: skeletonState.normalization || null,
+            finger_status: skeletonState.finger_status || null,
+            warnings: []
+        };
+        stop();
+        current = {
+            item,
+            estimate,
+            options: { forwardSign: 1, mirrorX: false, yawSteps: 0 },
+            mirrorEdit: false,
+            rebind: true,
+            ...buildVisuals(item, estimate)
+        };
+        current.originalPositions = new Map();
+        current.jointStates.forEach((position, slot) => current.originalPositions.set(slot, position.clone()));
         syncVisuals();
         updatePanel();
         return current;
@@ -289,6 +361,8 @@
             confidence: current.estimate.confidence,
             complete: current.estimate.complete,
             normalization: current.estimate.normalization,
+            parent: { ...(current.estimate.parent || {}) },
+            finger_status: current.estimate.finger_status || null,
             orientation: { ...current.options },
             warnings: current.estimate.warnings.slice()
         };
@@ -388,6 +462,7 @@
 
     window.Poser3DAutoRigPreview = {
         start,
+        startFromState,
         stop,
         active,
         setExportHidden,
