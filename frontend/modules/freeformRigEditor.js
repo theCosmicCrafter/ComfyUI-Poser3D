@@ -8,6 +8,7 @@
     let dragging = null;
     let placementMode = "select";
     let strokeActive = false;
+    let strokePointerId = null;
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const dragPlane = new THREE.Plane();
@@ -238,6 +239,7 @@
         current = null;
         dragging = null;
         strokeActive = false;
+        strokePointerId = null;
         placementMode = "select";
         updatePanel();
         requestRender();
@@ -401,6 +403,7 @@
             addJoint(local);
         } else if (placementMode === "stroke") {
             strokeActive = true;
+            strokePointerId = event.pointerId;
             addJoint(local);
         }
         controls.enabled = false;
@@ -424,7 +427,7 @@
             event.stopImmediatePropagation();
             return;
         }
-        if (!strokeActive || placementMode !== "stroke") return;
+        if (!strokeActive || placementMode !== "stroke" || event.pointerId !== strokePointerId) return;
         const hits = meshHits(event);
         if (!hits.length) return;
         const local = localHitPoint(hits[0]);
@@ -443,8 +446,9 @@
             event.preventDefault();
             event.stopImmediatePropagation();
         }
-        if (strokeActive) {
+        if (strokeActive && event.pointerId === strokePointerId) {
             strokeActive = false;
+            strokePointerId = null;
             controls.enabled = true;
             event.preventDefault();
             event.stopImmediatePropagation();
