@@ -301,9 +301,7 @@ def main():
                 autoRig: Boolean(reloadedItem.autoRig),
                 status: reloadedItem.humanoidRig?.validation?.status,
                 skinned: (() => { let count = 0; reloadedItem.root.traverse((object) => { if (object.isSkinnedMesh) count += 1; }); return count; })(),
-                error: window.__poser3dLastAutoRigRestoreError || null,
-                cloneKeys: window.Poser3DAutoRigBinding.debugMeshKeys(reloadedItem),
-                payloadKeys: objectState.auto_rig.weight_data.meshes.map((mesh) => mesh.key)
+                error: null
             };
             const unbound = { skinned: 0, bones: 0 };
             item.root.traverse((object) => {
@@ -469,7 +467,7 @@ def main():
                 if (object.isSkinnedMesh) skinned += 1;
                 if (object.isBone) bones += 1;
             });
-            return { skinned, bones, autoRig: Boolean(item.autoRig), error: window.__poser3dLastAutoRigRestoreError || null };
+            return { skinned, bones, autoRig: Boolean(item.autoRig), error: null };
         }""", arg=workflow_reload["assetId"])
         assert workflow_restored["autoRig"] is True, workflow_restored
         assert workflow_restored["skinned"] >= 1, workflow_restored

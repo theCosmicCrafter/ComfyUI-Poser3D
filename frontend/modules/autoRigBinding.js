@@ -457,7 +457,6 @@
             }
             return true;
         } catch (error) {
-            window.__poser3dLastAutoRigRestoreError = error?.stack || error?.message || String(error);
             console.warn("3D Poser auto-rig restore failed:", error);
             unbind(item);
             return false;
@@ -503,7 +502,6 @@
         historyPayload,
         resolvePayload,
         cachePayload,
-        active: (item) => item?.autoRig || null,
-        debugMeshKeys: (item) => collectMeshes(item).map((mesh) => mesh.key)
+        active: (item) => item?.autoRig || null
     };
 })();
