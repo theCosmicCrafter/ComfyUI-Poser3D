@@ -3778,3 +3778,8 @@ input[type="text"]::placeholder {
     border-color: #63d6ff;
     color: #9fe8ff;
 }
+
+.freeform-rig-panel {
+    bottom: 136px;
+    max-height: calc(100vh - 150px);
+}
