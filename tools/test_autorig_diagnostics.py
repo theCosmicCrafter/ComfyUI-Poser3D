@@ -75,7 +75,7 @@ def main():
                 root.add(mesh);
                 return mesh;
             }
-            function makeHumanoid() {
+            function makeHumanoid(options = {}) {
                 const root = new THREE.Group();
                 root.name = 'synthetic-unrigged-humanoid';
                 addCylinder(root, 'torso', 0.17, 0.72, [0, 1.12, 0]);
@@ -83,17 +83,20 @@ def main():
                 addCylinder(root, 'neck', 0.045, 0.14, [0, 1.48, 0]);
                 addSphere(root, 'head', 0.12, [0, 1.64, 0.01], [0.9, 1.08, 0.92]);
                 [-1, 1].forEach((sign) => {
-                    addCylinder(root, `arm_${sign}`, 0.042, 0.66, [sign * 0.29, 1.05, 0]);
-                    addSphere(root, `hand_${sign}`, 0.052, [sign * 0.29, 0.69, 0], [0.8, 1.1, 0.8]);
+                    addCylinder(root, `arm_${sign}`, 0.042, 0.66, [sign * (options.armX ?? 0.29), 1.05, 0]);
+                    addSphere(root, `hand_${sign}`, 0.052, [sign * (options.armX ?? 0.29), 0.69, 0], [0.8, 1.1, 0.8]);
                     addCylinder(root, `leg_${sign}`, 0.064, 0.72, [sign * 0.105, 0.39, 0]);
                     addSphere(root, `foot_${sign}`, 0.07, [sign * 0.105, 0.04, 0.055], [0.9, 0.35, 1.65]);
                 });
+                if (options.yaw) root.rotation.y = options.yaw;
                 root.updateMatrixWorld(true);
                 return root;
             }
 
             const humanoid = makeHumanoid();
             out.humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(humanoid);
+            out.diagonal_humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(makeHumanoid({ yaw: Math.PI / 4 }));
+            out.wide_arm_humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(makeHumanoid({ armX: 0.55 }));
             const cubeRoot = new THREE.Group();
             cubeRoot.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
             cubeRoot.updateMatrixWorld(true);
@@ -125,7 +128,7 @@ def main():
                     id,
                     rigState: item?.assetReport?.rig_state || null,
                     rawRigState: rawAnalysis?.rig_state || null,
-                    axialSymmetry: rawAnalysis?.axial_symmetry_score || 0,
+                    radialCrossSection: rawAnalysis?.radial_cross_section_score || 0,
                     buttonShown: window.Poser3DAutoRigUI.shouldShowButton(item),
                     reasons: item?.assetReport?.autorig_analysis?.classification_reasons || []
                 });
@@ -153,6 +156,8 @@ def main():
         assert humanoid["symmetry_score"] > 0.7, humanoid
         assert humanoid["orientation_confidence"] > 0.5, humanoid
         assert humanoid["connected_component_count"] >= 10, humanoid
+        assert result["diagonal_humanoid_analysis"]["rig_state"] == "unrigged_humanoid_candidate", result["diagonal_humanoid_analysis"]
+        assert result["wide_arm_humanoid_analysis"]["rig_state"] == "unrigged_humanoid_candidate", result["wide_arm_humanoid_analysis"]
 
         cube = result["cube_analysis"]
         assert cube["rig_state"] == "static_prop", cube
