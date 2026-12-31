@@ -279,36 +279,30 @@
             );
             const lateral = allLateral.filter((point) => !isLegColumn(point));
             const count = lateral.length;
-            const xs = allLateral.map((point) => point.x);
             const shoulder = new THREE.Vector3(sign * torsoHalfWidth * 0.72, shoulderY, zCenter);
             const rootPosition = new THREE.Vector3(sign * torsoHalfWidth, armRootY, zCenter);
-            const extremeX = xs.length ? (sign > 0 ? Math.max(...xs) : Math.min(...xs)) : sign * torsoHalfWidth;
-            const distalTolerance = orientedHeight * 0.05;
-            const distalAll = allLateral.filter((point) => sign > 0
-                ? point.x > extremeX - distalTolerance
-                : point.x < extremeX + distalTolerance);
+            const distanceFromRoot = (point) => Math.hypot(point.x - rootPosition.x, point.y - rootPosition.y);
+            const distances = lateral.map(distanceFromRoot);
+            const maximumDistance = distances.length ? Math.max(...distances) : 0;
+            const distalTolerance = orientedHeight * 0.045;
+            const distalAll = allLateral.filter((point) => maximumDistance - distanceFromRoot(point) <= distalTolerance);
             const distalClean = distalAll.filter((point) => !isLegColumn(point));
-            const distalEvidence = distalClean.length >= 4 ? distalClean : distalAll;
-            const distalY = median(distalAll.map((point) => point.y), armRootY);
+            const canUseOccludedDistal = count >= 8 && distalClean.length >= 2;
+            const distalEvidence = distalClean.length >= 4 || !canUseOccludedDistal ? distalClean : distalAll;
             const overlapRatio = distalAll.length ? (distalAll.length - distalClean.length) / distalAll.length : 0;
             let wrist;
             let distalUsed = false;
-            if (count >= 8 && distalEvidence.length >= 3 && distalY > yAt(0.60)) {
-                wrist = meanVector(distalEvidence, new THREE.Vector3(sign * orientedWidth * 0.43, armRootY, zCenter));
-                distalUsed = true;
-            } else if (count >= 8 && distalEvidence.length >= 3) {
-                const lowY = Math.min(...distalEvidence.map((point) => point.y));
-                const lowBand = distalEvidence.filter((point) => point.y < lowY + orientedHeight * 0.04);
-                wrist = meanVector(lowBand.length ? lowBand : distalEvidence, new THREE.Vector3(sign * orientedWidth * 0.19, yAt(0.39), zCenter));
+            if (count >= 8 && distalEvidence.length >= 3) {
+                wrist = meanVector(distalEvidence, new THREE.Vector3(sign * orientedWidth * 0.31, yAt(0.48), zCenter));
+                wrist.z = median(distalEvidence.map((point) => point.z), wrist.z);
                 distalUsed = true;
             } else {
                 wrist = new THREE.Vector3(sign * orientedWidth * 0.19, yAt(0.39), zCenter);
             }
-            if (distalUsed) wrist.z = median(distalEvidence.map((point) => point.z), wrist.z);
             const elbow = new THREE.Vector3().lerpVectors(rootPosition, wrist, 0.52);
             elbow.x += sign * orientedWidth * 0.012;
             let confidence = clamp01(count / 42);
-            if (distalUsed && distalY <= yAt(0.60) && overlapRatio > 0.25) confidence = Math.min(confidence, 0.45);
+            if (distalUsed && overlapRatio > 0.25) confidence = Math.min(confidence, 0.30);
             return {
                 confidence,
                 slots: {

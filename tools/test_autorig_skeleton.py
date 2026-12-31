@@ -108,6 +108,16 @@ def main():
             staggered.updateMatrixWorld(true);
             out.staggered_feet = window.Poser3DAutoRigSkeleton.estimate(staggered);
             out.wide_apose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A', [], 5.0));
+            out.missing_arm_wide = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A', ['right_arm'], 5.0));
+            const bent = makeHumanoid('A', ['left_arm', 'right_arm']);
+            [-1, 1].forEach((sign) => {
+                const side = sign < 0 ? 'left' : 'right';
+                addLimb(bent, `upper_bent_arm_${side}`, 0.042, [sign * 0.20, 1.34, 0], [sign * 0.58, 1.00, 0], 8);
+                addLimb(bent, `lower_bent_arm_${side}`, 0.038, [sign * 0.58, 1.00, 0], [sign * 0.32, 0.70, 0], 8);
+                addSphere(bent, `bent_hand_${side}`, 0.052, [sign * 0.32, 0.70, 0], [0.8, 1.1, 0.8]);
+            });
+            bent.updateMatrixWorld(true);
+            out.bent_inward_apose = window.Poser3DAutoRigSkeleton.estimate(bent);
             const rotated = makeHumanoid('T');
             rotated.rotation.y = Math.PI / 4;
             rotated.scale.setScalar(1.35);
@@ -175,9 +185,16 @@ def main():
         assert staggered["joints"]["LeftToeBase"]["position"][2] > 0.16, staggered["joints"]["LeftToeBase"]
 
         wide_apose = result["wide_apose"]
-        assert abs(wide_apose["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, wide_apose["joints"]["RightHand"]
-        assert abs(wide_apose["joints"]["RightHand"]["position"][0] - 0.56) < 0.09, wide_apose["joints"]["RightHand"]
-        assert wide_apose["joints"]["RightHand"]["confidence"] <= 0.451, wide_apose["joints"]["RightHand"]
+        bent = result["bent_inward_apose"]
+        assert abs(bent["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent["joints"]["RightHand"]
+        assert abs(bent["joints"]["RightHand"]["position"][0] - 0.32) < 0.09, bent["joints"]["RightHand"]
+
+        assert wide_apose["joints"]["RightHand"]["confidence"] <= 0.301, wide_apose["joints"]["RightHand"]
+        assert wide_apose["complete"] is False, wide_apose
+
+        missing_arm_wide = result["missing_arm_wide"]
+        assert missing_arm_wide["complete"] is False, missing_arm_wide
+        assert missing_arm_wide["joints"]["RightHand"]["confidence"] <= 0.301, missing_arm_wide["joints"]["RightHand"]
 
         base = result["tpose"]["joints"]
         rotated = result["rotated_scaled"]["joints"]
