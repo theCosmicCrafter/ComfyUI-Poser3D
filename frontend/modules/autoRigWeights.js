@@ -136,7 +136,8 @@
                 vertex_count: mesh.vertexCount,
                 byte_offset: byteOffset,
                 byte_length: byteLength,
-                rigid: mesh.rigid === true
+                rigid: mesh.rigid === true,
+                geometry_hash: mesh.geometry_hash || null
             });
             for (let vertex = 0; vertex < mesh.vertexCount; vertex += 1) {
                 for (let influence = 0; influence < 4; influence += 1) {

@@ -30,6 +30,19 @@
         return unitScale?.children?.[0] || root;
     }
 
+    function hashArrayValues(values, scale = 100000) {
+        let hash = 2166136261;
+        for (let index = 0; index < values.length; index += 1) {
+            hash ^= Math.round(values[index] * scale);
+            hash = Math.imul(hash, 16777619);
+        }
+        return (hash >>> 0).toString(16);
+    }
+
+    function geometryIdentity(positions, indices) {
+        return `${positions.length / 3}:${hashArrayValues(positions)}:${indices ? `${indices.length}:${hashArrayValues(indices, 1)}` : "unindexed"}`;
+    }
+
     function collectMeshes(item) {
         const root = item?.root;
         if (!root) return [];
@@ -63,6 +76,7 @@
                 object,
                 key: objectPath(scanRoot, object),
                 vertexCount: position.count,
+                geometryHash: geometryIdentity(positions, indices),
                 positions,
                 indices
             });
@@ -215,7 +229,8 @@
                 missing.push(source.key);
                 return;
             }
-            if (weights.vertexCount !== source.vertexCount) {
+            if (weights.vertexCount !== source.vertexCount ||
+                (weights.geometry_hash && weights.geometry_hash !== source.geometryHash)) {
                 mismatch.push({ key: source.key, expected: weights.vertexCount, actual: source.vertexCount });
                 return;
             }
@@ -379,6 +394,7 @@
                 indices: mesh.indices
             }))
         };
+        const geometryHashByKey = new Map(sourceMeshes.map((mesh) => [mesh.key, mesh.geometryHash]));
         const weightTask = window.Poser3DAutoRigWeights.generateWithWorker(job);
         activeWeightJobs.set(item, weightTask);
         let weightResults;
@@ -387,6 +403,9 @@
         } finally {
             if (activeWeightJobs.get(item) === weightTask) activeWeightJobs.delete(item);
         }
+        weightResults.forEach((mesh) => {
+            mesh.geometry_hash = geometryHashByKey.get(mesh.key) || null;
+        });
         const packed = window.Poser3DAutoRigWeights.packWeights(weightResults, boneSlots);
         const encodedWeights = window.Poser3DAutoRigWeights.encodePackedWeights(packed);
         const quantizedWeights = window.Poser3DAutoRigWeights.decodePackedWeights(encodedWeights)?.meshes || weightResults;
