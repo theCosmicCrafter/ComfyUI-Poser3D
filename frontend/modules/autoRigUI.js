@@ -15,6 +15,7 @@
     let lockNoticeEl = null;
     let estimateBtn = null;
     let adjustBtn = null;
+    let freeformBtn = null;
     let inspectionEl = null;
     let inspectBoneSelect = null;
     let inspectModeSelect = null;
@@ -47,6 +48,7 @@
                 <div class="autorig-actions">
                     <button id="btn-autorig-estimate" type="button" class="dock-btn dock-btn--accent">Estimate skeleton preview</button>
                     <button id="btn-autorig-adjust" type="button" class="dock-btn">Adjust bind joints</button>
+                    <button id="btn-autorig-freeform" type="button" class="dock-btn">Create custom chain rig</button>
                 </div>
                 <div id="autorig-inspection" class="autorig-inspection" hidden>
                     <div class="autorig-section-label">Weight inspection</div>
@@ -73,6 +75,7 @@
         lockNoticeEl = document.getElementById("autorig-lock-notice");
         estimateBtn = document.getElementById("btn-autorig-estimate");
         adjustBtn = document.getElementById("btn-autorig-adjust");
+        freeformBtn = document.getElementById("btn-autorig-freeform");
         inspectionEl = document.getElementById("autorig-inspection");
         inspectBoneSelect = document.getElementById("autorig-inspect-bone");
         inspectModeSelect = document.getElementById("autorig-inspect-mode");
@@ -115,10 +118,19 @@
             const preview = window.Poser3DAutoRigPreview?.startFromState?.(item, {
                 ...payload.skeleton,
                 normalization: payload.orientation?.normalization || null,
-                finger_status: payload.finger_status || null
+                finger_status: payload.finger_status || null,
+                rig_type: payload.rig_type || "humanoid",
+                template_id: payload.template_id || null,
+                corrective_profile: payload.corrective_profile || null
             });
             if (preview) close();
             else if (typeof showStatus === "function") showStatus("Could not edit the generated bind skeleton", "error");
+        });
+        freeformBtn?.addEventListener("click", () => {
+            const item = activeTarget();
+            const editor = window.Poser3DFreeformRigEditor?.start?.(item);
+            if (editor) close();
+            else if (typeof showStatus === "function") showStatus("Could not start custom chain rigging for this mesh", "error");
         });
         estimateBtn?.addEventListener("click", () => {
             const item = activeTarget();
@@ -152,7 +164,7 @@
         if (item.autoRig) return true;
         if (item.catalogAssetId || item.catalogKind || item.primitiveType) return false;
         if (!report.mesh_count && !report.vertex_count) return false;
-        return report.rig_state === "unrigged_humanoid_candidate" || report.rig_state === "unrigged_unknown";
+        return ["unrigged_humanoid_candidate", "unrigged_unknown", "static_prop"].includes(report.rig_state);
     }
 
     function stateSummary(state, item) {
@@ -209,6 +221,7 @@
         lockNoticeEl.hidden = item.locked !== true;
         if (estimateBtn) estimateBtn.hidden = state !== "unrigged_humanoid_candidate" || Boolean(item.autoRig);
         if (adjustBtn) adjustBtn.hidden = !item.autoRig || item.locked === true;
+        if (freeformBtn) freeformBtn.hidden = Boolean(item.autoRig) || item.locked === true;
         if (inspectionEl) {
             inspectionEl.hidden = !item.autoRig;
             if (item.autoRig && inspectBoneSelect) {

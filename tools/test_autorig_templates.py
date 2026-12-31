@@ -1,0 +1,365 @@
+import argparse
+
+from playwright.sync_api import sync_playwright
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:8194")
+    args = parser.parse_args()
+    base_url = args.base_url.rstrip("/")
+    errors = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
+        page = browser.new_page(viewport={"width": 1100, "height": 800})
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(base_url + "/poser3d_ui/index.html?autorig-templates=1", timeout=90000)
+        page.wait_for_load_state("networkidle", timeout=90000)
+        if page.locator("#btn-quickstart-close").count():
+            page.click("#btn-quickstart-close", force=True)
+        page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
+
+        setup = page.evaluate("""() => {
+            function addLimb(root, name, radius, start, end, heightSegments = 5) {
+                const a = new THREE.Vector3().fromArray(start);
+                const b = new THREE.Vector3().fromArray(end);
+                const direction = b.clone().sub(a);
+                const length = direction.length();
+                const mesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(radius, radius, length, 10, heightSegments),
+                    new THREE.MeshStandardMaterial({ color: 0x9a8068, roughness: 0.8 })
+                );
+                mesh.name = name;
+                mesh.position.copy(a).add(b).multiplyScalar(0.5);
+                mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+                root.add(mesh);
+                return mesh;
+            }
+            function addSphere(root, name, radius, position, scale = [1, 1, 1]) {
+                const mesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(radius, 12, 8),
+                    new THREE.MeshStandardMaterial({ color: 0x9a8068, roughness: 0.8 })
+                );
+                mesh.name = name;
+                mesh.position.fromArray(position);
+                mesh.scale.fromArray(scale);
+                root.add(mesh);
+                return mesh;
+            }
+            const quadrupedRoot = new THREE.Group();
+            quadrupedRoot.name = 'autorig-quadruped-source';
+            addLimb(quadrupedRoot, 'body', 0.14, [0, 0.52, -0.52], [0, 0.52, 0.52], 8);
+            addSphere(quadrupedRoot, 'head', 0.15, [0, 0.68, 0.66], [0.85, 0.9, 1.15]);
+            [-1, 1].forEach((x) => {
+                [-0.31, 0.31].forEach((z) => {
+                    addLimb(quadrupedRoot, `leg_${x}_${z}`, 0.045, [x * 0.12, 0.52, z], [x * 0.12, 0.04, z], 5);
+                });
+            });
+            quadrupedRoot.updateMatrixWorld(true);
+            const quadruped = insertGLTFIntoScene({ scene: quadrupedRoot, animations: [] }, 'Template quadruped', false, 'template_quadruped', null, 'template_quadruped.glb', { markDirty: false });
+            window.__templateQuadruped = quadruped;
+            const inference = window.Poser3DAutoRigTemplates.infer(quadruped);
+            window.Poser3DFreeformRigEditor.start(quadruped);
+            const state = window.Poser3DFreeformRigEditor.state();
+            window.Poser3DHistory.reset();
+            return {
+                inference,
+                state: {
+                    rigType: state.rig_type,
+                    template: state.template_id,
+                    correctiveProfile: state.corrective_profile,
+                    slots: state.bone_slots,
+                    jointCount: Object.keys(state.joints).length
+                },
+                panelVisible: !document.getElementById('freeform-rig-panel').hidden,
+                humanoidCanonicalOverlap: state.bone_slots.filter((slot) => window.Poser3DAutoRigSkeleton.slots().includes(slot))
+            };
+        }""")
+        assert setup["inference"]["template"] == "quadruped", setup
+        assert setup["state"]["rigType"] == "nonhumanoid", setup
+        assert setup["state"]["template"] == "quadruped", setup
+        assert setup["state"]["correctiveProfile"] == "generic", setup
+        assert setup["panelVisible"] is True, setup
+        assert setup["state"]["jointCount"] == 17, setup
+        assert setup["humanoidCanonicalOverlap"] == [], setup
+        for slot in ["NRRoot", "NRSpine1", "NRHead", "NRFrontLeftUpperLeg", "NRFrontLeftFoot"]:
+            assert slot in setup["state"]["slots"], setup
+
+        page.click("#btn-freeform-generate")
+        page.wait_for_function("window.__templateQuadruped?.autoRig?.schema === 'poser3d-autorig/v1'", timeout=15000)
+        page.wait_for_timeout(100)
+        quadruped = page.evaluate("""() => {
+            const item = window.__templateQuadruped;
+            const bones = [];
+            const meshes = [];
+            item.root.traverse((object) => {
+                if (object.isBone) bones.push(object.name);
+                if (object.isSkinnedMesh) meshes.push(object);
+            });
+            const validation = item.autoRig.validation;
+            const chainInfluences = [];
+            meshes.forEach((mesh) => {
+                const indices = mesh.geometry.getAttribute('skinIndex');
+                const weights = mesh.geometry.getAttribute('skinWeight');
+                for (let vertex = 0; vertex < weights.count; vertex += 1) {
+                    let count = 0;
+                    for (let influence = 0; influence < 4; influence += 1) {
+                        const weight = weights.array[vertex * 4 + influence];
+                        if (weight > 0.04 && item.autoRig.skeleton.bone_slots[indices.array[vertex * 4 + influence]]?.startsWith('NR')) count += 1;
+                    }
+                    if (count >= 2) chainInfluences.push(count);
+                }
+            });
+            const rootPosition = item.root.position.toArray();
+            window.Poser3DHistory.undo();
+            const undoneAutoRig = Boolean(item.autoRig);
+            const undoneSkinned = meshes.some((mesh) => mesh.isSkinnedMesh);
+            window.Poser3DHistory.redo();
+            return {
+                rigType: item.autoRig.rig_type,
+                template: item.autoRig.template_id,
+                correctiveProfile: item.autoRig.corrective_profile,
+                validation,
+                bones,
+                bonesInPayloadOrder: item.autoRig.skeleton.bone_slots.slice(0, 8),
+                skinnedCount: meshes.length,
+                smoothBlendVertices: chainInfluences.length,
+                rootPosition,
+                undoneAutoRig,
+                undoneSkinned,
+                redoneAutoRig: Boolean(item.autoRig),
+                serialized: window.Poser3DSceneMetadata.build('template-test').objects.find((entry) => entry.object_id === String(item.id))?.auto_rig || null,
+                boneSelectorOptions: [...(document.getElementById('bcp-bone-select')?.options || [])].map((option) => option.value),
+                skeletonActive: window.SkeletonRig.isActive(),
+                history: window.Poser3DHistory.debugInfo()
+            };
+        }""")
+        assert quadruped["rigType"] == "nonhumanoid", quadruped
+        assert quadruped["template"] == "quadruped", quadruped
+        assert quadruped["correctiveProfile"] == "generic", quadruped
+        assert quadruped["validation"]["passed"] is True, quadruped["validation"]
+        assert quadruped["validation"]["canonical_coverage"] is None, quadruped["validation"]
+        assert "Hips" not in quadruped["bones"], quadruped["bones"]
+        assert "NRFrontLeftUpperLeg" in quadruped["bones"], quadruped["bones"]
+        assert quadruped["skinnedCount"] == 6, quadruped
+        assert quadruped["smoothBlendVertices"] > 10, quadruped
+        assert quadruped["undoneAutoRig"] is False, quadruped
+        assert quadruped["undoneSkinned"] is False, quadruped
+        assert quadruped["redoneAutoRig"] is True, quadruped
+        assert quadruped["serialized"]["rig_type"] == "nonhumanoid", quadruped
+        assert quadruped["skeletonActive"] is True, quadruped
+        selected = page.evaluate("""() => {
+            window.SkeletonRig.selectBone('NRFrontLeftUpperLeg');
+            return {
+                selected: window.SkeletonRig.getSelectedBoneName(),
+                boneSelectorOptions: [...(document.getElementById('bcp-bone-select')?.options || [])].map((option) => option.value)
+            };
+        }""")
+        assert selected["selected"] == "NRFrontLeftUpperLeg", selected
+        assert "NRFrontLeftUpperLeg" in selected["boneSelectorOptions"], selected
+
+        snake_setup = page.evaluate("""() => {
+            const root = new THREE.Group();
+            root.name = 'autorig-serpent-source';
+            const material = new THREE.MeshStandardMaterial({ color: 0x627c58, roughness: 0.8 });
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.6, 12, 18), material);
+            body.name = 'snake_body';
+            body.rotation.z = Math.PI / 2;
+            body.position.set(0, 0.07, 0);
+            root.add(body);
+            root.updateMatrixWorld(true);
+            const item = insertGLTFIntoScene({ scene: root, animations: [] }, 'Template serpent', false, 'template_serpent', null, 'template_serpent.glb', { markDirty: false });
+            window.__templateSerpent = item;
+            const inference = window.Poser3DAutoRigTemplates.infer(item);
+            window.Poser3DFreeformRigEditor.start(item, { template: 'serpent' });
+            document.getElementById('freeform-joint-count').value = '8';
+            window.Poser3DFreeformRigEditor.applyTemplate('serpent');
+            const state = window.Poser3DFreeformRigEditor.state();
+            window.Poser3DHistory.reset();
+            return { inference, slots: state.bone_slots, joints: Object.keys(state.joints).length };
+        }""")
+        assert snake_setup["joints"] == 8, snake_setup
+        assert snake_setup["slots"][0] == "NRChainRoot", snake_setup
+        assert snake_setup["inference"] is None or snake_setup["inference"]["template"] in ["serpent", "quadruped"], snake_setup
+
+        page.click("#btn-freeform-generate")
+        page.wait_for_function("window.__templateSerpent?.autoRig?.schema === 'poser3d-autorig/v1'", timeout=15000)
+        snake = page.evaluate("""() => {
+            const item = window.__templateSerpent;
+            const slots = item.autoRig.skeleton.bone_slots;
+            const parent = item.autoRig.skeleton.parent;
+            const validation = item.autoRig.validation;
+            const mesh = (() => { let found = null; item.root.traverse((object) => { if (!found && object.isSkinnedMesh) found = object; }); return found; })();
+            const indices = mesh.geometry.getAttribute('skinIndex');
+            const weights = mesh.geometry.getAttribute('skinWeight');
+            let multiChain = 0;
+            let maxChainInfluenceSpread = 0;
+            for (let vertex = 0; vertex < weights.count; vertex += 1) {
+                const used = [];
+                for (let influence = 0; influence < 4; influence += 1) {
+                    const weight = weights.array[vertex * 4 + influence];
+                    if (weight > 0.04) used.push(indices.array[vertex * 4 + influence]);
+                }
+                if (used.length >= 2) multiChain += 1;
+                if (used.length) maxChainInfluenceSpread = Math.max(maxChainInfluenceSpread, Math.max(...used) - Math.min(...used));
+            }
+            return { slots, parent, validation, multiChain, maxChainInfluenceSpread, probes: validation.probes.map((probe) => probe.slot) };
+        }""")
+        assert snake["slots"][0] == "NRChainRoot", snake
+        assert snake["slots"][-1] == "NRChain7", snake
+        assert snake["parent"]["NRChain1"] == "NRChainRoot", snake
+        assert all(key.startswith("NR") for key in snake["parent"]), snake["parent"]
+        assert snake["validation"]["passed"] is True, snake["validation"]
+        assert len(snake["probes"]) == 7, snake
+        assert snake["multiChain"] > 0, snake
+        assert snake["maxChainInfluenceSpread"] >= 1, snake
+
+        manual_setup = page.evaluate("""() => {
+            const root = new THREE.Group();
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.12, 12, 1, 1), new THREE.MeshStandardMaterial({ color: 0x777777 }));
+            mesh.name = 'mechanical_bar';
+            mesh.position.y = 0.08;
+            root.add(mesh);
+            root.updateMatrixWorld(true);
+            const item = insertGLTFIntoScene({ scene: root, animations: [] }, 'Manual chain bar', false, 'manual_chain_bar', null, 'manual_chain_bar.glb', { markDirty: false });
+            window.__manualChainBar = item;
+            window.Poser3DFreeformRigEditor.start(item, { template: 'blank' });
+            window.Poser3DFreeformRigEditor.addJointAt([-0.5, 0.08, 0]);
+            window.Poser3DFreeformRigEditor.addJointAt([0, 0.08, 0]);
+            window.Poser3DFreeformRigEditor.addJointAt([0.5, 0.08, 0]);
+            const state = window.Poser3DFreeformRigEditor.state();
+            window.Poser3DHistory.reset();
+            return { slots: state.bone_slots, parent: state.parent, template: state.template_id };
+        }""")
+        assert manual_setup["slots"] == ["NRCustomRoot", "NRCustom1", "NRCustom2"], manual_setup
+        assert manual_setup["parent"]["NRCustom1"] == "NRCustomRoot", manual_setup
+        assert manual_setup["parent"]["NRCustom2"] == "NRCustom1", manual_setup
+        assert manual_setup["template"] == "blank", manual_setup
+        page.click("#btn-freeform-generate")
+        page.wait_for_function("window.__manualChainBar?.autoRig?.schema === 'poser3d-autorig/v1'", timeout=15000)
+        manual = page.evaluate("""() => ({
+            validation: window.__manualChainBar.autoRig.validation,
+            bones: window.__manualChainBar.autoRig.skeleton.bone_slots,
+            correctiveProfile: window.__manualChainBar.autoRig.corrective_profile
+        })""")
+        assert manual["validation"]["passed"] is True, manual
+        assert manual["bones"] == ["NRCustomRoot", "NRCustom1", "NRCustom2"], manual
+        assert manual["correctiveProfile"] == "generic", manual
+
+        interaction_setup = page.evaluate("""() => {
+            const root = new THREE.Group();
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.12, 12, 1, 1), new THREE.MeshStandardMaterial({ color: 0x777777 }));
+            mesh.name = 'interaction_bar';
+            mesh.position.y = 0.08;
+            root.add(mesh);
+            root.updateMatrixWorld(true);
+            const item = insertGLTFIntoScene({ scene: root, animations: [] }, 'Interaction chain bar', false, 'interaction_chain_bar', null, 'interaction_chain_bar.glb', { markDirty: false });
+            window.__interactionChainBar = item;
+            window.Poser3DFreeformRigEditor.start(item, { template: 'blank' });
+            document.getElementById('btn-freeform-place').click();
+            function screenForLocal(point) {
+                const world = item.root.localToWorld(new THREE.Vector3().fromArray(point));
+                const rect = renderer.domElement.getBoundingClientRect();
+                world.project(camera);
+                return [
+                    rect.left + (world.x + 1) * 0.5 * rect.width,
+                    rect.top + (1 - world.y) * 0.5 * rect.height
+                ];
+            }
+            return {
+                start: screenForLocal([-0.42, 0, 0]),
+                middle: screenForLocal([0, 0, 0]),
+                end: screenForLocal([0.42, 0, 0])
+            };
+        }""")
+        def pointer_event(kind, point, pointer_id=99):
+            page.evaluate("""([kind, point, pointerId]) => {
+                renderer.domElement.dispatchEvent(new PointerEvent(kind, {
+                    clientX: point[0], clientY: point[1], button: 0, pointerId,
+                    bubbles: true, cancelable: true, isPrimary: true
+                }));
+            }""", [kind, interaction_setup[point], pointer_id])
+
+        pointer_event("pointerdown", "start")
+        pointer_event("pointerup", "start")
+        placed_count = page.evaluate("window.Poser3DFreeformRigEditor.state().bone_slots.length")
+        if placed_count != 1:
+            debug_hit = page.evaluate("""([point]) => {
+                const rect = renderer.domElement.getBoundingClientRect();
+                const pointer = new THREE.Vector2(((point[0] - rect.left) / rect.width) * 2 - 1, -((point[1] - rect.top) / rect.height) * 2 + 1);
+                const ray = new THREE.Raycaster();
+                ray.setFromCamera(pointer, camera);
+                const meshes = [];
+                window.__interactionChainBar.root.traverse((object) => { if (object.isMesh && !object.userData?.poser3dEnvironment) meshes.push(object); });
+                return {
+                    rect: [rect.left, rect.top, rect.width, rect.height],
+                    pointer: pointer.toArray(),
+                    meshCount: meshes.length,
+                    hits: ray.intersectObjects(meshes, false).map((hit) => ({ name: hit.object.name, point: hit.point.toArray(), distance: hit.distance })),
+                    buttonActive: document.getElementById('btn-freeform-place').className,
+                    editorActive: Boolean(window.Poser3DFreeformRigEditor.active()),
+                    cameraPosition: camera.position.toArray(),
+                    meshWorld: meshes[0]?.getWorldPosition(new THREE.Vector3()).toArray()
+                };
+            }""", [interaction_setup["start"]])
+            raise AssertionError({"placed_count": placed_count, "points": interaction_setup, "debug_hit": debug_hit})
+        page.evaluate("document.getElementById('btn-freeform-delete').click()")
+        assert page.evaluate("window.Poser3DFreeformRigEditor.state().bone_slots.length") == 0
+        page.evaluate("document.getElementById('btn-freeform-stroke').click()")
+        pointer_event("pointerdown", "start")
+        stroke_points = []
+        for step in range(1, 11):
+            t = step / 10
+            stroke_points.append([
+                interaction_setup["start"][0] + (interaction_setup["end"][0] - interaction_setup["start"][0]) * t,
+                interaction_setup["start"][1] + (interaction_setup["end"][1] - interaction_setup["start"][1]) * t,
+            ])
+        for point in stroke_points:
+            page.evaluate("""([point]) => {
+                renderer.domElement.dispatchEvent(new PointerEvent('pointermove', {
+                    clientX: point[0], clientY: point[1], button: 0, pointerId: 99,
+                    bubbles: true, cancelable: true, isPrimary: true
+                }));
+            }""", [point])
+        pointer_event("pointerup", "end")
+        interaction = page.evaluate("""() => ({
+            count: window.Poser3DFreeformRigEditor.state().bone_slots.length,
+            slots: window.Poser3DFreeformRigEditor.state().bone_slots,
+            parent: window.Poser3DFreeformRigEditor.state().parent
+        })""")
+        assert interaction["count"] >= 5, interaction
+        assert interaction["slots"][0] == "NRCustomRoot", interaction
+        assert interaction["parent"]["NRCustom1"] == "NRCustomRoot", interaction
+        page.evaluate("window.Poser3DFreeformRigEditor.stop()")
+        assert page.evaluate("Boolean(window.__interactionChainBar.autoRig)") is False
+
+        cube = page.evaluate("""() => {
+            const root = new THREE.Group();
+            root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
+            root.updateMatrixWorld(true);
+            const item = insertGLTFIntoScene({ scene: root, animations: [] }, 'Template cube', false, 'template_cube', null, 'template_cube.glb', { markDirty: false });
+            window.Poser3DAutoRigUI.open();
+            const result = {
+                analysis: item.assetReport.rig_state,
+                buttonShown: window.Poser3DAutoRigUI.shouldShowButton(item),
+                estimateHidden: document.getElementById('btn-autorig-estimate').hidden,
+                freeformHidden: document.getElementById('btn-autorig-freeform').hidden,
+                autoRigBeforeClose: Boolean(item.autoRig)
+            };
+            window.Poser3DAutoRigUI.close();
+            return result;
+        }""")
+        assert cube["analysis"] == "static_prop", cube
+        assert cube["buttonShown"] is True, cube
+        assert cube["estimateHidden"] is True, cube
+        assert cube["freeformHidden"] is False, cube
+        assert cube["autoRigBeforeClose"] is False, cube
+
+        assert not errors, errors
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

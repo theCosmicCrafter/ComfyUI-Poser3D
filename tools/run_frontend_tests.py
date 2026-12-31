@@ -65,6 +65,7 @@ DEFAULT_TESTS = [
     "test_autorig_binding.py",
     "test_autorig_performance.py",
     "test_autorig_correctives.py",
+    "test_autorig_templates.py",
 ]
 
 MODEL_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")
