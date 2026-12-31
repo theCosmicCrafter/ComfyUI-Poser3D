@@ -214,19 +214,36 @@
         const leftLegColumnMask = legColumnMask(-1);
         const rightLegColumnMask = legColumnMask(1);
 
-        function sideFoot(sign, legX) {
-            const footBand = inBand(0.0, 0.13).filter((point) => Math.sign(point.x - legX) === sign || Math.abs(point.x - legX) < orientedWidth * 0.06);
-            let forward = Math.max(...footBand.map((point) => point.z), zCenter);
-            if (forward - zCenter < orientedDepth * 0.025) forward = zCenter + orientedDepth * 0.18;
-            const toeOffset = forward - zCenter;
+        function sideFoot(legX, otherLegX) {
+            const reach = orientedHeight * 0.06;
+            const footBand = inBand(0.0, 0.13).filter((point) => {
+                const distance = Math.abs(point.x - legX);
+                return distance <= reach && distance <= Math.abs(point.x - otherLegX);
+            });
+            if (!footBand.length) {
+                return {
+                    z: zCenter,
+                    front: zCenter + orientedDepth * 0.18
+                };
+            }
+            const zs = footBand.map((point) => point.z);
+            const back = Math.min(...zs);
+            const frontEdge = Math.max(...zs);
+            const length = frontEdge - back;
+            if (length < orientedDepth * 0.025) {
+                return {
+                    z: zCenter,
+                    front: zCenter + orientedDepth * 0.18
+                };
+            }
             return {
-                z: zCenter + toeOffset * 0.25,
-                front: zCenter + toeOffset * 0.82
+                z: back + length * 0.38,
+                front: back + length * 0.82
             };
         }
 
-        const leftFootInfo = sideFoot(-1, leftLegX);
-        const rightFootInfo = sideFoot(1, rightLegX);
+        const leftFootInfo = sideFoot(leftLegX, rightLegX);
+        const rightFootInfo = sideFoot(rightLegX, leftLegX);
         const hipY = yAt(0.515);
         const ankleY = yAt(0.065);
         const kneeY = yAt(0.285);
