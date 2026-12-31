@@ -370,7 +370,14 @@
     function computePosedMinY(root) {
         if (!root || typeof THREE === "undefined") return 0;
         root.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(root);
+        const box = new THREE.Box3();
+        const geometryBox = new THREE.Box3();
+        root.traverse((object) => {
+            if (object.userData?.poser3dEnvironment || (!object.isMesh && !object.isSkinnedMesh) || !object.geometry) return;
+            if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+            geometryBox.copy(object.geometry.boundingBox).applyMatrix4(object.matrixWorld);
+            box.union(geometryBox);
+        });
         let minY = Number.isFinite(box.min.y) ? box.min.y : 0;
         const tmp = new THREE.Vector3();
         root.traverse((obj) => {
