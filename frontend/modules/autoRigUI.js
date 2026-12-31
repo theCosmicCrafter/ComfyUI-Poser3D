@@ -170,9 +170,13 @@
     function stateSummary(state, item) {
         if (item?.autoRig) {
             const validation = item.autoRig.validation;
+            const custom = item.autoRig.rig_type === "nonhumanoid";
+            const prefix = custom ?
+                "This asset has a generated custom chain rig. Its NR bones intentionally stay outside the canonical humanoid rig." :
+                "This asset has a generated Poser3D auto-rig.";
             return validation?.passed ?
-                "This asset has a generated Poser3D auto-rig. Validation passed and the rig is saved with the workflow." :
-                "This asset has a generated Poser3D auto-rig. Review the validation warnings below.";
+                `${prefix} Validation passed and the rig is saved with the workflow.` :
+                `${prefix} Review the validation warnings below.`;
         }
         if (state === "unrigged_humanoid_candidate") {
             return "This unrigged mesh has enough humanoid shape evidence for the planned skeleton-estimation workflow.";
@@ -212,7 +216,9 @@
         if (!item) return;
         const analysis = analysisFor(item) || window.Poser3DAutoRigAnalysis?.inspect?.(item.root, { boneMap: item.boneMap || {} }) || {};
         const report = item.assetReport || {};
-        const state = analysis.rig_state || report.rig_state || "unrigged_unknown";
+        const state = item.autoRig ?
+            (item.autoRig.rig_type === "nonhumanoid" ? "generated_custom_rig" : "generated_humanoid_rig") :
+            (analysis.rig_state || report.rig_state || "unrigged_unknown");
         titleEl.textContent = `Auto-rig readiness — ${item.name}`;
         statusBadgeEl.textContent = state.replace(/_/g, " ");
         statusBadgeEl.dataset.status = state;
@@ -255,7 +261,10 @@
         }
 
         reasonsEl.replaceChildren();
-        (Array.isArray(analysis.classification_reasons) ? analysis.classification_reasons : ["No analysis reasons are available."]).forEach((reason) => {
+        const reasons = item.autoRig?.rig_type === "nonhumanoid" ?
+            ["Generated custom NR chains intentionally skip canonical humanoid slots."] :
+            (Array.isArray(analysis.classification_reasons) ? analysis.classification_reasons : ["No analysis reasons are available."]);
+        reasons.forEach((reason) => {
             const li = document.createElement("li");
             li.textContent = reason;
             reasonsEl.appendChild(li);

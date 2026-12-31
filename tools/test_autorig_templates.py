@@ -84,6 +84,12 @@ def main():
         assert setup["panelVisible"] is True, setup
         assert setup["state"]["jointCount"] == 17, setup
         assert setup["humanoidCanonicalOverlap"] == [], setup
+        initial_layout = page.evaluate("""() => {
+            const panel = document.getElementById('freeform-rig-panel').getBoundingClientRect();
+            const dock = document.getElementById('bottom-dock')?.getBoundingClientRect();
+            return { panelBottom: panel.bottom, dockTop: dock?.top || window.innerHeight, overlap: dock ? panel.bottom - dock.top : 0 };
+        }""")
+        assert initial_layout["overlap"] <= 1, initial_layout
         for slot in ["NRRoot", "NRSpine1", "NRHead", "NRFrontLeftUpperLeg", "NRFrontLeftFoot"]:
             assert slot in setup["state"]["slots"], setup
 
@@ -159,6 +165,19 @@ def main():
         }""")
         assert selected["selected"] == "NRFrontLeftUpperLeg", selected
         assert "NRFrontLeftUpperLeg" in selected["boneSelectorOptions"], selected
+        generated_modal = page.evaluate("""() => {
+            window.Poser3DAutoRigUI.open();
+            const result = {
+                status: document.getElementById('autorig-status').textContent,
+                summary: document.getElementById('autorig-summary').textContent,
+                firstReason: document.getElementById('autorig-reasons').firstElementChild?.textContent || ''
+            };
+            window.Poser3DAutoRigUI.close();
+            return result;
+        }""")
+        assert generated_modal["status"] == "generated custom rig", generated_modal
+        assert "custom chain rig" in generated_modal["summary"], generated_modal
+        assert "intentionally skip canonical humanoid slots" in generated_modal["firstReason"], generated_modal
 
         snake_setup = page.evaluate("""() => {
             const root = new THREE.Group();
