@@ -365,6 +365,9 @@ function disposeObject3D(root) {
 }
 
 function removeRegistryItem(item) {
+    if (window.Poser3DAutoRigPreview?.active?.()?.item === item) {
+        window.Poser3DAutoRigPreview.stop();
+    }
     scene.remove(item.root);
     disposeObject3D(item.root);
     const index = sceneRegistry.indexOf(item);
