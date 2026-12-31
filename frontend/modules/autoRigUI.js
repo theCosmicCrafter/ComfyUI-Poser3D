@@ -14,6 +14,11 @@
     let warningsEl = null;
     let lockNoticeEl = null;
     let estimateBtn = null;
+    let adjustBtn = null;
+    let inspectionEl = null;
+    let inspectBoneSelect = null;
+    let inspectModeSelect = null;
+    let inspectBendBtn = null;
 
     function activeTarget() {
         return typeof activeItem !== "undefined" ? activeItem : null;
@@ -41,6 +46,20 @@
                 <ul id="autorig-warnings" class="autorig-list"></ul>
                 <div class="autorig-actions">
                     <button id="btn-autorig-estimate" type="button" class="dock-btn dock-btn--accent">Estimate skeleton preview</button>
+                    <button id="btn-autorig-adjust" type="button" class="dock-btn">Adjust bind joints</button>
+                </div>
+                <div id="autorig-inspection" class="autorig-inspection" hidden>
+                    <div class="autorig-section-label">Weight inspection</div>
+                    <div class="autorig-inspection-grid">
+                        <label>Bone <select id="autorig-inspect-bone"></select></label>
+                        <label>View <select id="autorig-inspect-mode">
+                            <option value="heatmap">Bone heatmap</option>
+                            <option value="influences">Influence count</option>
+                            <option value="unweighted">Unweighted vertices</option>
+                        </select></label>
+                        <button id="btn-autorig-inspect-bend" type="button" class="dock-btn">Preview bend</button>
+                        <button id="btn-autorig-inspect-off" type="button" class="dock-btn">Inspection off</button>
+                    </div>
                 </div>
                 <p class="autorig-next-step">Preview correction is mesh-safe. Generate creates a reversible skinned rig with validation and workflow persistence.</p>
             </div>`;
@@ -53,6 +72,49 @@
         warningsEl = document.getElementById("autorig-warnings");
         lockNoticeEl = document.getElementById("autorig-lock-notice");
         estimateBtn = document.getElementById("btn-autorig-estimate");
+        adjustBtn = document.getElementById("btn-autorig-adjust");
+        inspectionEl = document.getElementById("autorig-inspection");
+        inspectBoneSelect = document.getElementById("autorig-inspect-bone");
+        inspectModeSelect = document.getElementById("autorig-inspect-mode");
+        inspectBendBtn = document.getElementById("btn-autorig-inspect-bend");
+        inspectBoneSelect?.addEventListener("change", () => {
+            const item = activeTarget();
+            if (!item?.autoRig) return;
+            const inspection = window.Poser3DAutoRigInspect;
+            if (inspection?.active?.()?.item !== item) inspection?.enable?.(item, inspectModeSelect?.value || "heatmap", inspectBoneSelect.value);
+            else inspection?.setBone?.(inspectBoneSelect.value);
+        });
+        inspectModeSelect?.addEventListener("change", () => {
+            const item = activeTarget();
+            if (!item?.autoRig) return;
+            const inspection = window.Poser3DAutoRigInspect;
+            if (inspection?.active?.()?.item !== item) inspection?.enable?.(item, inspectModeSelect.value, inspectBoneSelect?.value);
+            else inspection?.setMode?.(inspectModeSelect.value);
+        });
+        inspectBendBtn?.addEventListener("click", () => {
+            const item = activeTarget();
+            if (!item?.autoRig) return;
+            const inspection = window.Poser3DAutoRigInspect;
+            if (inspection?.active?.()?.item !== item) inspection?.enable?.(item, inspectModeSelect?.value || "heatmap", inspectBoneSelect?.value);
+            const state = inspection?.toggleBend?.();
+            if (inspectBendBtn) inspectBendBtn.textContent = state === "bent" ? "Restore rest pose" : "Preview bend";
+        });
+        document.getElementById("btn-autorig-inspect-off")?.addEventListener("click", () => {
+            window.Poser3DAutoRigInspect?.disable?.();
+            if (inspectBendBtn) inspectBendBtn.textContent = "Preview bend";
+        });
+        adjustBtn?.addEventListener("click", () => {
+            const item = activeTarget();
+            const payload = item?.autoRig;
+            if (!payload?.skeleton) return;
+            const preview = window.Poser3DAutoRigPreview?.startFromState?.(item, {
+                ...payload.skeleton,
+                normalization: payload.orientation?.normalization || null,
+                finger_status: payload.finger_status || null
+            });
+            if (preview) close();
+            else if (typeof showStatus === "function") showStatus("Could not edit the generated bind skeleton", "error");
+        });
         estimateBtn?.addEventListener("click", () => {
             const item = activeTarget();
             const preview = window.Poser3DAutoRigPreview?.start?.(item);
@@ -129,7 +191,23 @@
         statusBadgeEl.dataset.status = state;
         summaryEl.textContent = stateSummary(state, item);
         lockNoticeEl.hidden = item.locked !== true;
-        if (estimateBtn) estimateBtn.hidden = state !== "unrigged_humanoid_candidate";
+        if (estimateBtn) estimateBtn.hidden = state !== "unrigged_humanoid_candidate" || Boolean(item.autoRig);
+        if (adjustBtn) adjustBtn.hidden = !item.autoRig || item.locked === true;
+        if (inspectionEl) {
+            inspectionEl.hidden = !item.autoRig;
+            if (item.autoRig && inspectBoneSelect) {
+                const currentValue = inspectBoneSelect.value;
+                inspectBoneSelect.replaceChildren();
+                (item.autoRig.skeleton?.bone_slots || []).forEach((slot) => {
+                    const option = document.createElement("option");
+                    option.value = slot;
+                    option.textContent = slot;
+                    inspectBoneSelect.appendChild(option);
+                });
+                if ((item.autoRig.skeleton?.bone_slots || []).includes(currentValue)) inspectBoneSelect.value = currentValue;
+                else inspectBoneSelect.value = item.autoRig.skeleton?.bone_slots?.includes("RightForeArm") ? "RightForeArm" : item.autoRig.skeleton?.bone_slots?.[0] || "";
+            }
+        }
 
         metricsEl.replaceChildren();
         metricsEl.appendChild(metricRow("Rig family", analysis.rig_family || "none detected"));
@@ -156,6 +234,10 @@
         warningsEl.replaceChildren();
         const warnings = Array.isArray(analysis.warnings) ? analysis.warnings.slice() : [];
         (item.autoRig?.validation?.issues || []).forEach((issue) => warnings.push(`Generated rig validation: ${issue}`));
+        ["Left", "Right"].forEach((side) => {
+            const status = item.autoRig?.finger_status?.[side];
+            if (status && status.state !== "detected") warnings.push(`${side} hand uses a mitten rig: ${status.reason || "not enough separated finger confidence"}.`);
+        });
         if (!warnings.length) {
             const li = document.createElement("li");
             li.textContent = "No diagnostic warnings.";

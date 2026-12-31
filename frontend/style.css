@@ -3693,3 +3693,33 @@ input[type="text"]::placeholder {
     gap: 6px;
     margin: 9px 0 7px;
 }
+
+.autorig-inspection {
+    margin-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    padding-top: 8px;
+}
+
+.autorig-inspection-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 7px;
+    align-items: end;
+}
+
+.autorig-inspection-grid label {
+    color: rgba(230, 238, 248, 0.82);
+    display: flex;
+    flex-direction: column;
+    font-size: 11px;
+    gap: 4px;
+}
+
+.autorig-inspection-grid select {
+    background: rgba(18, 24, 34, 0.92);
+    border: 1px solid rgba(130, 160, 200, 0.28);
+    border-radius: 5px;
+    color: #e8eef8;
+    min-width: 0;
+    padding: 5px 6px;
+}
