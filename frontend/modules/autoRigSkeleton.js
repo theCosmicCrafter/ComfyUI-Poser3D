@@ -282,10 +282,20 @@
             const shoulder = new THREE.Vector3(sign * torsoHalfWidth * 0.72, shoulderY, zCenter);
             const rootPosition = new THREE.Vector3(sign * torsoHalfWidth, armRootY, zCenter);
             const distanceFromRoot = (point) => Math.hypot(point.x - rootPosition.x, point.y - rootPosition.y);
-            const distances = lateral.map(distanceFromRoot);
+            const shoulderBand = lateral.filter((point) => point.y > armRootY - orientedHeight * 0.08);
+            const shoulderReach = shoulderBand.length
+                ? Math.max(...shoulderBand.map((point) => Math.abs(point.x) - torsoHalfWidth))
+                : 0;
+            const horizontalArm = shoulderReach > orientedHeight * 0.22;
+            const rankingPool = horizontalArm
+                ? lateral.filter((point) => point.y > armRootY - orientedHeight * 0.16)
+                : lateral;
+            const distances = rankingPool.map(distanceFromRoot);
             const maximumDistance = distances.length ? Math.max(...distances) : 0;
             const distalTolerance = orientedHeight * 0.045;
-            const distalAll = allLateral.filter((point) => maximumDistance - distanceFromRoot(point) <= distalTolerance);
+            const distalAll = allLateral.filter((point) =>
+                (!horizontalArm || point.y > armRootY - orientedHeight * 0.20) &&
+                maximumDistance - distanceFromRoot(point) <= distalTolerance);
             const distalClean = distalAll.filter((point) => !isLegColumn(point));
             const canUseOccludedDistal = count >= 8 && distalClean.length >= 2;
             const distalEvidence = distalClean.length >= 4 || !canUseOccludedDistal ? distalClean : distalAll;

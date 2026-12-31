@@ -102,6 +102,24 @@ def main():
             out.apose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A'));
             out.wide_tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', [], 2.4));
             out.lowpoly_tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', [], 1, 1));
+            out.lowpoly_wide_tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', [], 2.4, 1));
+            const slanted = makeHumanoid('T', ['left_leg', 'right_leg']);
+            [-1, 1].forEach((sign) => {
+                const side = sign < 0 ? 'left' : 'right';
+                addLimb(slanted, `slanted_leg_${side}`, 0.064, [sign * 0.09, 0.76, 0], [sign * 0.25, 0.08, 0], 1);
+                addSphere(slanted, `slanted_foot_${side}`, 0.07, [sign * 0.25, 0.04, 0.055], [0.9, 0.35, 1.65]);
+            });
+            slanted.updateMatrixWorld(true);
+            out.slanted_wide_tpose = window.Poser3DAutoRigSkeleton.estimate(slanted);
+            const bentLegs = makeHumanoid('T', ['left_leg', 'right_leg']);
+            [-1, 1].forEach((sign) => {
+                const side = sign < 0 ? 'left' : 'right';
+                addLimb(bentLegs, `bent_thigh_${side}`, 0.064, [sign * 0.09, 0.76, 0], [sign * 0.35, 0.45, 0.12], 1);
+                addLimb(bentLegs, `bent_shin_${side}`, 0.058, [sign * 0.35, 0.45, 0.12], [sign * 0.25, 0.08, 0], 1);
+                addSphere(bentLegs, `bent_leg_foot_${side}`, 0.07, [sign * 0.25, 0.04, 0.055], [0.9, 0.35, 1.65]);
+            });
+            bentLegs.updateMatrixWorld(true);
+            out.bent_legs_tpose = window.Poser3DAutoRigSkeleton.estimate(bentLegs);
             const staggered = makeHumanoid('T');
             staggered.getObjectByName('foot_left').position.z = 0.16;
             staggered.getObjectByName('foot_right').position.z = -0.02;
@@ -184,6 +202,20 @@ def main():
         assert lowpoly_tpose["complete"] is True, lowpoly_tpose
         assert abs(lowpoly_tpose["joints"]["RightUpLeg"]["position"][0] - 0.105) < 0.04, lowpoly_tpose["joints"]["RightUpLeg"]
         assert abs(lowpoly_tpose["joints"]["LeftUpLeg"]["position"][0] + 0.105) < 0.04, lowpoly_tpose["joints"]["LeftUpLeg"]
+
+        lowpoly_wide = result["lowpoly_wide_tpose"]
+        assert abs(lowpoly_wide["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, lowpoly_wide["joints"]["RightHand"]
+        assert abs(lowpoly_wide["joints"]["RightHand"]["position"][0] - 0.80) < 0.09, lowpoly_wide["joints"]["RightHand"]
+
+        slanted_wide = result["slanted_wide_tpose"]
+        assert abs(slanted_wide["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, slanted_wide["joints"]["RightHand"]
+        assert abs(slanted_wide["joints"]["RightHand"]["position"][0] - 0.80) < 0.09, slanted_wide["joints"]["RightHand"]
+        assert slanted_wide["joints"]["RightHand"]["confidence"] > 0.35, slanted_wide["joints"]["RightHand"]
+
+        bent_legs = result["bent_legs_tpose"]
+        assert abs(bent_legs["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, bent_legs["joints"]["RightHand"]
+        assert abs(bent_legs["joints"]["RightHand"]["position"][0] - 0.80) < 0.09, bent_legs["joints"]["RightHand"]
+        assert bent_legs["joints"]["RightHand"]["confidence"] > 0.35, bent_legs["joints"]["RightHand"]
 
         staggered = result["staggered_feet"]
         assert -0.03 < staggered["joints"]["RightToeBase"]["position"][2] < 0.075, staggered["joints"]["RightToeBase"]
