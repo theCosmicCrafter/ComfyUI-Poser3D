@@ -119,6 +119,19 @@ def main():
         assert setup["estimateComplete"] is True, setup
         assert len(setup["originalMeshes"]) == 13, setup
 
+        panel_layout = page.evaluate("""() => {
+            const panel = document.querySelector('.autorig-preview-panel');
+            const actions = document.querySelector('.autorig-preview-actions');
+            const buttons = [...actions.querySelectorAll('button')].map((button) => {
+                const rect = button.getBoundingClientRect();
+                const panelRect = panel.getBoundingClientRect();
+                return { id: button.id, rightOverflow: rect.right - panelRect.right, width: rect.width };
+            });
+            return { horizontalOverflow: panel.scrollWidth - panel.clientWidth, buttons };
+        }""")
+        assert panel_layout["horizontalOverflow"] <= 1, panel_layout
+        assert all(button["rightOverflow"] <= 1 for button in panel_layout["buttons"]), panel_layout
+
         page.click("#btn-autorig-generate")
         page.wait_for_function("window.__autoRigBindingItem?.autoRig?.schema === 'poser3d-autorig/v1'", timeout=15000)
         page.wait_for_timeout(150)
