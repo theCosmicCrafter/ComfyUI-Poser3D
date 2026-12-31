@@ -130,13 +130,18 @@
 
     function captureMaterialSkinning(material) {
         const states = [];
-        forEachMaterial(material, (entry) => states.push({ material: entry, skinning: entry.skinning }));
+        forEachMaterial(material, (entry) => states.push({
+            material: entry,
+            skinning: entry.skinning,
+            hadSkinning: Object.prototype.hasOwnProperty.call(entry, "skinning")
+        }));
         return states;
     }
 
     function restoreMaterialSkinning(states) {
         (states || []).forEach((entry) => {
-            entry.material.skinning = entry.skinning;
+            if (entry.hadSkinning) entry.material.skinning = entry.skinning;
+            else delete entry.material.skinning;
             entry.material.needsUpdate = true;
         });
     }
@@ -191,6 +196,7 @@
         delete mesh.bindMatrixInverse;
         delete mesh.skeleton;
         delete mesh.userData.poser3dAutoRigMesh;
+        delete mesh.userData.poser3dAutoRigSourceKey;
         restoreMaterialSkinning(record.materialSkinning);
     }
 
@@ -413,7 +419,7 @@
 
     function restore(item, storedPayload, options = {}) {
         const payload = resolvePayload(storedPayload);
-        if (!item?.root || payload?.schema !== "poser3d-autorig/v1") return false;
+        if (!item?.root || payload?.schema !== "poser3d-autorig/v1" || Number(payload.algorithm_version) !== 1) return false;
         const decoded = window.Poser3DAutoRigWeights.decodePackedWeights(payload.weight_data);
         if (!decoded) return false;
         if (payloadsEquivalent(item.autoRig, payload)) return true;

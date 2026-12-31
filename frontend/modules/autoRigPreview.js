@@ -59,6 +59,14 @@
                 return;
             }
             const generationItem = current.item;
+            const vertexCount = Number(generationItem.assetReport?.vertex_count || generationItem.assetReport?.autorig_analysis?.vertex_count || 0);
+            if (vertexCount > 100000) {
+                const veryDense = vertexCount > 500000;
+                const message = veryDense ?
+                    `This asset has about ${vertexCount.toLocaleString()} vertices. Auto-rigging may be slow or exceed browser memory; a decimated proxy is recommended. Generate anyway?` :
+                    `This asset has about ${vertexCount.toLocaleString()} vertices. Auto-rig weight generation may take longer than usual. Generate anyway?`;
+                if (!window.confirm(message)) return;
+            }
             const state = serializedState();
             const button = document.getElementById("btn-autorig-generate");
             button.disabled = true;
