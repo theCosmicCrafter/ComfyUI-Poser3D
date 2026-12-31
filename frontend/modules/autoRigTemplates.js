@@ -52,6 +52,8 @@
             lateral: xLong ? metrics.depth : metrics.width,
             centerLong: xLong ? (metrics.bounds.minX + metrics.bounds.maxX) * 0.5 : (metrics.bounds.minZ + metrics.bounds.maxZ) * 0.5,
             centerLateral: xLong ? (metrics.bounds.minZ + metrics.bounds.maxZ) * 0.5 : (metrics.bounds.minX + metrics.bounds.maxX) * 0.5,
+            centerX: (metrics.bounds.minX + metrics.bounds.maxX) * 0.5,
+            centerZ: (metrics.bounds.minZ + metrics.bounds.maxZ) * 0.5,
             centerY: (metrics.bounds.minY + metrics.bounds.maxY) * 0.5
         };
     }
@@ -118,9 +120,9 @@
             const t = jointCount === 1 ? 0 : index / (jointCount - 1);
             if (vertical) {
                 joints[slots[index]] = [
-                    axes.centerLateral,
+                    axes.centerX,
                     metrics.bounds.minY + metrics.height * (0.08 + t * 0.84),
-                    axes.centerLong
+                    axes.centerZ
                 ];
             } else {
                 joints[slots[index]] = pointOnAxes(
@@ -147,9 +149,9 @@
         for (let index = 0; index < jointCount; index += 1) {
             const t = jointCount === 1 ? 0 : index / (jointCount - 1);
             joints[slots[index]] = vertical ? [
-                axes.centerLateral,
+                axes.centerX,
                 metrics.bounds.minY + metrics.height * (0.08 + t * 0.84),
-                axes.centerLong
+                axes.centerZ
             ] : pointOnAxes(metrics, (t - 0.5) * axes.long * 0.84, 0, axes.centerY);
             if (index) parent[slots[index]] = slots[index - 1];
         }
@@ -201,19 +203,29 @@
     }
 
     function buildWinged(metrics) {
-        const axes = axisData(metrics);
-        const lateral = axes.lateral;
         const height = metrics.height;
         const minY = metrics.bounds.minY;
+        const centerX = (metrics.bounds.minX + metrics.bounds.maxX) * 0.5;
+        const centerZ = (metrics.bounds.minZ + metrics.bounds.maxZ) * 0.5;
+        const spanAxis = metrics.width >= metrics.depth ? "x" : "z";
+        const span = Math.max(metrics.width, metrics.depth);
         const joints = {};
         const parent = {};
-        function point(name, along, side, y) {
-            joints[name] = pointOnAxes(metrics, along, side, y);
+        function point(name, spanOffset, y, bodyOffset = 0) {
+            const point = [centerX, y, centerZ];
+            if (spanAxis === "x") {
+                point[0] += spanOffset;
+                point[2] += bodyOffset;
+            } else {
+                point[2] += spanOffset;
+                point[0] += bodyOffset;
+            }
+            joints[name] = point;
         }
-        point("NRRoot", 0, 0, minY + height * 0.35);
-        point("NRSpine1", 0, 0, minY + height * 0.52);
-        point("NRNeck", 0, 0, minY + height * 0.68);
-        point("NRHead", 0, 0, minY + height * 0.82);
+        point("NRRoot", 0, minY + height * 0.35);
+        point("NRSpine1", 0, minY + height * 0.52);
+        point("NRNeck", 0, minY + height * 0.68);
+        point("NRHead", 0, minY + height * 0.82);
         parent.NRSpine1 = "NRRoot";
         parent.NRNeck = "NRSpine1";
         parent.NRHead = "NRNeck";
@@ -223,9 +235,9 @@
             const root = `NR${sideName}WingRoot`;
             const mid = `NR${sideName}WingMid`;
             const tip = `NR${sideName}WingTip`;
-            point(root, 0, sign * lateral * 0.10, minY + height * 0.62);
-            point(mid, 0, sign * lateral * 0.32, minY + height * 0.64);
-            point(tip, 0, sign * lateral * 0.48, minY + height * 0.56);
+            point(root, sign * span * 0.10, minY + height * 0.62);
+            point(mid, sign * span * 0.32, minY + height * 0.64);
+            point(tip, sign * span * 0.48, minY + height * 0.56);
             parent[root] = "NRSpine1";
             parent[mid] = root;
             parent[tip] = mid;

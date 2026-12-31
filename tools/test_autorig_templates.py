@@ -267,6 +267,36 @@ def main():
         assert manual["bones"] == ["NRCustomRoot", "NRCustom1", "NRCustom2"], manual
         assert manual["correctiveProfile"] == "generic", manual
 
+        winged_template = page.evaluate("""() => {
+            const root = new THREE.Group();
+            const material = new THREE.MeshStandardMaterial({ color: 0x777777 });
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.9, 10, 4), material);
+            body.name = 'winged_body';
+            body.position.y = 0.5;
+            root.add(body);
+            [-1, 1].forEach((side) => {
+                const wing = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.035, 0.18, 4, 1, 1), material);
+                wing.name = `wing_${side}`;
+                wing.position.set(side * 0.42, 0.62, 0);
+                root.add(wing);
+            });
+            root.updateMatrixWorld(true);
+            const item = insertGLTFIntoScene({ scene: root, animations: [] }, 'Winged fixture', false, 'winged_fixture', null, 'winged_fixture.glb', { markDirty: false });
+            const template = window.Poser3DAutoRigTemplates.build(item, 'winged');
+            return {
+                slots: template.bone_slots,
+                leftTip: template.joints.NRLeftWingTip.position,
+                rightTip: template.joints.NRRightWingTip.position,
+                spine: template.joints.NRSpine1.position,
+                parent: template.parent
+            };
+        }""")
+        assert "NRLeftWingTip" in winged_template["slots"], winged_template
+        assert abs(winged_template["leftTip"][0]) > abs(winged_template["leftTip"][2]), winged_template
+        assert winged_template["leftTip"][0] < 0 < winged_template["rightTip"][0], winged_template
+        assert winged_template["parent"]["NRLeftWingMid"] == "NRLeftWingRoot", winged_template
+        assert abs(winged_template["spine"][0]) < 0.05, winged_template
+
         interaction_setup = page.evaluate("""() => {
             const root = new THREE.Group();
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.12, 12, 1, 1), new THREE.MeshStandardMaterial({ color: 0x777777 }));
