@@ -221,7 +221,7 @@
         const rightLegColumnMask = legColumnMask(1);
 
         function sideFoot(legX, otherLegX) {
-            const reach = orientedHeight * 0.06;
+            const reach = orientedHeight * 0.10;
             const footBand = inBand(0.0, 0.13).filter((point) => {
                 const distance = Math.abs(point.x - legX);
                 return distance <= reach && distance <= Math.abs(point.x - otherLegX);

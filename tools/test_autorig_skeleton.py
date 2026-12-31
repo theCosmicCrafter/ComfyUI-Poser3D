@@ -107,6 +107,11 @@ def main():
             staggered.getObjectByName('foot_right').position.z = -0.02;
             staggered.updateMatrixWorld(true);
             out.staggered_feet = window.Poser3DAutoRigSkeleton.estimate(staggered);
+            const turnedOut = makeHumanoid('T');
+            turnedOut.getObjectByName('foot_left').rotation.y = -0.75;
+            turnedOut.getObjectByName('foot_right').rotation.y = 0.75;
+            turnedOut.updateMatrixWorld(true);
+            out.turned_out_feet = window.Poser3DAutoRigSkeleton.estimate(turnedOut);
             out.wide_apose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A', [], 5.0));
             out.missing_arm_wide = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A', ['right_arm'], 5.0));
             const bent = makeHumanoid('A', ['left_arm', 'right_arm']);
@@ -195,6 +200,10 @@ def main():
         missing_arm_wide = result["missing_arm_wide"]
         assert missing_arm_wide["complete"] is False, missing_arm_wide
         assert missing_arm_wide["joints"]["RightHand"]["confidence"] <= 0.301, missing_arm_wide["joints"]["RightHand"]
+
+        turned_out = result["turned_out_feet"]
+        assert turned_out["joints"]["RightToeBase"]["position"][2] > 0.06, turned_out["joints"]["RightToeBase"]
+        assert turned_out["joints"]["LeftToeBase"]["position"][2] > 0.06, turned_out["joints"]["LeftToeBase"]
 
         base = result["tpose"]["joints"]
         rotated = result["rotated_scaled"]["joints"]
