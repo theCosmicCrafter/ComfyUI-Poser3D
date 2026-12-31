@@ -140,7 +140,7 @@
             const status = current.estimate.finger_status[side];
             return status?.state === "detected" ?
                 `${side} hand: ${status.separated_count} separated finger chains` :
-                `${side} hand: mitten rig (${status?.reason || "low confidence"})`;
+                `${side} hand: mitten rig (${window.Poser3DAutoRigSkeleton?.describeMittenReason?.(status?.reason) || "low confidence"})`;
         }).join("; ") : "";
         document.getElementById("autorig-preview-summary").textContent = current.rebind ?
             `${current.item.name}: adjust bind joints, then recompute affected weights` :

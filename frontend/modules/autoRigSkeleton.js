@@ -642,7 +642,7 @@
         const fingerStatus = { Left: leftFingers.status, Right: rightFingers.status };
         ["Left", "Right"].forEach((side) => {
             if (fingerStatus[side].state !== "detected") {
-                warnings.push(`${side} hand remains a mitten rig: ${fingerStatus[side].reason || "not enough separated finger evidence"}.`);
+                warnings.push(`${side} hand remains a mitten rig: ${describeMittenReason(fingerStatus[side].reason)}.`);
             }
         });
 
@@ -670,9 +670,24 @@
         };
     }
 
+
+    function describeMittenReason(reason) {
+        const descriptions = {
+            insufficient_separation: "the fingers are too close together",
+            hand_direction_ambiguous: "the hand direction is uncertain",
+            sparse_hand_geometry: "there is not enough hand geometry",
+            sparse_fingertip_geometry: "the fingertips are too sparse",
+            fused_or_mitten_hand: "the fingers appear fused",
+            too_few_separated_finger_clusters: "fewer than four separated fingers were found",
+            finger_spacing_low_confidence: "the finger spacing is uncertain"
+        };
+        return descriptions[reason] || "not enough separated finger evidence";
+    }
+
     window.Poser3DAutoRigSkeleton = {
         estimate,
         parent: () => ({ ...PARENT }),
-        slots: () => BODY_SLOTS.slice()
+        slots: () => BODY_SLOTS.slice(),
+        describeMittenReason
     };
 })();

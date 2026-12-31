@@ -236,7 +236,7 @@
         (item.autoRig?.validation?.issues || []).forEach((issue) => warnings.push(`Generated rig validation: ${issue}`));
         ["Left", "Right"].forEach((side) => {
             const status = item.autoRig?.finger_status?.[side];
-            if (status && status.state !== "detected") warnings.push(`${side} hand uses a mitten rig: ${status.reason || "not enough separated finger confidence"}.`);
+            if (status && status.state !== "detected") warnings.push(`${side} hand uses a mitten rig: ${window.Poser3DAutoRigSkeleton?.describeMittenReason?.(status.reason) || "not enough separated finger confidence"}.`);
         });
         if (!warnings.length) {
             const li = document.createElement("li");
