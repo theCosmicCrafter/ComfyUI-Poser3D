@@ -147,6 +147,7 @@ def main():
             assert abs(estimate["joints"]["Head"]["normalized"][1] - 0.93) < 0.04, estimate["joints"]["Head"]
             assert estimate["joints"]["LeftHand"]["normalized"][0] < -0.12, estimate["joints"]["LeftHand"]
             assert estimate["joints"]["RightHand"]["normalized"][0] > 0.12, estimate["joints"]["RightHand"]
+        assert abs(result["apose"]["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.07, result["apose"]["joints"]["RightHand"]
 
         base = result["tpose"]["joints"]
         rotated = result["rotated_scaled"]["joints"]
