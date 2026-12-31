@@ -184,6 +184,41 @@ def main():
         page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 0", timeout=5000)
         assert page.locator("#autorig-mirror-edit-toggle").is_checked()
 
+        export_check = page.evaluate("""() => {
+            const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
+            const previewGroup = item.root.getObjectByName(`${item.name}_autorig_preview`);
+            const originalRender = renderer.render.bind(renderer);
+            let visibleDuringExport = null;
+            renderer.render = (renderScene, renderCamera) => {
+                visibleDuringExport = previewGroup.visible;
+                originalRender(renderScene, renderCamera);
+            };
+            renderForExport();
+            renderer.render = originalRender;
+            return { visibleDuringExport, visibleAfterExport: previewGroup.visible };
+        }""")
+        assert export_check["visibleDuringExport"] is False, export_check
+        assert export_check["visibleAfterExport"] is True, export_check
+
+        clay_before = page.evaluate("""() => {
+            window.Poser3DMaterials.setMode('clay', { silent: true });
+            const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
+            const preview = window.Poser3DAutoRigPreview.active();
+            const handle = preview.handles.get('RightHand');
+            const sourceMeshes = [];
+            item.root.traverse((object) => {
+                if (object.isMesh && !object.userData.poser3dAutoRigPreview) sourceMeshes.push(object);
+            });
+            return {
+                handleType: handle.material.type,
+                handleColor: handle.material.color.getHex(),
+                sourceType: sourceMeshes[0].material.type,
+                sourceColor: sourceMeshes[0].material.color.getHex()
+            };
+        }""")
+        assert clay_before["handleType"] == "MeshBasicMaterial", clay_before
+        assert clay_before["sourceType"] == "MeshStandardMaterial", clay_before
+
         start = result["right_hand_screen"]
         page.evaluate("() => window.Poser3DHistory.reset()")
         before_drag = page.evaluate("""() => ({
@@ -213,6 +248,19 @@ def main():
                     if (object.userData.poser3dAutoRigPreview && !object.userData.poser3dEnvironment) allFlagged = false;
                 });
                 return allFlagged;
+            })(),
+            materialColors: (() => {
+                const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
+                const preview = window.Poser3DAutoRigPreview.active();
+                let sourceMesh = null;
+                item.root.traverse((object) => {
+                    if (!sourceMesh && object.isMesh && !object.userData.poser3dAutoRigPreview) sourceMesh = object;
+                });
+                return {
+                    handleType: preview.handles.get('RightHand').material.type,
+                    handleColor: preview.handles.get('RightHand').material.color.getHex(),
+                    sourceColor: sourceMesh.material.color.getHex()
+                };
             })()
         })""")
 
@@ -228,6 +276,32 @@ def main():
         assert after_drag["history"]["batchDepth"] == 0, after_drag["history"]
         assert after_drag["meshPositions"] == result["original_mesh_positions"], "preview drag mutated source mesh geometry"
         assert after_drag["previewEnvironmentFlagged"] is True, "preview helpers must be excluded from control passes"
+        assert after_drag["materialColors"]["handleType"] == "MeshBasicMaterial", after_drag["materialColors"]
+        assert after_drag["materialColors"]["handleColor"] == clay_before["handleColor"], after_drag["materialColors"]
+        assert after_drag["materialColors"]["sourceColor"] == clay_before["sourceColor"], after_drag["materialColors"]
+
+        ground_check = page.evaluate("""() => {
+            const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
+            const preview = window.Poser3DAutoRigPreview.active();
+            const handle = preview.handles.get('RightHand');
+            handle.position.y = -0.45;
+            item.root.updateMatrixWorld(true);
+            const result = window.Poser3DStudioTools.groundObject(item, { markDirty: false, recordHistory: false, announce: false });
+            return { ok: result.ok, deltaY: result.deltaY, rootY: item.root.position.y };
+        }""")
+        assert ground_check["ok"] is True, ground_check
+        assert ground_check["deltaY"] < 0.001, ground_check
+
+        removal_check = page.evaluate("""() => {
+            const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
+            removeRegistryItem(item);
+            return {
+                previewActive: Boolean(window.Poser3DAutoRigPreview.active()),
+                panelHidden: document.getElementById('autorig-preview-panel')?.hidden === true
+            };
+        }""")
+        assert removal_check["previewActive"] is False, removal_check
+        assert removal_check["panelHidden"] is True, removal_check
 
         browser.close()
 
