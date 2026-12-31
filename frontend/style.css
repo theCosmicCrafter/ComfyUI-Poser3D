@@ -3641,6 +3641,8 @@ input[type="text"]::placeholder {
     bottom: 14px;
     z-index: 950;
     width: 250px;
+    max-height: calc(100vh - 28px);
+    overflow-y: auto;
     padding: 12px;
     border: 1px solid var(--border-color);
     border-radius: 10px;

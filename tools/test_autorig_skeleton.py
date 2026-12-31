@@ -282,6 +282,8 @@ def main():
                     assert fingered["parent"][slot] == expected_parent, fingered["parent"][slot]
         assert result["tpose"]["finger_status"]["Right"]["state"] == "mitten", result["tpose"]["finger_status"]
         assert any("mitten rig" in warning for warning in result["tpose"]["warnings"]), result["tpose"]["warnings"]
+        assert any("fewer than four separated fingers" in warning or "fingers appear fused" in warning for warning in result["tpose"]["warnings"]), result["tpose"]["warnings"]
+        assert not any("too_few_separated_finger_clusters" in warning for warning in result["tpose"]["warnings"]), result["tpose"]["warnings"]
 
         wide_tpose = result["wide_tpose"]
         assert wide_tpose["complete"] is True, wide_tpose
