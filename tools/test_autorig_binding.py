@@ -1,4 +1,6 @@
 import argparse
+import tempfile
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
@@ -10,7 +12,15 @@ def main():
     base_url = args.base_url.rstrip("/")
     errors = []
 
-    with sync_playwright() as p:
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+        obj_path = Path(tmp) / "autorig_restore_cube.obj"
+        obj_path.write_text("\n".join([
+            "o autorig_restore_cube",
+            "v -0.2 -0.2 -0.2", "v 0.2 -0.2 -0.2", "v 0.2 0.2 -0.2", "v -0.2 0.2 -0.2",
+            "v -0.2 -0.2 0.2", "v 0.2 -0.2 0.2", "v 0.2 0.2 0.2", "v -0.2 0.2 0.2",
+            "f 1 2 3 4", "f 5 8 7 6", "f 1 5 6 2", "f 2 6 7 3", "f 3 7 8 4", "f 5 1 4 8",
+            "",
+        ]), encoding="utf-8")
         browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
         page = browser.new_page(viewport={"width": 1100, "height": 800})
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
@@ -375,6 +385,79 @@ def main():
         assert integration["control"]["schema"] == "poser3d-control-pack/v1", integration
         assert integration["control"]["keypointObjects"] > 0, integration
         assert integration["control"]["openposeBytes"] > 100, integration
+
+
+        page.set_input_files("#model-upload", str(obj_path))
+        page.wait_for_function("sceneRegistry.some((item) => item.assetReport?.format === 'obj' && item.name.includes('autorig_restore_cube'))", timeout=15000)
+        workflow_reload = page.evaluate("""async () => {
+            const item = sceneRegistry.find((entry) => entry.assetReport?.format === 'obj' && entry.name.includes('autorig_restore_cube'));
+            const positions = {
+                Hips: [0, 0.9, 0], Spine: [0, 1.04, 0], Spine1: [0, 1.17, 0], Spine2: [0, 1.3, 0], Neck: [0, 1.43, 0], Head: [0, 1.56, 0],
+                LeftShoulder: [-0.14, 1.34, 0], LeftArm: [-0.24, 1.32, 0], LeftForeArm: [-0.43, 1.04, 0], LeftHand: [-0.56, 0.78, 0],
+                RightShoulder: [0.14, 1.34, 0], RightArm: [0.24, 1.32, 0], RightForeArm: [0.43, 1.04, 0], RightHand: [0.56, 0.78, 0],
+                LeftUpLeg: [-0.1, 0.82, 0], LeftLeg: [-0.11, 0.47, 0], LeftFoot: [-0.11, 0.12, 0.02], LeftToeBase: [-0.11, 0.04, 0.15],
+                RightUpLeg: [0.1, 0.82, 0], RightLeg: [0.11, 0.47, 0], RightFoot: [0.11, 0.12, 0.02], RightToeBase: [0.11, 0.04, 0.15]
+            };
+            const joints = {};
+            Object.entries(positions).forEach(([slot, position]) => { joints[slot] = { position, confidence: 1 }; });
+            const state = {
+                schema: 'poser3d-autorig-preview/v1',
+                joints,
+                normalization: { height: 1.7 },
+                orientation: { forwardSign: 1, mirrorX: false, yawSteps: 0 },
+                warnings: []
+            };
+            await window.Poser3DAutoRigBinding.generate(item, state);
+            const metadata = window.Poser3DSceneMetadata.build('binding-workflow-reload', { includePortableAssets: true });
+            const objectState = metadata.objects.find((entry) => entry.object_id === String(item.id));
+            const assetId = item.assetId;
+            const rows = [...document.querySelectorAll('#scene-list li')];
+            const row = rows.find((entry) => entry.textContent.includes('autorig_restore_cube'));
+            row?.querySelector('.scene-item-remove')?.click();
+            const originalBuild = window.Poser3DHumanoidRig.build;
+            let bonesAtFirstBuild = 0;
+            window.Poser3DHumanoidRig.build = function(root, boneMap) {
+                let count = 0;
+                root.traverse((object) => { if (object.isBone) count += 1; });
+                bonesAtFirstBuild = Math.max(bonesAtFirstBuild, count);
+                window.__autoRigWorkflowBonesAtFirstBuild = bonesAtFirstBuild;
+                return originalBuild.call(this, root, boneMap);
+            };
+            restoreSceneState(metadata);
+            window.__autoRigWorkflowBuildRestore = () => {
+                window.Poser3DHumanoidRig.build = originalBuild;
+            };
+            return { assetId, objectId: item.id, embedded: Boolean(metadata.assets?.[assetId]?.data_url), hadAutoRig: objectState?.auto_rig?.schema === 'poser3d-autorig/v1' };
+        }""")
+        assert workflow_reload["embedded"] is True, workflow_reload
+        assert workflow_reload["hadAutoRig"] is True, workflow_reload
+        page.wait_for_function("""(assetId) => {
+            const item = sceneRegistry.find((entry) => entry.assetId === assetId);
+            return item?.autoRig?.schema === 'poser3d-autorig/v1';
+        }""", arg=workflow_reload["assetId"], timeout=15000)
+        workflow_restored = page.evaluate("""(assetId) => {
+            window.__autoRigWorkflowBuildRestore?.();
+            const item = sceneRegistry.find((entry) => entry.assetId === assetId);
+            let skinned = 0;
+            let bones = 0;
+            item.root.traverse((object) => {
+                if (object.isSkinnedMesh) skinned += 1;
+                if (object.isBone) bones += 1;
+            });
+            return { skinned, bones, autoRig: Boolean(item.autoRig), error: window.__poser3dLastAutoRigRestoreError || null };
+        }""", arg=workflow_reload["assetId"])
+        assert workflow_restored["autoRig"] is True, workflow_restored
+        assert workflow_restored["skinned"] >= 1, workflow_restored
+        assert workflow_restored["bones"] >= 22, workflow_restored
+        workflow_build_count = page.evaluate("""(assetId) => {
+            const item = sceneRegistry.find((entry) => entry.assetId === assetId);
+            return {
+                status: item?.humanoidRig?.validation?.status || null,
+                bonesAtFirstBuild: window.__autoRigWorkflowBonesAtFirstBuild || 0
+            };
+        }""", arg=workflow_reload["assetId"])
+        assert workflow_build_count["status"] == "mixamo", {"workflow_build_count": workflow_build_count, "workflow_restored": workflow_restored}
+        assert workflow_build_count["bonesAtFirstBuild"] >= 22, {"workflow_build_count": workflow_build_count, "workflow_restored": workflow_restored}
 
         browser.close()
 
