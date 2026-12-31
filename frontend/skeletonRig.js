@@ -4642,6 +4642,10 @@
         getSelectedBoneNames: function () { return selectedBonesGroup.map(function (bone) { return bone.name; }); },
         getPoseMetadata: getPoseMetadata,
         applyPoseMetadata: applyPoseMetadata,
+        refreshControlPanel: function () {
+            updateBoneSelector();
+            updateSlidersFromBone();
+        },
         exportCurrentPoseJSON: exportCurrentPoseJSON,
         exportPoseLibraryJSON: exportPoseLibraryJSON,
         importPoseJSON: importPoseJSON,

@@ -867,6 +867,7 @@ function restoreSceneState(sceneData) {
     else controls.update();
     syncRenderCameraState();
     window.SkeletonRig?.updateFrame?.();
+    window.SkeletonRig?.refreshControlPanel?.();
     return true;
 }
 
