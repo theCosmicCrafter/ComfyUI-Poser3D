@@ -211,6 +211,9 @@ def main():
         assert abs(slanted_wide["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, slanted_wide["joints"]["RightHand"]
         assert abs(slanted_wide["joints"]["RightHand"]["position"][0] - 0.80) < 0.09, slanted_wide["joints"]["RightHand"]
         assert slanted_wide["joints"]["RightHand"]["confidence"] > 0.35, slanted_wide["joints"]["RightHand"]
+        assert abs(slanted_wide["joints"]["RightUpLeg"]["position"][0] - 0.096) < 0.025, slanted_wide["joints"]["RightUpLeg"]
+        assert abs(slanted_wide["joints"]["RightLeg"]["position"][0] - 0.173) < 0.04, slanted_wide["joints"]["RightLeg"]
+        assert abs(slanted_wide["joints"]["RightFoot"]["position"][0] - 0.25) < 0.04, slanted_wide["joints"]["RightFoot"]
 
         bent_legs = result["bent_legs_tpose"]
         assert abs(bent_legs["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, bent_legs["joints"]["RightHand"]

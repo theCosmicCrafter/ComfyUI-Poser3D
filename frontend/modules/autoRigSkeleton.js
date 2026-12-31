@@ -186,6 +186,11 @@
         const defaultLegX = orientedWidth * 0.105;
         const leftLegX = median(leftLower.map((point) => point.x), -defaultLegX);
         const rightLegX = median(rightLower.map((point) => point.x), defaultLegX);
+        const footLevel = inBand(0.0, 0.13);
+        const leftFootLevel = footLevel.filter((point) => point.x < 0);
+        const rightFootLevel = footLevel.filter((point) => point.x > 0);
+        const leftAnkleX = median(leftFootLevel.map((point) => point.x), leftLegX);
+        const rightAnkleX = median(rightFootLevel.map((point) => point.x), rightLegX);
         const legEvidence = Math.min(leftLower.length, rightLower.length) / Math.max(1, Math.max(leftLower.length, rightLower.length));
         const legCountScore = clamp01(Math.min(leftLower.length, rightLower.length) / 35);
         const legConfidence = clamp01(legEvidence * 0.55 + legCountScore * 0.45);
@@ -248,8 +253,8 @@
             };
         }
 
-        const leftFootInfo = sideFoot(leftLegX, rightLegX);
-        const rightFootInfo = sideFoot(rightLegX, leftLegX);
+        const leftFootInfo = sideFoot(leftAnkleX, rightAnkleX);
+        const rightFootInfo = sideFoot(rightAnkleX, leftAnkleX);
         const hipY = yAt(0.515);
         const ankleY = yAt(0.065);
         const kneeY = yAt(0.285);
@@ -328,6 +333,10 @@
         const leftArm = armChain("Left", -1);
         const rightArm = armChain("Right", 1);
         const spineZ = zCenter;
+        const leftHipX = -orientedHeight * 0.055;
+        const rightHipX = orientedHeight * 0.055;
+        const leftKneeX = (leftHipX + leftAnkleX) * 0.5;
+        const rightKneeX = (rightHipX + rightAnkleX) * 0.5;
         const jointPositions = {
             Hips: new THREE.Vector3(0, hipY, spineZ),
             Spine: new THREE.Vector3(0, yAt(0.595), spineZ),
@@ -335,14 +344,14 @@
             Spine2: new THREE.Vector3(0, yAt(0.765), spineZ),
             Neck: new THREE.Vector3(0, yAt(0.86), spineZ),
             Head: new THREE.Vector3(0, yAt(0.93), spineZ),
-            LeftUpLeg: new THREE.Vector3(leftLegX, hipY, spineZ),
-            LeftLeg: new THREE.Vector3(leftLegX, kneeY, spineZ),
-            LeftFoot: new THREE.Vector3(leftLegX, ankleY, leftFootInfo.z),
-            LeftToeBase: new THREE.Vector3(leftLegX, toeY, leftFootInfo.front),
-            RightUpLeg: new THREE.Vector3(rightLegX, hipY, spineZ),
-            RightLeg: new THREE.Vector3(rightLegX, kneeY, spineZ),
-            RightFoot: new THREE.Vector3(rightLegX, ankleY, rightFootInfo.z),
-            RightToeBase: new THREE.Vector3(rightLegX, toeY, rightFootInfo.front)
+            LeftUpLeg: new THREE.Vector3(leftHipX, hipY, spineZ),
+            LeftLeg: new THREE.Vector3(leftKneeX, kneeY, spineZ),
+            LeftFoot: new THREE.Vector3(leftAnkleX, ankleY, leftFootInfo.z),
+            LeftToeBase: new THREE.Vector3(leftAnkleX, toeY, leftFootInfo.front),
+            RightUpLeg: new THREE.Vector3(rightHipX, hipY, spineZ),
+            RightLeg: new THREE.Vector3(rightKneeX, kneeY, spineZ),
+            RightFoot: new THREE.Vector3(rightAnkleX, ankleY, rightFootInfo.z),
+            RightToeBase: new THREE.Vector3(rightAnkleX, toeY, rightFootInfo.front)
         };
         Object.assign(jointPositions, leftArm.slots, rightArm.slots);
 
