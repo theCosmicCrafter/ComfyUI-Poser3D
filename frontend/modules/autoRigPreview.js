@@ -212,6 +212,10 @@
         return current;
     }
 
+    function setExportHidden(hidden) {
+        if (current?.group) current.group.visible = !hidden;
+    }
+
     function serializedState() {
         if (!current) return null;
         const joints = {};
@@ -328,6 +332,7 @@
         start,
         stop,
         active,
+        setExportHidden,
         state: serializedState
     };
 })();
