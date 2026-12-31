@@ -32,9 +32,9 @@ def main():
 
         result = page.evaluate("""() => {
             const out = {};
-            function addCylinder(root, name, radius, height, position) {
+            function addCylinder(root, name, radius, height, position, heightSegments = 8) {
                 const mesh = new THREE.Mesh(
-                    new THREE.CylinderGeometry(radius, radius, height, 12, 8),
+                    new THREE.CylinderGeometry(radius, radius, height, 12, heightSegments),
                     new THREE.MeshStandardMaterial()
                 );
                 mesh.name = name;
@@ -53,13 +53,13 @@ def main():
                 root.add(mesh);
                 return mesh;
             }
-            function addLimb(root, name, radius, start, end) {
+            function addLimb(root, name, radius, start, end, heightSegments = 8) {
                 const a = new THREE.Vector3().fromArray(start);
                 const b = new THREE.Vector3().fromArray(end);
                 const direction = b.clone().sub(a);
                 const length = direction.length();
                 const mesh = new THREE.Mesh(
-                    new THREE.CylinderGeometry(radius, radius, length, 12, 8),
+                    new THREE.CylinderGeometry(radius, radius, length, 12, heightSegments),
                     new THREE.MeshStandardMaterial()
                 );
                 mesh.name = name;
@@ -68,28 +68,28 @@ def main():
                 root.add(mesh);
                 return mesh;
             }
-            function makeHumanoid(pose = 'T', omit = [], legSpread = 1) {
+            function makeHumanoid(pose = 'T', omit = [], legSpread = 1, meshSegments = 8) {
                 const root = new THREE.Group();
                 root.name = `synthetic-${pose}-humanoid`;
                 if (!omit.includes('torso')) {
-                    addCylinder(root, 'torso', 0.17, 0.72, [0, 1.12, 0]);
+                    addCylinder(root, 'torso', 0.17, 0.72, [0, 1.12, 0], meshSegments);
                     addSphere(root, 'pelvis', 0.16, [0, 0.80, 0], [1.15, 0.75, 0.85]);
-                    addCylinder(root, 'neck', 0.045, 0.14, [0, 1.48, 0]);
+                    addCylinder(root, 'neck', 0.045, 0.14, [0, 1.48, 0], meshSegments);
                     addSphere(root, 'head', 0.12, [0, 1.64, 0.01], [0.9, 1.08, 0.92]);
                 }
                 [-1, 1].forEach((sign) => {
                     const side = sign < 0 ? 'left' : 'right';
                     if (!omit.includes(`${side}_arm`)) {
                         if (pose === 'T') {
-                            addLimb(root, `arm_${side}`, 0.042, [sign * 0.18, 1.35, 0], [sign * 0.76, 1.35, 0]);
+                            addLimb(root, `arm_${side}`, 0.042, [sign * 0.18, 1.35, 0], [sign * 0.76, 1.35, 0], meshSegments);
                             addSphere(root, `hand_${side}`, 0.052, [sign * 0.80, 1.35, 0], [0.8, 1.1, 0.8]);
                         } else {
-                            addLimb(root, `arm_${side}`, 0.042, [sign * 0.20, 1.34, 0], [sign * 0.55, 0.73, 0]);
+                            addLimb(root, `arm_${side}`, 0.042, [sign * 0.20, 1.34, 0], [sign * 0.55, 0.73, 0], meshSegments);
                             addSphere(root, `hand_${side}`, 0.052, [sign * 0.56, 0.70, 0], [0.8, 1.1, 0.8]);
                         }
                     }
                     if (!omit.includes(`${side}_leg`)) {
-                        addCylinder(root, `leg_${side}`, 0.064, 0.72, [sign * 0.105 * legSpread, 0.39, 0]);
+                        addCylinder(root, `leg_${side}`, 0.064, 0.72, [sign * 0.105 * legSpread, 0.39, 0], meshSegments);
                         addSphere(root, `foot_${side}`, 0.07, [sign * 0.105 * legSpread, 0.04, 0.055], [0.9, 0.35, 1.65]);
                     }
                 });
@@ -101,6 +101,7 @@ def main():
             out.tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T'));
             out.apose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A'));
             out.wide_tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', [], 2.4));
+            out.lowpoly_tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', [], 1, 1));
             const rotated = makeHumanoid('T');
             rotated.rotation.y = Math.PI / 4;
             rotated.scale.setScalar(1.35);
@@ -157,6 +158,11 @@ def main():
         assert wide_tpose["complete"] is True, wide_tpose
         assert abs(wide_tpose["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, wide_tpose["joints"]["RightHand"]
         assert wide_tpose["joints"]["RightHand"]["normalized"][0] > 0.3, wide_tpose["joints"]["RightHand"]
+
+        lowpoly_tpose = result["lowpoly_tpose"]
+        assert lowpoly_tpose["complete"] is True, lowpoly_tpose
+        assert abs(lowpoly_tpose["joints"]["RightUpLeg"]["position"][0] - 0.105) < 0.04, lowpoly_tpose["joints"]["RightUpLeg"]
+        assert abs(lowpoly_tpose["joints"]["LeftUpLeg"]["position"][0] + 0.105) < 0.04, lowpoly_tpose["joints"]["LeftUpLeg"]
 
         base = result["tpose"]["joints"]
         rotated = result["rotated_scaled"]["joints"]
