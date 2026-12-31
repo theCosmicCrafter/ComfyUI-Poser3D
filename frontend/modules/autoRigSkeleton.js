@@ -154,7 +154,7 @@
             return points.filter((point) => point.y >= low && point.y <= high);
         }
 
-        const lower = inBand(0.08, 0.46);
+        const lower = inBand(0.05, 0.28);
         const leftLower = lower.filter((point) => point.x < -orientedWidth * 0.018);
         const rightLower = lower.filter((point) => point.x > orientedWidth * 0.018);
         const defaultLegX = orientedWidth * 0.105;
@@ -163,12 +163,39 @@
         const legEvidence = Math.min(leftLower.length, rightLower.length) / Math.max(1, Math.max(leftLower.length, rightLower.length));
         const legCountScore = clamp01(Math.min(leftLower.length, rightLower.length) / 35);
         const legConfidence = clamp01(legEvidence * 0.55 + legCountScore * 0.45);
+        const legColumnBinWidth = Math.max(orientedHeight * 0.022, 1e-6);
+        const legColumnKey = (x) => Math.round(x / legColumnBinWidth);
+
+        function legColumnMask(sign) {
+            const rowsByBin = new Map();
+            const lowCutoff = yAt(0.55);
+            points.forEach((point) => {
+                if (point.y > lowCutoff || Math.sign(point.x || sign) !== sign) return;
+                const key = legColumnKey(point.x);
+                if (!rowsByBin.has(key)) rowsByBin.set(key, new Set());
+                rowsByBin.get(key).add(Math.floor(((point.y - minY) / orientedHeight) * 28));
+            });
+            const mask = new Set();
+            rowsByBin.forEach((rows, key) => {
+                if (rows.size < 5) return;
+                mask.add(key - 1);
+                mask.add(key);
+                mask.add(key + 1);
+            });
+            return mask;
+        }
+
+        const leftLegColumnMask = legColumnMask(-1);
+        const rightLegColumnMask = legColumnMask(1);
 
         function sideFoot(sign, legX) {
             const footBand = inBand(0.0, 0.13).filter((point) => Math.sign(point.x - legX) === sign || Math.abs(point.x - legX) < orientedWidth * 0.06);
+            let forward = Math.max(...footBand.map((point) => point.z), zCenter);
+            if (forward - zCenter < orientedDepth * 0.025) forward = zCenter + orientedDepth * 0.18;
+            const toeOffset = forward - zCenter;
             return {
-                z: median(footBand.map((point) => point.z), zCenter),
-                front: median(footBand.map((point) => point.z), zCenter) + orientedDepth * 0.12
+                z: zCenter + toeOffset * 0.25,
+                front: zCenter + toeOffset * 0.82
             };
         }
 
@@ -195,9 +222,11 @@
         function armChain(sideName, sign) {
             const upperLow = yAt(0.30);
             const upperHigh = yAt(0.86);
+            const legColumns = sign < 0 ? leftLegColumnMask : rightLegColumnMask;
             const lateral = points.filter((point) =>
                 point.y >= upperLow && point.y <= upperHigh &&
-                sign * point.x > torsoHalfWidth * 1.12
+                sign * point.x > torsoHalfWidth * 1.12 &&
+                !legColumns.has(legColumnKey(point.x))
             );
             const count = lateral.length;
             const xs = lateral.map((point) => point.x);
