@@ -37,7 +37,11 @@
             const joint = joints[slot];
             const start = joint?.position;
             if (!start) return null;
-            const preferred = PREFERRED_CHILD[slot];
+            let preferred = PREFERRED_CHILD[slot];
+            if (!preferred && /^(Left|Right)Hand$/.test(slot)) {
+                preferred = [`${slot}Middle1`, `${slot}Index1`, `${slot}Ring1`, `${slot}Pinky1`, `${slot}Thumb1`]
+                    .find((candidate) => joints[candidate]);
+            }
             const childSlot = (children[slot] || []).includes(preferred) ? preferred : (children[slot] || [])[0];
             let end = childSlot && joints[childSlot] ? joints[childSlot].position.slice() : null;
             if (!end) {
@@ -91,6 +95,8 @@
             job.meshes.forEach((mesh) => {
                 transfers.push(mesh.positions.buffer);
                 if (mesh.indices) transfers.push(mesh.indices.buffer);
+                if (mesh.existingSkinIndices) transfers.push(mesh.existingSkinIndices.buffer);
+                if (mesh.existingSkinWeights) transfers.push(mesh.existingSkinWeights.buffer);
             });
             worker.onmessage = (event) => {
                 if (settled) return;
@@ -137,7 +143,13 @@
                 byte_offset: byteOffset,
                 byte_length: byteLength,
                 rigid: mesh.rigid === true,
-                geometry_hash: mesh.geometry_hash || null
+                geometry_hash: mesh.geometry_hash || null,
+                contralateral_vertex_count: mesh.contralateralVertexCount || 0,
+                regional_vertex_count: mesh.regionalVertexCount || 0,
+                appendage_vertex_count: mesh.appendageVertexCount || 0,
+                face_vertex_count: mesh.faceVertexCount || 0,
+                targeted: mesh.targeted === true || undefined,
+                updated_vertex_count: mesh.updatedVertexCount || 0
             });
             for (let vertex = 0; vertex < mesh.vertexCount; vertex += 1) {
                 for (let influence = 0; influence < 4; influence += 1) {
@@ -201,6 +213,7 @@
             const vertexCount = Number(meshInfo.vertex_count) || 0;
             const skinIndices = new Uint8Array(vertexCount * 4);
             const skinWeights = new Float32Array(vertexCount * 4);
+            const rawSkinWeights = new Float32Array(vertexCount * 4);
             const base = Number(meshInfo.byte_offset) || 0;
             for (let vertex = 0; vertex < vertexCount; vertex += 1) {
                 let total = 0;
@@ -215,6 +228,7 @@
                 if (total <= 1e-8) row[0].weight = 1;
                 row.forEach((entry, influence) => {
                     skinIndices[vertex * 4 + influence] = entry.boneIndex;
+                    rawSkinWeights[vertex * 4 + influence] = entry.weight;
                     skinWeights[vertex * 4 + influence] = total > 1e-8 ? entry.weight / total : entry.weight;
                 });
             }
@@ -222,7 +236,8 @@
                 key: meshInfo.key,
                 vertexCount,
                 skinIndices,
-                skinWeights
+                skinWeights,
+                rawSkinWeights
             };
         });
         return { meshes, boneSlots: (encoded.bone_slots || []).slice() };
