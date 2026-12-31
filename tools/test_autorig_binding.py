@@ -422,6 +422,29 @@ def main():
         assert integration["anatomical"]["clamped"] is True, integration
         assert integration["autopose"] == {"supported": True, "measured": True}, integration
 
+        multi_entry_redo = page.evaluate("""() => {
+            const item = window.__autoRigBindingItem;
+            const bone = item.root.getObjectByName('RightArm');
+            const rootX = item.root.position.x;
+            window.Poser3DHistory.reset();
+            bone.rotation.x = 0.2;
+            window.Poser3DHistory.commit();
+            bone.rotation.x = 0;
+            item.root.position.x = rootX + 0.1;
+            window.Poser3DHistory.commit();
+            window.Poser3DHistory.undo();
+            const undone = { boneX: bone.rotation.x, rootX: item.root.position.x };
+            window.Poser3DHistory.redo();
+            const redone = { boneX: bone.rotation.x, rootX: item.root.position.x };
+            item.root.position.x = rootX;
+            item.humanoidRig.applyRestPose?.();
+            window.Poser3DHistory.reset();
+            return { undone, redone, expectedRootX: rootX };
+        }""")
+        assert abs(multi_entry_redo["undone"]["boneX"] - 0.2) < 1e-6, multi_entry_redo
+        assert abs(multi_entry_redo["redone"]["boneX"]) < 1e-6, multi_entry_redo
+        assert abs(multi_entry_redo["redone"]["rootX"] - (multi_entry_redo["expectedRootX"] + 0.1)) < 1e-6, multi_entry_redo
+
 
         page.set_input_files("#model-upload", str(obj_path))
         page.wait_for_function("sceneRegistry.some((item) => item.assetReport?.format === 'obj' && item.name.includes('autorig_restore_cube'))", timeout=15000)
