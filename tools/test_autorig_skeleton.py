@@ -102,6 +102,11 @@ def main():
             out.apose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A'));
             out.wide_tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', [], 2.4));
             out.lowpoly_tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', [], 1, 1));
+            const staggered = makeHumanoid('T');
+            staggered.getObjectByName('foot_left').position.z = 0.16;
+            staggered.getObjectByName('foot_right').position.z = -0.02;
+            staggered.updateMatrixWorld(true);
+            out.staggered_feet = window.Poser3DAutoRigSkeleton.estimate(staggered);
             const rotated = makeHumanoid('T');
             rotated.rotation.y = Math.PI / 4;
             rotated.scale.setScalar(1.35);
@@ -163,6 +168,10 @@ def main():
         assert lowpoly_tpose["complete"] is True, lowpoly_tpose
         assert abs(lowpoly_tpose["joints"]["RightUpLeg"]["position"][0] - 0.105) < 0.04, lowpoly_tpose["joints"]["RightUpLeg"]
         assert abs(lowpoly_tpose["joints"]["LeftUpLeg"]["position"][0] + 0.105) < 0.04, lowpoly_tpose["joints"]["LeftUpLeg"]
+
+        staggered = result["staggered_feet"]
+        assert -0.03 < staggered["joints"]["RightToeBase"]["position"][2] < 0.075, staggered["joints"]["RightToeBase"]
+        assert staggered["joints"]["LeftToeBase"]["position"][2] > 0.16, staggered["joints"]["LeftToeBase"]
 
         base = result["tpose"]["joints"]
         rotated = result["rotated_scaled"]["joints"]
