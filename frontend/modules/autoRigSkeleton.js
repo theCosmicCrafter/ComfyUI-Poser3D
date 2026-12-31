@@ -302,6 +302,7 @@
             const elbow = new THREE.Vector3().lerpVectors(rootPosition, wrist, 0.52);
             elbow.x += sign * orientedWidth * 0.012;
             let confidence = clamp01(count / 42);
+            if (!distalUsed) confidence = Math.min(confidence, 0.25);
             if (distalUsed && overlapRatio > 0.25) confidence = Math.min(confidence, 0.30);
             return {
                 confidence,
