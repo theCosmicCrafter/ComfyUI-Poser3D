@@ -45,6 +45,9 @@ def main():
                 object: item.root.position.toArray()
             };
         }""")
+        page.evaluate("""() => {
+            document.getElementById('plan-view-toggle')?.closest('details')?.setAttribute('open', '');
+        }""")
         page.click("#plan-view-toggle")
         page.wait_for_timeout(250)
         plan = page.evaluate("""() => {

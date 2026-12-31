@@ -168,7 +168,6 @@ function applyHistoryState(state, direction = null) {
 
     const finish = (completed) => {
         if (token !== historyRestoreToken) return;
-        historyApplying = false;
         if (completed) {
             historyCurrent = next;
         } else {
@@ -189,6 +188,7 @@ function applyHistoryState(state, direction = null) {
         }
         updateHistoryButtons();
         markSceneDirty();
+        historyApplying = false;
     };
 
     const attempt = () => {
@@ -258,6 +258,7 @@ window.Poser3DHistory = {
         entries: historyPast.length,
         redoEntries: historyFuture.length,
         batchDepth: historyBatchDepth,
+        applying: historyApplying,
         containsPortableAssetData: historyContainsAssetData(historyCurrent) || historyPast.some(historyContainsAssetData) || historyFuture.some(historyContainsAssetData)
     })
 };

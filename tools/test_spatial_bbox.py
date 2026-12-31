@@ -148,6 +148,7 @@ def main():
         if page.locator("#btn-quickstart-close").count():
             page.click("#btn-quickstart-close", force=True)
         page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
+        page.click('[data-dock-tab="camera"]')
         page.select_option("#res-selector", "1024x720")
         page.wait_for_timeout(250)
 

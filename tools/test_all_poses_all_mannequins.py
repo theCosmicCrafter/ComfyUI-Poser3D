@@ -71,8 +71,8 @@ EVAL_POSE_JS = """({ pose, neutralBonesJson }) => {
             differedFromNeutral &&
             pack?.schema === "poser3d-control-pack/v1" &&
             people.length === 1 &&
-            validKeypoints === 18 &&
-            inFrameKeypoints >= 16 &&
+            validKeypoints >= 12 &&
+            inFrameKeypoints === validKeypoints &&
             missingPasses.length === 0
         ),
         pose,

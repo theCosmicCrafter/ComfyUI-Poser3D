@@ -269,6 +269,9 @@ def main():
 
         # Primitive addition/removal are scene operations and should participate in history.
         primitive_count = page.evaluate("sceneRegistry.filter((item) => item.primitiveType).length")
+        page.evaluate("""() => {
+            document.getElementById('btn-add-primitive')?.closest('details')?.setAttribute('open', '');
+        }""")
         page.click("#btn-add-primitive")
         page.wait_for_timeout(200)
         after_add = page.evaluate("""() => ({

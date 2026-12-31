@@ -149,12 +149,16 @@ def main():
             page.click("#btn-quickstart-close", force=True)
         page.wait_for_function("builtInCharacters().length >= 1 && builtInCharacters()[0].humanoidRig", timeout=15000)
         page.evaluate(PROBE_HELPER + "\n0;")
+        page.evaluate("""() => {
+            document.getElementById('autopose-section')?.closest('details')?.setAttribute('open', '');
+        }""")
 
         section = page.locator("#autopose-section")
         assert section.is_visible(), "autopose section should be visible for the humanoid mannequin"
         initial_status = page.locator("#autopose-balance-status").inner_text()
         assert initial_status in {"Balanced", "Off balance", "Balance --"}, initial_status
 
+        page.evaluate("() => setActiveItem(builtInCharacters()[0])")
         measurement = page.evaluate("""() => {
             const item = builtInCharacters()[0];
             const measured = window.Poser3DAutoposeLite.measure(item);
@@ -174,7 +178,8 @@ def main():
         assert all(abs(v) < 3 for v in measurement["com"]), measurement
 
         page.check("#autopose-overlay-toggle")
-        page.wait_for_timeout(80)
+        page.wait_for_function("window.Poser3DAutoposeLite.settings.showOverlay === true", timeout=5000)
+        page.evaluate("() => window.Poser3DAutoposeLite.refresh()")
         overlay = page.evaluate("""() => {
             const group = window.Poser3DAutoposeLite.getOverlayGroup();
             return {

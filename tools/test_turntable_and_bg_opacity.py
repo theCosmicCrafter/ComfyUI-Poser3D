@@ -37,6 +37,7 @@ def main():
         page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
 
         # 1. 1248x832 resolution preset
+        page.click('[data-dock-tab="camera"]')
         page.select_option("#res-selector", "1248x832")
         dims = page.evaluate("() => ({ w: targetWidth, h: targetHeight })")
         assert dims == {"w": 1248, "h": 832}, dims

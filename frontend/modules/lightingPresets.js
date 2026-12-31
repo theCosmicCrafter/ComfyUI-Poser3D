@@ -87,7 +87,7 @@
         }
     };
 
-    let activePresetId = "studio_3point";
+    let activePresetId = null;
 
     function getScene() {
         return typeof scene !== "undefined" && scene ? scene : null;
