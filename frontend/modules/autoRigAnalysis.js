@@ -373,10 +373,10 @@
         const depth = Math.max(1e-8, metrics.bounds.maxZ - metrics.bounds.minZ);
         const horizontal = Math.max(width, depth);
         const verticalRatio = height / horizontal;
-        const ratioScore = clamp01((verticalRatio - 1.1) / 1.3);
         const scaleScore = height >= 0.7 && height <= 2.8 ? 1 : (height >= 0.25 && height <= 4.5 ? 0.45 : 0.1);
         const profile = profileWidths(metrics.samplePoints, metrics.bounds);
         const uprightCoreRatio = coreVerticalRatio(profile, height);
+        const ratioScore = clamp01((uprightCoreRatio - 1.1) / 1.3);
         const orientationScore = clamp01((uprightCoreRatio - 1.1) / 1.1);
         const symmetry = symmetryScore(metrics.samplePoints, metrics.bounds);
         const floorScore = floorContactScore(metrics.samplePoints, metrics.bounds);
@@ -446,7 +446,7 @@
             } else if (radiallySymmetricProp) {
                 rigState = "static_prop";
                 reasons.push("Most horizontal cross-sections are nearly circular, which indicates a radially symmetric prop rather than a humanoid with separated left/right limbs.");
-            } else if (scores.confidence >= 0.68 && scores.orientationScore >= 0.50) {
+            } else if (scores.confidence >= 0.75 && scores.orientationScore >= 0.50) {
                 rigState = "unrigged_humanoid_candidate";
                 reasons.push("The mesh is a candidate for the planned humanoid skeleton-estimation pass.");
             } else {

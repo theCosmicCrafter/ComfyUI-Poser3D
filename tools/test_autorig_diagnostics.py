@@ -75,6 +75,21 @@ def main():
                 root.add(mesh);
                 return mesh;
             }
+            function addLimb(root, name, radius, start, end) {
+                const a = new THREE.Vector3().fromArray(start);
+                const b = new THREE.Vector3().fromArray(end);
+                const direction = b.clone().sub(a);
+                const length = direction.length();
+                const mesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(radius, radius, length, 12, 1),
+                    new THREE.MeshStandardMaterial()
+                );
+                mesh.name = name;
+                mesh.position.copy(a).add(b).multiplyScalar(0.5);
+                mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+                root.add(mesh);
+                return mesh;
+            }
             function makeHumanoid(options = {}) {
                 const root = new THREE.Group();
                 root.name = 'synthetic-unrigged-humanoid';
@@ -83,8 +98,13 @@ def main():
                 addCylinder(root, 'neck', 0.045, 0.14, [0, 1.48, 0]);
                 addSphere(root, 'head', 0.12, [0, 1.64, 0.01], [0.9, 1.08, 0.92]);
                 [-1, 1].forEach((sign) => {
-                    addCylinder(root, `arm_${sign}`, 0.042, 0.66, [sign * (options.armX ?? 0.29), 1.05, 0]);
-                    addSphere(root, `hand_${sign}`, 0.052, [sign * (options.armX ?? 0.29), 0.69, 0], [0.8, 1.1, 0.8]);
+                    if (options.wideA) {
+                        addLimb(root, `arm_${sign}`, 0.042, [sign * 0.20, 1.34, 0], [sign * 0.55, 0.73, 0]);
+                        addSphere(root, `hand_${sign}`, 0.052, [sign * 0.56, 0.70, 0], [0.8, 1.1, 0.8]);
+                    } else {
+                        addCylinder(root, `arm_${sign}`, 0.042, 0.66, [sign * (options.armX ?? 0.29), 1.05, 0]);
+                        addSphere(root, `hand_${sign}`, 0.052, [sign * (options.armX ?? 0.29), 0.69, 0], [0.8, 1.1, 0.8]);
+                    }
                     addCylinder(root, `leg_${sign}`, 0.064, 0.72, [sign * 0.105, 0.39, 0]);
                     addSphere(root, `foot_${sign}`, 0.07, [sign * 0.105, 0.04, 0.055], [0.9, 0.35, 1.65]);
                 });
@@ -96,7 +116,7 @@ def main():
             const humanoid = makeHumanoid();
             out.humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(humanoid);
             out.diagonal_humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(makeHumanoid({ yaw: Math.PI / 4 }));
-            out.wide_arm_humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(makeHumanoid({ armX: 0.55 }));
+            out.wide_arm_humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(makeHumanoid({ wideA: true }));
             const cubeRoot = new THREE.Group();
             cubeRoot.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
             cubeRoot.updateMatrixWorld(true);
@@ -119,7 +139,7 @@ def main():
         )
 
         catalog_results = page.evaluate("""async () => {
-            const ids = ['08_drinks/drink_cola', '11_industrial/barrel_yellow', '01_seating/chair_jonas'];
+            const ids = ['08_drinks/drink_cola', '11_industrial/barrel_yellow', '01_seating/chair_jonas', '04_storage/locker_small', '04_storage/locker_tall'];
             const output = [];
             for (const id of ids) {
                 const item = await window.Poser3DSceneObjects.spawn(id, { markDirty: false });
