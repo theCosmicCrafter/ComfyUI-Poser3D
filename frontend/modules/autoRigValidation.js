@@ -15,11 +15,26 @@
             over_influence_count: 0,
             unweighted_count: 0,
             nan_count: 0,
-            max_influences: 0
+            max_influences: 0,
+            max_bind_error: 0
         };
         if (!weights || !indices || weights.itemSize < 4 || indices.itemSize < 4) {
             report.unweighted_count = vertexCount;
             return report;
+        }
+        const positions = mesh.geometry.getAttribute("position");
+        if (positions?.array && mesh.skeleton) {
+            mesh.skeleton.update?.();
+            const skinned = new THREE.Vector3();
+            const stride = Math.max(1, Math.floor(vertexCount / 256));
+            for (let vertex = 0; vertex < vertexCount; vertex += stride) {
+                mesh.boneTransform(vertex, skinned);
+                const base = vertex * positions.itemSize;
+                const dx = skinned.x - positions.array[base];
+                const dy = skinned.y - positions.array[base + 1];
+                const dz = skinned.z - positions.array[base + 2];
+                report.max_bind_error = Math.max(report.max_bind_error, Math.sqrt(dx * dx + dy * dy + dz * dz));
+            }
         }
         for (let vertex = 0; vertex < vertexCount; vertex += 1) {
             let total = 0;
@@ -149,8 +164,9 @@
             sum.nan_count += report.nan_count;
             sum.max_weight_error = Math.max(sum.max_weight_error, report.max_weight_error);
             sum.max_influences = Math.max(sum.max_influences, report.max_influences);
+            sum.max_bind_error = Math.max(sum.max_bind_error, report.max_bind_error);
             return sum;
-        }, { vertex_count: 0, unweighted_count: 0, nan_count: 0, max_weight_error: 0, max_influences: 0 });
+        }, { vertex_count: 0, unweighted_count: 0, nan_count: 0, max_weight_error: 0, max_influences: 0, max_bind_error: 0 });
 
         const probeSlots = [
             "LeftArm", "LeftForeArm", "LeftHand",
@@ -170,6 +186,7 @@
         if (totals.nan_count) issues.push("nan_skin_weights");
         if (totals.max_influences > 4) issues.push("too_many_influences");
         if (totals.max_weight_error > 0.002) issues.push("weight_rows_not_normalized");
+        if (totals.max_bind_error > 0.002) issues.push("bind_pose_mesh_displacement");
         probes.forEach((probe) => {
             if (!probe.moved) issues.push(`probe_no_motion_${probe.slot}`);
         });
