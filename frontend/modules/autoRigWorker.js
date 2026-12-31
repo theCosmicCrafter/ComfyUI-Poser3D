@@ -207,7 +207,8 @@
         const dense = new Float32Array(vertexCount * boneCount);
         for (let vertex = 0; vertex < vertexCount; vertex += 1) {
             for (let influence = 0; influence < 4; influence += 1) {
-                dense[vertex * boneCount + skinIndices[vertex * 4 + influence]] = skinWeights[vertex * 4 + influence];
+                const weight = skinWeights[vertex * 4 + influence];
+                if (weight > 0) dense[vertex * boneCount + skinIndices[vertex * 4 + influence]] = weight;
             }
         }
         const smooth = new Float32Array(vertexCount * boneCount);
