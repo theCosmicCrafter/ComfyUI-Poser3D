@@ -141,6 +141,15 @@ def main():
             });
             bent.updateMatrixWorld(true);
             out.bent_inward_apose = window.Poser3DAutoRigSkeleton.estimate(bent);
+            const bentDown = makeHumanoid('T', ['left_arm', 'right_arm']);
+            [-1, 1].forEach((sign) => {
+                const side = sign < 0 ? 'left' : 'right';
+                addLimb(bentDown, `upper_bent_down_arm_${side}`, 0.042, [sign * 0.20, 1.34, 0], [sign * 0.70, 1.34, 0], 8);
+                addLimb(bentDown, `lower_bent_down_arm_${side}`, 0.038, [sign * 0.70, 1.34, 0], [sign * 0.68, 0.76, 0], 8);
+                addSphere(bentDown, `bent_down_hand_${side}`, 0.052, [sign * 0.68, 0.72, 0], [0.8, 1.1, 0.8]);
+            });
+            bentDown.updateMatrixWorld(true);
+            out.bent_down_arms = window.Poser3DAutoRigSkeleton.estimate(bentDown);
             const rotated = makeHumanoid('T');
             rotated.rotation.y = Math.PI / 4;
             rotated.scale.setScalar(1.35);
@@ -228,6 +237,11 @@ def main():
         bent = result["bent_inward_apose"]
         assert abs(bent["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent["joints"]["RightHand"]
         assert abs(bent["joints"]["RightHand"]["position"][0] - 0.32) < 0.09, bent["joints"]["RightHand"]
+
+        bent_down = result["bent_down_arms"]
+        assert abs(bent_down["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent_down["joints"]["RightHand"]
+        assert abs(bent_down["joints"]["RightHand"]["position"][0] - 0.68) < 0.09, bent_down["joints"]["RightHand"]
+        assert bent_down["joints"]["RightHand"]["confidence"] > 0.35, bent_down["joints"]["RightHand"]
 
         assert wide_apose["joints"]["RightHand"]["confidence"] <= 0.301, wide_apose["joints"]["RightHand"]
         assert wide_apose["complete"] is False, wide_apose

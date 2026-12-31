@@ -264,7 +264,9 @@
             const from = 0.64 + bin * 0.025;
             const band = inBand(from, from + 0.025);
             if (band.length < 5) continue;
-            const xs = band.map((point) => point.x);
+            const central = band.filter((point) => Math.abs(point.x) < orientedHeight * 0.13);
+            const widthPoints = central.length >= 5 ? central : band;
+            const xs = widthPoints.map((point) => point.x);
             upperWidths.push(Math.max(...xs) - Math.min(...xs));
         }
         upperWidths.sort((a, b) => a - b);
@@ -296,10 +298,29 @@
                 ? lateral.filter((point) => point.y > armRootY - orientedHeight * 0.16)
                 : lateral;
             const distances = rankingPool.map(distanceFromRoot);
-            const maximumDistance = distances.length ? Math.max(...distances) : 0;
+            let maximumDistance = distances.length ? Math.max(...distances) : 0;
             const distalTolerance = orientedHeight * 0.045;
+            let usedLowContinuation = false;
+            let ambiguousLowEvidence = false;
+            if (horizontalArm && rankingPool.length) {
+                const upperOuterX = Math.max(...rankingPool.map((point) => sign * point.x));
+                const lowContinuation = lateral.filter((point) =>
+                    point.y <= armRootY - orientedHeight * 0.16 &&
+                    sign * point.x > upperOuterX - orientedHeight * 0.09
+                );
+                const lowDistances = lowContinuation.map(distanceFromRoot);
+                const lowMaximumDistance = lowDistances.length ? Math.max(...lowDistances) : 0;
+                if (lowContinuation.length >= 3 && lowMaximumDistance > maximumDistance + orientedHeight * 0.025) {
+                    maximumDistance = lowMaximumDistance;
+                    usedLowContinuation = true;
+                } else {
+                    ambiguousLowEvidence = lowContinuation.some((point) =>
+                        distanceFromRoot(point) > maximumDistance + orientedHeight * 0.025
+                    );
+                }
+            }
             const distalAll = allLateral.filter((point) =>
-                (!horizontalArm || point.y > armRootY - orientedHeight * 0.20) &&
+                (!horizontalArm || usedLowContinuation || point.y > armRootY - orientedHeight * 0.20) &&
                 maximumDistance - distanceFromRoot(point) <= distalTolerance);
             const distalClean = distalAll.filter((point) => !isLegColumn(point));
             const canUseOccludedDistal = count >= 8 && distalClean.length >= 2;
@@ -318,7 +339,7 @@
             elbow.x += sign * orientedWidth * 0.012;
             let confidence = clamp01(count / 42);
             if (!distalUsed) confidence = Math.min(confidence, 0.25);
-            if (distalUsed && overlapRatio > 0.25) confidence = Math.min(confidence, 0.30);
+            if (distalUsed && (overlapRatio > 0.25 || ambiguousLowEvidence)) confidence = Math.min(confidence, 0.30);
             return {
                 confidence,
                 slots: {
