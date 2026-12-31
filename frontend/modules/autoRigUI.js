@@ -185,12 +185,12 @@
             return "This asset already has skinning, but the canonical rig is incomplete. Use bone mapping before considering re-rigging.";
         }
         if (state === "static_prop") {
-            return "This mesh looks like a static prop. Props normally use object transforms, attachments, and constraints rather than a body rig.";
+            return "This mesh looks like a static prop. Props normally use object transforms, attachments, and constraints; create a custom chain rig only if articulation is intentional.";
         }
         if (state === "unsupported") {
             return "This asset does not currently have the mesh/skin structure required for automatic rigging.";
         }
-        return "This mesh is unrigged, but the geometry does not yet provide enough evidence for automatic humanoid rigging.";
+        return "This mesh is unrigged, but the geometry does not yet provide enough evidence for automatic humanoid rigging. You can still create a custom chain rig manually.";
     }
 
     function metricRow(label, value) {

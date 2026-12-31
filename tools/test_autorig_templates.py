@@ -395,7 +395,8 @@ def main():
                 buttonShown: window.Poser3DAutoRigUI.shouldShowButton(item),
                 estimateHidden: document.getElementById('btn-autorig-estimate').hidden,
                 freeformHidden: document.getElementById('btn-autorig-freeform').hidden,
-                autoRigBeforeClose: Boolean(item.autoRig)
+                autoRigBeforeClose: Boolean(item.autoRig),
+                summary: document.getElementById('autorig-summary').textContent
             };
             window.Poser3DAutoRigUI.close();
             return result;
@@ -405,6 +406,7 @@ def main():
         assert cube["estimateHidden"] is True, cube
         assert cube["freeformHidden"] is False, cube
         assert cube["autoRigBeforeClose"] is False, cube
+        assert "only if articulation is intentional" in cube["summary"], cube
 
         assert not errors, errors
         browser.close()
