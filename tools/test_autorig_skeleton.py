@@ -34,7 +34,7 @@ def main():
             const out = {};
             function addCylinder(root, name, radius, height, position) {
                 const mesh = new THREE.Mesh(
-                    new THREE.CylinderGeometry(radius, radius, height, 12, 1),
+                    new THREE.CylinderGeometry(radius, radius, height, 12, 8),
                     new THREE.MeshStandardMaterial()
                 );
                 mesh.name = name;
@@ -59,7 +59,7 @@ def main():
                 const direction = b.clone().sub(a);
                 const length = direction.length();
                 const mesh = new THREE.Mesh(
-                    new THREE.CylinderGeometry(radius, radius, length, 12, 1),
+                    new THREE.CylinderGeometry(radius, radius, length, 12, 8),
                     new THREE.MeshStandardMaterial()
                 );
                 mesh.name = name;
@@ -68,7 +68,7 @@ def main():
                 root.add(mesh);
                 return mesh;
             }
-            function makeHumanoid(pose = 'T', omit = []) {
+            function makeHumanoid(pose = 'T', omit = [], legSpread = 1) {
                 const root = new THREE.Group();
                 root.name = `synthetic-${pose}-humanoid`;
                 if (!omit.includes('torso')) {
@@ -89,8 +89,8 @@ def main():
                         }
                     }
                     if (!omit.includes(`${side}_leg`)) {
-                        addCylinder(root, `leg_${side}`, 0.064, 0.72, [sign * 0.105, 0.39, 0]);
-                        addSphere(root, `foot_${side}`, 0.07, [sign * 0.105, 0.04, 0.055], [0.9, 0.35, 1.65]);
+                        addCylinder(root, `leg_${side}`, 0.064, 0.72, [sign * 0.105 * legSpread, 0.39, 0]);
+                        addSphere(root, `foot_${side}`, 0.07, [sign * 0.105 * legSpread, 0.04, 0.055], [0.9, 0.35, 1.65]);
                     }
                 });
                 root.updateMatrixWorld(true);
@@ -100,6 +100,7 @@ def main():
             out.requiredSlots = window.Poser3DHumanoidRig.REQUIRED_SLOTS.slice();
             out.tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T'));
             out.apose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('A'));
+            out.wide_tpose = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', [], 2.4));
             const rotated = makeHumanoid('T');
             rotated.rotation.y = Math.PI / 4;
             rotated.scale.setScalar(1.35);
@@ -148,6 +149,14 @@ def main():
             assert estimate["joints"]["LeftHand"]["normalized"][0] < -0.12, estimate["joints"]["LeftHand"]
             assert estimate["joints"]["RightHand"]["normalized"][0] > 0.12, estimate["joints"]["RightHand"]
         assert abs(result["apose"]["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.07, result["apose"]["joints"]["RightHand"]
+        for pose_key in ["tpose", "apose"]:
+            assert abs(result[pose_key]["joints"]["RightUpLeg"]["position"][0] - 0.105) < 0.04, result[pose_key]["joints"]["RightUpLeg"]
+            assert abs(result[pose_key]["joints"]["LeftUpLeg"]["position"][0] + 0.105) < 0.04, result[pose_key]["joints"]["LeftUpLeg"]
+
+        wide_tpose = result["wide_tpose"]
+        assert wide_tpose["complete"] is True, wide_tpose
+        assert abs(wide_tpose["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, wide_tpose["joints"]["RightHand"]
+        assert wide_tpose["joints"]["RightHand"]["normalized"][0] > 0.3, wide_tpose["joints"]["RightHand"]
 
         base = result["tpose"]["joints"]
         rotated = result["rotated_scaled"]["joints"]
@@ -178,7 +187,11 @@ def main():
         page.select_option("#autorig-forward-select", "-1")
         page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.forwardSign === -1", timeout=5000)
         flipped = page.evaluate("() => window.Poser3DAutoRigPreview.state()")
-        assert flipped["joints"]["RightToeBase"]["position"][2] * before["joints"]["RightToeBase"]["position"][2] < 0 or abs(flipped["joints"]["RightToeBase"]["position"][2] + before["joints"]["RightToeBase"]["position"][2]) < 0.08, flipped["joints"]["RightToeBase"]
+        assert before["joints"]["RightToeBase"]["position"][2] > 0.03, before["joints"]["RightToeBase"]
+        assert flipped["joints"]["RightToeBase"]["position"][2] < -0.02, {
+            "before": before["joints"]["RightToeBase"],
+            "flipped": flipped["joints"]["RightToeBase"]
+        }
         page.select_option("#autorig-yaw-select", "2")
         page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 2", timeout=5000)
         page.select_option("#autorig-yaw-select", "0")
