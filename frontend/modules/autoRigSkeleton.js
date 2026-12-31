@@ -193,7 +193,7 @@
         const armRootY = yAt(0.775);
 
         function armChain(sideName, sign) {
-            const upperLow = yAt(0.50);
+            const upperLow = yAt(0.30);
             const upperHigh = yAt(0.86);
             const lateral = points.filter((point) =>
                 point.y >= upperLow && point.y <= upperHigh &&
