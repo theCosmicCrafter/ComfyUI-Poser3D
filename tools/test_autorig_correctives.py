@@ -184,6 +184,8 @@ def main():
             const colors = color ? Array.from(color.array.slice(0, 90)) : [];
             const heat = {
                 inspectionVisible,
+                inspectionPresentation: document.getElementById('autorig-modal')?.classList.contains('inspection-active'),
+                overlayPointerEvents: getComputedStyle(document.getElementById('autorig-modal')).pointerEvents,
                 materialType: firstMesh.material.type,
                 skinning: firstMesh.material.skinning === true,
                 hasColor: Boolean(color),
@@ -210,12 +212,15 @@ def main():
                 influenceMode,
                 unweightedMode,
                 off: !window.Poser3DAutoRigInspect.active(),
+                presentationCleared: !document.getElementById('autorig-modal')?.classList.contains('inspection-active'),
                 materialRestored: firstMesh.material === originalMaterial,
                 colorRemoved: !firstMesh.geometry.getAttribute('color'),
                 modalOverflow: document.querySelector('.autorig-card').scrollWidth - document.querySelector('.autorig-card').clientWidth
             };
         }""")
         assert inspection["heat"]["inspectionVisible"] is True, inspection
+        assert inspection["heat"]["inspectionPresentation"] is True, inspection
+        assert inspection["heat"]["overlayPointerEvents"] == "none", inspection
         assert inspection["heat"]["materialType"] == "MeshBasicMaterial", inspection
         assert inspection["heat"]["skinning"] is True, inspection
         assert inspection["heat"]["hasColor"] is True, inspection
@@ -226,6 +231,7 @@ def main():
         assert inspection["influenceMode"] == "influences", inspection
         assert inspection["unweightedMode"] == "unweighted", inspection
         assert inspection["off"] is True, inspection
+        assert inspection["presentationCleared"] is True, inspection
         assert inspection["materialRestored"] is True, inspection
         assert inspection["colorRemoved"] is True, inspection
         assert inspection["modalOverflow"] <= 1, inspection

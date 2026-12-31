@@ -83,6 +83,7 @@
             const inspection = window.Poser3DAutoRigInspect;
             if (inspection?.active?.()?.item !== item) inspection?.enable?.(item, inspectModeSelect?.value || "heatmap", inspectBoneSelect.value);
             else inspection?.setBone?.(inspectBoneSelect.value);
+            inspectionEnabled();
         });
         inspectModeSelect?.addEventListener("change", () => {
             const item = activeTarget();
@@ -90,6 +91,7 @@
             const inspection = window.Poser3DAutoRigInspect;
             if (inspection?.active?.()?.item !== item) inspection?.enable?.(item, inspectModeSelect.value, inspectBoneSelect?.value);
             else inspection?.setMode?.(inspectModeSelect.value);
+            inspectionEnabled();
         });
         inspectBendBtn?.addEventListener("click", () => {
             const item = activeTarget();
@@ -97,10 +99,12 @@
             const inspection = window.Poser3DAutoRigInspect;
             if (inspection?.active?.()?.item !== item) inspection?.enable?.(item, inspectModeSelect?.value || "heatmap", inspectBoneSelect?.value);
             const state = inspection?.toggleBend?.();
+            if (state) inspectionEnabled();
             if (inspectBendBtn) inspectBendBtn.textContent = state === "bent" ? "Restore rest pose" : "Preview bend";
         });
         document.getElementById("btn-autorig-inspect-off")?.addEventListener("click", () => {
             window.Poser3DAutoRigInspect?.disable?.();
+            setInspectionPresentation(false);
             if (inspectBendBtn) inspectBendBtn.textContent = "Preview bend";
         });
         adjustBtn?.addEventListener("click", () => {
@@ -125,6 +129,16 @@
         modal.addEventListener("click", (event) => {
             if (event.target === modal) close();
         });
+    }
+
+    function setInspectionPresentation(active) {
+        if (!modal) return;
+        modal.classList.toggle("inspection-active", active === true);
+        modal.querySelector(".quickstart-card")?.setAttribute("aria-modal", active === true ? "false" : "true");
+    }
+
+    function inspectionEnabled() {
+        setInspectionPresentation(true);
     }
 
     function analysisFor(item) {
@@ -190,6 +204,7 @@
         statusBadgeEl.textContent = state.replace(/_/g, " ");
         statusBadgeEl.dataset.status = state;
         summaryEl.textContent = stateSummary(state, item);
+        setInspectionPresentation(window.Poser3DAutoRigInspect?.active?.()?.item === item);
         lockNoticeEl.hidden = item.locked !== true;
         if (estimateBtn) estimateBtn.hidden = state !== "unrigged_humanoid_candidate" || Boolean(item.autoRig);
         if (adjustBtn) adjustBtn.hidden = !item.autoRig || item.locked === true;
@@ -262,6 +277,7 @@
 
     function close() {
         if (!modal) return;
+        setInspectionPresentation(false);
         modal.classList.remove("active");
         modal.setAttribute("aria-hidden", "true");
     }

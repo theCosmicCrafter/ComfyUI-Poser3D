@@ -3729,3 +3729,26 @@ input[type="text"]::placeholder {
 .dock-btn[hidden] {
     display: none !important;
 }
+
+
+#autorig-modal.inspection-active {
+    align-items: flex-start;
+    justify-content: flex-start;
+    background: transparent;
+    backdrop-filter: none;
+    pointer-events: none;
+}
+
+#autorig-modal.inspection-active .quickstart-card {
+    width: min(360px, calc(100vw - 44px));
+    max-height: calc(100vh - 44px);
+    pointer-events: auto;
+}
+
+#autorig-modal.inspection-active .autorig-metrics,
+#autorig-modal.inspection-active .autorig-section-label,
+#autorig-modal.inspection-active .autorig-list,
+#autorig-modal.inspection-active .autorig-next-step,
+#autorig-modal.inspection-active .autorig-actions {
+    display: none;
+}
