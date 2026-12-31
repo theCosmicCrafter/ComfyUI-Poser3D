@@ -140,6 +140,18 @@
         return width;
     }
 
+    function axialSymmetryScore(profile) {
+        let total = 0;
+        let weight = 0;
+        profile.forEach((bin) => {
+            if (bin.count < 3 || bin.width <= 1e-8 || bin.depth <= 1e-8) return;
+            const ratio = Math.min(bin.width, bin.depth) / Math.max(bin.width, bin.depth);
+            total += ratio * bin.count;
+            weight += bin.count;
+        });
+        return weight ? clamp01(total / weight) : 0;
+    }
+
     function lowerBodyGapScore(points, bounds) {
         const height = Math.max(1e-8, bounds.maxY - bounds.minY);
         const width = Math.max(1e-8, bounds.maxX - bounds.minX);
@@ -343,6 +355,7 @@
         const headNarrowing = clamp01((0.82 - headWidth / maxWidth) / 0.48);
         const upperBodyWidth = clamp01((shoulderWidth / maxWidth - 0.35) / 0.40);
         const legGap = lowerBodyGapScore(metrics.samplePoints, metrics.bounds);
+        const axialSymmetry = axialSymmetryScore(profile);
         const confidence = clamp01(
             ratioScore * 0.22 +
             symmetry * 0.18 +
@@ -362,6 +375,7 @@
             headNarrowing,
             upperBodyWidth,
             legGap,
+            axialSymmetry,
             confidence
         };
     }
@@ -393,10 +407,14 @@
             reasons.push(`Left/right symmetry score is ${Math.round(scores.symmetry * 100)}%.`);
             reasons.push(`Height-to-width ratio is ${round(scores.verticalRatio, 2)}.`);
             if (scores.legGap >= 0.45) reasons.push("The lower body shows separated left/right leg masses.");
+            const radiallySymmetricProp = scores.axialSymmetry >= 0.78 && scores.verticalRatio < 4;
             if (knownStaticProp) {
                 rigState = "static_prop";
                 reasons.push("The object comes from the scene-object catalog or is explicitly marked as a prop, so object transforms and attachments are the right controls.");
-            } else if (scores.confidence >= 0.60 && scores.orientationScore >= 0.25) {
+            } else if (radiallySymmetricProp) {
+                rigState = "static_prop";
+                reasons.push("The mesh is nearly the same width and depth through most of its height, which indicates a radially symmetric prop rather than a humanoid with separated left/right limbs.");
+            } else if (scores.confidence >= 0.60 && scores.orientationScore >= 0.50) {
                 rigState = "unrigged_humanoid_candidate";
                 reasons.push("The mesh is a candidate for the planned humanoid skeleton-estimation pass.");
             } else {
@@ -421,6 +439,7 @@
             floor_contact_confidence: round(scores.floorScore, 4),
             scale_confidence: round(scores.scaleScore, 4),
             orientation_confidence: round(scores.orientationScore, 4),
+            axial_symmetry_score: round(scores.axialSymmetry, 4),
             lower_body_separation_score: round(scores.legGap, 4),
             vertical_ratio: round(scores.verticalRatio, 4),
             height: round(height, 5),

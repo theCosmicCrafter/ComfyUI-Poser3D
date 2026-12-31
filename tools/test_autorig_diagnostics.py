@@ -116,13 +116,16 @@ def main():
         )
 
         catalog_results = page.evaluate("""async () => {
-            const ids = ['08_drinks/drink_cola', '11_industrial/barrel_yellow'];
+            const ids = ['08_drinks/drink_cola', '11_industrial/barrel_yellow', '01_seating/chair_jonas'];
             const output = [];
             for (const id of ids) {
                 const item = await window.Poser3DSceneObjects.spawn(id, { markDirty: false });
+                const rawAnalysis = window.Poser3DAutoRigAnalysis.inspect(item.root);
                 output.push({
                     id,
                     rigState: item?.assetReport?.rig_state || null,
+                    rawRigState: rawAnalysis?.rig_state || null,
+                    axialSymmetry: rawAnalysis?.axial_symmetry_score || 0,
                     buttonShown: window.Poser3DAutoRigUI.shouldShowButton(item),
                     reasons: item?.assetReport?.autorig_analysis?.classification_reasons || []
                 });
@@ -156,8 +159,10 @@ def main():
         assert result["cube_button_shown"] is False, result
         for catalog_result in catalog_results:
             assert catalog_result["rigState"] == "static_prop", catalog_result
+            assert catalog_result["rawRigState"] != "unrigged_humanoid_candidate", catalog_result
             assert catalog_result["buttonShown"] is False, catalog_result
             assert any("scene-object catalog" in reason for reason in catalog_result["reasons"]), catalog_result
+        assert [row["rawRigState"] for row in catalog_results[:2]] == ["static_prop", "static_prop"], catalog_results
 
         report = result["imported_report"]
         assert report["rig_state"] == "unrigged_humanoid_candidate", report
