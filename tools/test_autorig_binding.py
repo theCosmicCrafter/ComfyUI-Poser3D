@@ -373,7 +373,28 @@ def main():
             } catch (error) {
                 control = { error: error?.message || String(error) };
             }
-            return { ik, proportionsBefore, proportionsApplied, proportionsAfter, control };
+            const directPose = {
+                handKind: window.Poser3DDirectPose?.resolveChain?.(item.humanoidRig, 'RightHand')?.kind || null,
+                forearmKind: window.Poser3DDirectPose?.resolveChain?.(item.humanoidRig, 'RightForeArm')?.kind || null,
+                spineKind: window.Poser3DDirectPose?.resolveChain?.(item.humanoidRig, 'Spine2')?.kind || null
+            };
+            const forearmBone = item.humanoidRig?.getBone?.('RightForeArm');
+            const anatomical = {
+                hasClamp: typeof item.humanoidRig?.adapter?.clampSlotInCanonicalFrame === 'function',
+                clamped: false,
+                atLimit: null
+            };
+            if (forearmBone && anatomical.hasClamp) {
+                forearmBone.quaternion.setFromEuler(new THREE.Euler(1.8, 0.4, 0.2));
+                anatomical.clamped = item.humanoidRig.adapter.clampSlotInCanonicalFrame('RightForeArm', forearmBone) === true;
+                anatomical.atLimit = item.humanoidRig.adapter.isSlotAtCanonicalLimit('RightForeArm', forearmBone) === true;
+                item.humanoidRig.applyRestPose?.();
+            }
+            const autopose = {
+                supported: window.Poser3DAutoposeLite?.supported?.(item) === true,
+                measured: Boolean(window.Poser3DAutoposeLite?.measure?.(item)?.scale)
+            };
+            return { ik, proportionsBefore, proportionsApplied, proportionsAfter, control, directPose, anatomical, autopose };
         }""")
         assert integration["ik"] is not None, integration
         assert integration["ik"]["solved"]["ok"] is True, integration
@@ -385,6 +406,10 @@ def main():
         assert integration["control"]["schema"] == "poser3d-control-pack/v1", integration
         assert integration["control"]["keypointObjects"] > 0, integration
         assert integration["control"]["openposeBytes"] > 100, integration
+        assert integration["directPose"] == {"handKind": "limb", "forearmKind": "pole", "spineKind": "spine"}, integration
+        assert integration["anatomical"]["hasClamp"] is True, integration
+        assert integration["anatomical"]["clamped"] is True, integration
+        assert integration["autopose"] == {"supported": True, "measured": True}, integration
 
 
         page.set_input_files("#model-upload", str(obj_path))
