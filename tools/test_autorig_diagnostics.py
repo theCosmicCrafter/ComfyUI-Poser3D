@@ -1,0 +1,160 @@
+import argparse
+import json
+
+from playwright.sync_api import sync_playwright
+
+
+MHR_PARENTS = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 18, 19, 20, 21, 22, 23, 19, 19, 19, 19, 18, 18, 18, 18, 18, 1, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 42, 48, 49, 50, 42, 52, 53, 54, 42, 56, 57, 58, 42, 60, 61, 62, 63, 40, 40, 40, 40, 39, 39, 39, 39, 39, 37, 74, 75, 76, 77, 78, 79, 80, 81, 82, 78, 84, 85, 86, 78, 88, 89, 90, 78, 92, 93, 94, 78, 96, 97, 98, 99, 76, 76, 76, 76, 75, 75, 75, 75, 75, 37, 110, 110, 110, 113, 114, 114, 114, 117, 118, 119, 120, 113, 122, 113, 124, 113]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:8194")
+    args = parser.parse_args()
+    base_url = args.base_url.rstrip("/")
+    errors = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=["--disable-gpu"])
+        page = browser.new_page(viewport={"width": 1100, "height": 800})
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(base_url + "/poser3d_ui/index.html?autorig-diagnostics=1", timeout=90000)
+        page.wait_for_load_state("networkidle", timeout=90000)
+        if page.locator("#btn-quickstart-close").count():
+            page.click("#btn-quickstart-close", force=True)
+        page.wait_for_function("builtInCharacters().length >= 1", timeout=15000)
+
+        result = page.evaluate(
+            """(mhrParents) => {
+            const out = {};
+            function makeMhrFixture(parents, breakHierarchy = false) {
+                const root = new THREE.Group();
+                root.name = breakHierarchy ? 'generic-bone-fixture' : 'mhr-fixture';
+                const bones = [];
+                for (let index = 0; index < 127; index += 1) {
+                    const bone = new THREE.Bone();
+                    bone.name = `bone_${String(index).padStart(3, '0')}`;
+                    bone.position.set((index % 5) * 0.01, index * 0.002, 0);
+                    bones.push(bone);
+                }
+                bones.forEach((bone, index) => {
+                    let parentIndex = parents[index];
+                    if (breakHierarchy && index === 75) parentIndex = 1;
+                    if (parentIndex >= 0) bones[parentIndex].add(bone);
+                    else root.add(bone);
+                });
+                root.updateMatrixWorld(true);
+                return { root, bones };
+            }
+
+            const mhr = makeMhrFixture(mhrParents, false);
+            out.mhr_validation = window.Poser3DHumanoidRig.validateRigBones(mhr.bones);
+            out.mhr_control_report = window.Poser3DControlPasses.inspectRig(mhr.root);
+            const broken = makeMhrFixture(mhrParents, true);
+            out.broken_family = window.Poser3DHumanoidRig.detectMhrRig(broken.bones);
+
+            function addCylinder(root, name, radius, height, position) {
+                const mesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(radius, radius, height, 12, 1),
+                    new THREE.MeshStandardMaterial()
+                );
+                mesh.name = name;
+                mesh.position.fromArray(position);
+                root.add(mesh);
+                return mesh;
+            }
+            function addSphere(root, name, radius, position, scale = [1, 1, 1]) {
+                const mesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(radius, 14, 10),
+                    new THREE.MeshStandardMaterial()
+                );
+                mesh.name = name;
+                mesh.position.fromArray(position);
+                mesh.scale.fromArray(scale);
+                root.add(mesh);
+                return mesh;
+            }
+            function makeHumanoid() {
+                const root = new THREE.Group();
+                root.name = 'synthetic-unrigged-humanoid';
+                addCylinder(root, 'torso', 0.17, 0.72, [0, 1.12, 0]);
+                addSphere(root, 'pelvis', 0.16, [0, 0.80, 0], [1.15, 0.75, 0.85]);
+                addCylinder(root, 'neck', 0.045, 0.14, [0, 1.48, 0]);
+                addSphere(root, 'head', 0.12, [0, 1.64, 0.01], [0.9, 1.08, 0.92]);
+                [-1, 1].forEach((sign) => {
+                    addCylinder(root, `arm_${sign}`, 0.042, 0.66, [sign * 0.29, 1.05, 0]);
+                    addSphere(root, `hand_${sign}`, 0.052, [sign * 0.29, 0.69, 0], [0.8, 1.1, 0.8]);
+                    addCylinder(root, `leg_${sign}`, 0.064, 0.72, [sign * 0.105, 0.39, 0]);
+                    addSphere(root, `foot_${sign}`, 0.07, [sign * 0.105, 0.04, 0.055], [0.9, 0.35, 1.65]);
+                });
+                root.updateMatrixWorld(true);
+                return root;
+            }
+
+            const humanoid = makeHumanoid();
+            out.humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(humanoid);
+            const cubeRoot = new THREE.Group();
+            cubeRoot.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
+            cubeRoot.updateMatrixWorld(true);
+            out.cube_analysis = window.Poser3DAutoRigAnalysis.inspect(cubeRoot);
+            out.cube_button_shown = window.Poser3DAutoRigUI.shouldShowButton({ root: cubeRoot, assetReport: out.cube_analysis });
+
+            const item = insertGLTFIntoScene({ scene: humanoid, animations: [] }, 'Synthetic unrigged humanoid', false, 'synthetic_unrigged_humanoid', null, 'synthetic_humanoid.glb', { markDirty: false });
+            out.imported_report = item.assetReport;
+            window.Poser3DAutoRigUI.refreshButton();
+            out.button_visible_after_refresh = document.getElementById('btn-open-autorig')?.hidden === false;
+            if (out.button_visible_after_refresh) {
+                window.Poser3DAutoRigUI.open();
+                out.modal_open = window.Poser3DAutoRigUI.isOpen();
+                out.modal_text = document.getElementById('autorig-modal')?.innerText || '';
+                window.Poser3DAutoRigUI.close();
+            }
+            return JSON.parse(JSON.stringify(out));
+        }""",
+            MHR_PARENTS,
+        )
+
+        validation = result["mhr_validation"]
+        assert validation["rigFamily"] == "mhr", validation
+        assert validation["missingRequiredBones"] == [], validation["missingRequiredBones"]
+        assert validation["hasFingers"] is True, validation
+        for slot in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftHand", "RightFoot", "LeftToeBase", "RightHandPinky3"]:
+            assert slot in validation["slotToBoneName"], (slot, validation["slotToBoneName"])
+        assert result["broken_family"] is None
+        control = result["mhr_control_report"]
+        assert control["keypoint_status"] == "complete", control
+        assert control["missing_joints"] == [], control
+        assert control["missing_hand_keypoints"] == [], control
+
+        humanoid = result["humanoid_analysis"]
+        assert humanoid["schema"] == "poser3d-autorig-analysis/v1", humanoid
+        assert humanoid["rig_state"] == "unrigged_humanoid_candidate", humanoid
+        assert humanoid["vertex_count"] > 500, humanoid
+        assert humanoid["triangle_count"] > 250, humanoid
+        assert humanoid["symmetry_score"] > 0.7, humanoid
+        assert humanoid["orientation_confidence"] > 0.5, humanoid
+        assert humanoid["connected_component_count"] >= 10, humanoid
+
+        cube = result["cube_analysis"]
+        assert cube["rig_state"] == "static_prop", cube
+        assert result["cube_button_shown"] is False, result
+
+        report = result["imported_report"]
+        assert report["rig_state"] == "unrigged_humanoid_candidate", report
+        assert report["vertex_count"] == humanoid["vertex_count"], report
+        assert report["triangle_count"] == humanoid["triangle_count"], report
+        assert report["autorig_analysis"]["rig_state"] == "unrigged_humanoid_candidate", report
+        assert result["button_visible_after_refresh"] is True, result
+        assert result["modal_open"] is True, result
+        assert "Auto-rig readiness" in result["modal_text"], result["modal_text"]
+        assert "humanoid shape evidence" in result["modal_text"], result["modal_text"]
+
+        if errors:
+            raise AssertionError("Browser console errors: " + json.dumps(errors))
+        print(json.dumps({"ok": True, "humanoid_confidence": humanoid["humanoid_confidence"], "mhr_matched": validation["matchedCount"]}, indent=2))
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

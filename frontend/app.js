@@ -805,6 +805,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     applyMaterialModeToItem(item, currentMaterialMode());
     window.Poser3DAnimation?.refreshUI?.();
     window.Poser3DBoneMappingUI?.refreshButton?.();
+    window.Poser3DAutoRigUI?.refreshButton?.();
 
     if (!isFallback) showStatus(`${modelName} loaded!`);
     if (options.markDirty !== false) markSceneDirty();

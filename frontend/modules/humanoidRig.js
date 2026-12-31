@@ -215,6 +215,108 @@
     Object.setPrototypeOf(NORMALIZED_SLOT_MAP, null);
     Object.setPrototypeOf(ALIAS_MAP, null);
 
+    // MHR skeletons exported by ComfyUI SAM3D/MeRiTA use stable joint indices but
+    // generic glTF node names (bone_000 ... bone_126). The parent array is part of
+    // the rig identity and prevents unrelated generic bone names from mapping.
+    const MHR_EXPECTED_PARENTS = [
+        -1, 0, 1, 2, 3, 4, 5, 6, 7, 3, 3, 3, 3, 2, 2, 2, 2, 2,
+        1, 18, 19, 20, 21, 22, 23, 19, 19, 19, 19, 18, 18, 18, 18, 18,
+        1, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 42, 48, 49, 50,
+        42, 52, 53, 54, 42, 56, 57, 58, 42, 60, 61, 62, 63, 40, 40, 40, 40,
+        39, 39, 39, 39, 39, 37, 74, 75, 76, 77, 78, 79, 80, 81, 82, 78, 84, 85,
+        86, 78, 88, 89, 90, 78, 92, 93, 94, 78, 96, 97, 98, 99, 76, 76, 76, 76,
+        75, 75, 75, 75, 75, 37, 110, 110, 110, 113, 114, 114, 114, 117, 118, 119,
+        120, 113, 122, 113, 124, 113
+    ];
+    const MHR_SLOT_INDEX = {
+        Hips: 1,
+        Spine: 34,
+        Spine1: 35,
+        Spine2: 37,
+        Neck: 110,
+        Head: 113,
+        LeftShoulder: 74,
+        LeftArm: 75,
+        LeftForeArm: 76,
+        LeftHand: 78,
+        RightShoulder: 38,
+        RightArm: 39,
+        RightForeArm: 40,
+        RightHand: 42,
+        LeftUpLeg: 2,
+        LeftLeg: 3,
+        LeftFoot: 4,
+        RightUpLeg: 18,
+        RightLeg: 19,
+        RightFoot: 20,
+        LeftToeBase: 8,
+        RightToeBase: 24,
+
+        LeftHandThumb1: 97,
+        LeftHandThumb2: 98,
+        LeftHandThumb3: 99,
+        LeftHandIndex1: 92,
+        LeftHandIndex2: 93,
+        LeftHandIndex3: 94,
+        LeftHandMiddle1: 88,
+        LeftHandMiddle2: 89,
+        LeftHandMiddle3: 90,
+        LeftHandRing1: 84,
+        LeftHandRing2: 85,
+        LeftHandRing3: 86,
+        LeftHandPinky1: 80,
+        LeftHandPinky2: 81,
+        LeftHandPinky3: 82,
+
+        RightHandThumb1: 61,
+        RightHandThumb2: 62,
+        RightHandThumb3: 63,
+        RightHandIndex1: 56,
+        RightHandIndex2: 57,
+        RightHandIndex3: 58,
+        RightHandMiddle1: 52,
+        RightHandMiddle2: 53,
+        RightHandMiddle3: 54,
+        RightHandRing1: 48,
+        RightHandRing2: 49,
+        RightHandRing3: 50,
+        RightHandPinky1: 44,
+        RightHandPinky2: 45,
+        RightHandPinky3: 46
+    };
+    Object.setPrototypeOf(MHR_SLOT_INDEX, null);
+
+    function detectMhrRig(bones) {
+        if (!Array.isArray(bones) || bones.length < 127) return null;
+        const indexed = new Array(127);
+        const occupied = new Uint8Array(127);
+        bones.forEach((bone) => {
+            const match = /^bone_(\d{3})$/.exec(String(bone?.name || ""));
+            if (!match) return;
+            const index = Number(match[1]);
+            if (index < 0 || index >= 127 || occupied[index]) return;
+            occupied[index] = 1;
+            indexed[index] = bone;
+        });
+        for (let index = 0; index < 127; index += 1) {
+            if (!indexed[index]) return null;
+        }
+        for (let index = 1; index < 127; index += 1) {
+            const parentIndex = MHR_EXPECTED_PARENTS[index];
+            if (parentIndex >= 0 && indexed[index].parent !== indexed[parentIndex]) return null;
+        }
+        const slotToBoneName = Object.create(null);
+        Object.entries(MHR_SLOT_INDEX).forEach(([slot, index]) => {
+            slotToBoneName[slot] = indexed[index].name;
+        });
+        return {
+            family: "mhr",
+            jointCount: 127,
+            extraBoneCount: Math.max(0, bones.length - 127),
+            slotToBoneName
+        };
+    }
+
     function hasPelvisDescendant(object, canUseBone = null) {
         return (object?.children || []).some((child) => {
             const norm = normalizeBoneName(child.name);
@@ -301,6 +403,13 @@
             });
         }
 
+        const mhrRig = detectMhrRig(bones);
+        if (mhrRig) {
+            Object.entries(mhrRig.slotToBoneName).forEach(([slot, boneName]) => {
+                assign(slot, resolveBoneByName(bones, boneName));
+            });
+        }
+
         bones.forEach((bone) => {
             if (usedBones.has(bone)) return;
             const exactSlot = NORMALIZED_SLOT_MAP[normalizeBoneName(bone.name)];
@@ -334,6 +443,9 @@
         else if (requiredMatched >= 8) status = "partial";
         return {
             status,
+            rigFamily: mhrRig?.family || null,
+            rigFamilyJointCount: mhrRig?.jointCount || 0,
+            rigFamilyExtraBoneCount: mhrRig?.extraBoneCount || 0,
             matchedCount: CANONICAL_SLOTS.length - missingSlots.length,
             totalExpected: CANONICAL_SLOTS.length,
             missingBones: missingRequiredBones.slice(),
@@ -1015,6 +1127,8 @@
         resolveAliasSlot,
         validateRigBones,
         suggestBoneMapping,
+        detectMhrRig,
+        MHR_SLOT_INDEX,
         extractWorldRotationQuat,
         buildCanonicalBasisQuat,
         build: buildHumanoidRig,
