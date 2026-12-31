@@ -112,11 +112,18 @@ def main():
                 originalMeshes,
                 objectId: item.id,
                 previewStarted: Boolean(window.Poser3DAutoRigPreview.active()),
-                estimateComplete: window.Poser3DAutoRigPreview.state().complete
+                estimateComplete: window.Poser3DAutoRigPreview.state().complete,
+                adjustDisplayBeforeRig: (() => {
+                    window.Poser3DAutoRigUI.open();
+                    const display = getComputedStyle(document.getElementById('btn-autorig-adjust')).display;
+                    window.Poser3DAutoRigUI.close();
+                    return display;
+                })()
             };
         }""")
         assert setup["previewStarted"] is True, setup
         assert setup["estimateComplete"] is True, setup
+        assert setup["adjustDisplayBeforeRig"] == "none", setup
         assert len(setup["originalMeshes"]) == 13, setup
 
         panel_layout = page.evaluate("""() => {
