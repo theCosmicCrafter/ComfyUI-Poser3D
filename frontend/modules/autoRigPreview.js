@@ -46,11 +46,40 @@
                 <input id="autorig-mirror-edit-toggle" type="checkbox" checked> Mirror joint edits
             </label>
             <div class="autorig-preview-actions">
+                <button id="btn-autorig-generate" type="button" class="dock-btn dock-btn--accent">Generate rig</button>
                 <button id="btn-autorig-reestimate" type="button" class="dock-btn">Re-estimate</button>
                 <button id="btn-autorig-clear-preview" type="button" class="dock-btn">Clear</button>
             </div>
-            <div class="autorig-preview-note">Drag joints to correct the estimate. This preview does not pose or mutate the mesh.</div>`;
+            <div class="autorig-preview-note">Drag joints to correct the estimate. Generate creates a reversible skinned rig.</div>`;
         document.body.appendChild(panel);
+        document.getElementById("btn-autorig-generate")?.addEventListener("click", () => {
+            if (!current || !window.Poser3DAutoRigBinding?.generate) return;
+            if (current.item.locked === true) {
+                if (typeof showStatus === "function") showStatus("Unlock this object before generating an auto-rig", "error");
+                return;
+            }
+            const generationItem = current.item;
+            const state = serializedState();
+            const button = document.getElementById("btn-autorig-generate");
+            button.disabled = true;
+            button.textContent = "Generating…";
+            window.Poser3DHistory?.commit?.();
+            window.Poser3DAutoRigBinding.generate(generationItem, state).then((result) => {
+                if (current?.item === generationItem) stop();
+                if (typeof markSceneDirty === "function") markSceneDirty();
+                const issueCount = result?.validation?.issues?.length || 0;
+                if (typeof showStatus === "function") {
+                    showStatus(issueCount ? `Auto-rig generated with ${issueCount} validation warning${issueCount === 1 ? "" : "s"}.` : "Auto-rig generated.");
+                }
+            }).catch((error) => {
+                if (/cancelled/i.test(error?.message || "")) return;
+                console.warn("3D Poser auto-rig generation failed:", error);
+                if (typeof showStatus === "function") showStatus(`Auto-rig generation failed: ${error?.message || error}`);
+            }).finally(() => {
+                button.disabled = false;
+                button.textContent = "Generate rig";
+            });
+        });
         document.getElementById("btn-autorig-clear-preview")?.addEventListener("click", stop);
         document.getElementById("btn-autorig-reestimate")?.addEventListener("click", () => {
             if (!current) return;
@@ -216,6 +245,7 @@
     }
 
     function stop() {
+        if (current?.item) window.Poser3DAutoRigBinding?.cancel?.(current.item);
         if (!current) return;
         if (dragging) controls.enabled = true;
         clearVisuals();
@@ -239,7 +269,9 @@
         current.jointStates.forEach((position, slot) => {
             joints[slot] = {
                 position: position.toArray(),
-                confidence: current.estimate.joints[slot]?.confidence ?? 0
+                confidence: current.estimate.joints[slot]?.confidence ?? 0,
+                corrected: current.estimate.joints[slot]?.corrected === true || undefined,
+                mirroredFrom: current.estimate.joints[slot]?.mirroredFrom || undefined
             };
         });
         return {
@@ -249,6 +281,7 @@
             confidence: current.estimate.confidence,
             complete: current.estimate.complete,
             normalization: current.estimate.normalization,
+            orientation: { ...current.options },
             warnings: current.estimate.warnings.slice()
         };
     }

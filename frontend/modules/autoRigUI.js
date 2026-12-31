@@ -42,7 +42,7 @@
                 <div class="autorig-actions">
                     <button id="btn-autorig-estimate" type="button" class="dock-btn dock-btn--accent">Estimate skeleton preview</button>
                 </div>
-                <p class="autorig-next-step">Diagnostics and skeleton preview are mesh-safe. Weight generation and mesh binding are later slices of the approved auto-rigging plan.</p>
+                <p class="autorig-next-step">Preview correction is mesh-safe. Generate creates a reversible skinned rig with validation and workflow persistence.</p>
             </div>`;
         document.body.appendChild(modal);
         titleEl = document.getElementById("autorig-title");
@@ -72,12 +72,19 @@
     function shouldShowButton(item) {
         const report = item?.assetReport;
         if (!item?.root || !report) return false;
+        if (item.autoRig) return true;
         if (item.catalogAssetId || item.catalogKind || item.primitiveType) return false;
         if (!report.mesh_count && !report.vertex_count) return false;
         return report.rig_state === "unrigged_humanoid_candidate" || report.rig_state === "unrigged_unknown";
     }
 
-    function stateSummary(state) {
+    function stateSummary(state, item) {
+        if (item?.autoRig) {
+            const validation = item.autoRig.validation;
+            return validation?.passed ?
+                "This asset has a generated Poser3D auto-rig. Validation passed and the rig is saved with the workflow." :
+                "This asset has a generated Poser3D auto-rig. Review the validation warnings below.";
+        }
         if (state === "unrigged_humanoid_candidate") {
             return "This unrigged mesh has enough humanoid shape evidence for the planned skeleton-estimation workflow.";
         }
@@ -120,7 +127,7 @@
         titleEl.textContent = `Auto-rig readiness — ${item.name}`;
         statusBadgeEl.textContent = state.replace(/_/g, " ");
         statusBadgeEl.dataset.status = state;
-        summaryEl.textContent = stateSummary(state);
+        summaryEl.textContent = stateSummary(state, item);
         lockNoticeEl.hidden = item.locked !== true;
         if (estimateBtn) estimateBtn.hidden = state !== "unrigged_humanoid_candidate";
 
@@ -134,6 +141,11 @@
         metricsEl.appendChild(metricRow("Orientation confidence", percent(analysis.orientation_confidence)));
         metricsEl.appendChild(metricRow("Floor contact confidence", percent(analysis.floor_contact_confidence)));
         metricsEl.appendChild(metricRow("Performance class", analysis.performance_class || "unknown"));
+        if (item.autoRig?.validation) {
+            metricsEl.appendChild(metricRow("Generated rig validation", item.autoRig.validation.passed ? "passed" : "warnings"));
+            metricsEl.appendChild(metricRow("Unweighted vertices", String(item.autoRig.validation.totals?.unweighted_count ?? 0)));
+            metricsEl.appendChild(metricRow("Max influence count", String(item.autoRig.validation.totals?.max_influences ?? 0)));
+        }
 
         reasonsEl.replaceChildren();
         (Array.isArray(analysis.classification_reasons) ? analysis.classification_reasons : ["No analysis reasons are available."]).forEach((reason) => {
@@ -142,7 +154,8 @@
             reasonsEl.appendChild(li);
         });
         warningsEl.replaceChildren();
-        const warnings = Array.isArray(analysis.warnings) ? analysis.warnings : [];
+        const warnings = Array.isArray(analysis.warnings) ? analysis.warnings.slice() : [];
+        (item.autoRig?.validation?.issues || []).forEach((issue) => warnings.push(`Generated rig validation: ${issue}`));
         if (!warnings.length) {
             const li = document.createElement("li");
             li.textContent = "No diagnostic warnings.";

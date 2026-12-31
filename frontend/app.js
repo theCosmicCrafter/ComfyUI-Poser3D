@@ -798,6 +798,7 @@ function insertGLTFIntoScene(gltf, modelName = "Model", isFallback = false, stor
     item.animationClips = Array.isArray(gltf?.animations) ? gltf.animations.slice() : [];
     item.boneMap = item.boneMap || {};
     item.sourceFileName = sourceFileName;
+    window.Poser3DAutoRigBinding?.consumeSceneRestore?.(item, options);
     item.humanoidRig = window.Poser3DHumanoidRig?.build?.(rootGroup, item.boneMap) || null;
     window.dispatchEvent(new CustomEvent("poser3d:humanoid-rig-changed"));
     if (item === activeItem) window.Poser3DProportions?.refresh?.(item);

@@ -62,6 +62,8 @@ DEFAULT_TESTS = [
     "test_sequence_timeline.py",
     "test_autorig_diagnostics.py",
     "test_autorig_skeleton.py",
+    "test_autorig_binding.py",
+    "test_autorig_performance.py",
 ]
 
 MODEL_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")

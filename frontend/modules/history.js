@@ -51,6 +51,7 @@ function captureHistoryState() {
         entry.position = exactVectorState(item.root.position);
         entry.quaternion = exactQuaternionState(item.root.quaternion);
         entry.scale = exactVectorState(item.root.scale);
+        if (entry.auto_rig) entry.auto_rig = window.Poser3DAutoRigBinding?.historyPayload?.(entry.auto_rig) || entry.auto_rig;
         const bonePose = captureExactBonePose(item.root);
         if (bonePose.length) entry.bone_pose = bonePose;
     });
