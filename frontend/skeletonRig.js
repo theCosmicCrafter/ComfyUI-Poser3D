@@ -1615,6 +1615,10 @@
         }
 
         window.addEventListener("poser3d:active-item-changed", syncActiveItem);
+        window.addEventListener("poser3d:autorig-rig-changed", function (event) {
+            if (typeof activeItem === "undefined" || event.detail?.item !== activeItem || !activeItem?.root) return;
+            processModelForSkeleton(activeItem.root);
+        });
         window.addEventListener("poser3d:object-lock-changed", function () {
             if (typeof activeItem === "undefined") return;
             if (!activeItem || !activeItem.root || activeObjectIsLocked()) {
@@ -4638,6 +4642,7 @@
             if (btn) btn.setAttribute("aria-pressed", String(wantOpen && Boolean(panel && panel.classList.contains("active"))));
             return Boolean(panel && panel.classList.contains("active") && !panel.classList.contains("plp-user-hidden"));
         },
+        selectBone: selectBoneByName,
         getSelectedBoneName: function () { return selectedBone ? selectedBone.name : null; },
         getSelectedBoneNames: function () { return selectedBonesGroup.map(function (bone) { return bone.name; }); },
         getPoseMetadata: getPoseMetadata,

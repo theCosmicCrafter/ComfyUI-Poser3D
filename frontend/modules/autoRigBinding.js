@@ -105,6 +105,18 @@
         return ordered;
     }
 
+
+    function stateBoneSlots(state, preferredSlots = null) {
+        if (Array.isArray(state?.bone_slots) && state.bone_slots.length) {
+            const explicit = state.bone_slots.filter((slot) => state.joints?.[slot]);
+            const extras = Object.keys(state.joints || {}).filter((slot) => !explicit.includes(slot));
+            return [...explicit, ...extras];
+        }
+        const baseSlots = (preferredSlots || window.Poser3DAutoRigSkeleton?.slots?.() || []).filter((slot) => state.joints?.[slot]);
+        const extras = Object.keys(state.joints || {}).filter((slot) => !baseSlots.includes(slot));
+        return [...baseSlots, ...extras];
+    }
+
     function createBones(item, joints, parentMap, boneSlots) {
         const bonesBySlot = new Map();
         const bones = [];
@@ -280,6 +292,7 @@
     function refreshRigState(item) {
         if (typeof refreshItemAssetReport === "function") refreshItemAssetReport(item);
         else if (window.Poser3DHumanoidRig) item.humanoidRig = window.Poser3DHumanoidRig.build(item.root, item.boneMap || {});
+        window.dispatchEvent(new CustomEvent("poser3d:autorig-rig-changed", { detail: { item } }));
         refreshRigUi(item);
     }
 
@@ -358,7 +371,9 @@
                 mirroredFrom: joint.mirroredFrom || undefined
             };
         });
-        const parent = { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
+        const parent = state.rig_type === "nonhumanoid" ?
+            { ...(state.parent || {}) } :
+            { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
         const boneSlots = encodedWeights.bone_slots || window.Poser3DAutoRigSkeleton?.slots?.() || Object.keys(joints);
         return {
             schema: "poser3d-autorig/v1",
@@ -373,6 +388,9 @@
                 ...(state.orientation || {}),
                 normalization: state.normalization || null
             },
+            rig_type: state.rig_type || "humanoid",
+            template_id: state.template_id || null,
+            corrective_profile: state.corrective_profile || (state.rig_type === "nonhumanoid" ? "generic" : "humanoid"),
             skeleton: {
                 bone_slots: boneSlots.slice(),
                 joints,
@@ -392,10 +410,10 @@
         if (item.autoRig) throw new Error("This asset already has a generated auto-rig.");
         const sourceMeshes = collectMeshes(item);
         if (!sourceMeshes.length) throw new Error("No unskinned meshes are available for auto-rig binding.");
-        const parent = { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
-        const baseSlots = (window.Poser3DAutoRigSkeleton?.slots?.() || []).filter((slot) => state.joints[slot]);
-        const extraSlots = Object.keys(state.joints).filter((slot) => !baseSlots.includes(slot));
-        const boneSlots = [...baseSlots, ...extraSlots];
+        const parent = state.rig_type === "nonhumanoid" ?
+            { ...(state.parent || {}) } :
+            { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
+        const boneSlots = stateBoneSlots(state);
         const height = Math.max(Number(state.normalization?.height) || 1.7, 0.01);
         const segments = window.Poser3DAutoRigWeights.buildSegments(state.joints, parent, height, boneSlots);
         const job = {
@@ -403,6 +421,7 @@
             boneCount: boneSlots.length,
             bodyHeight: height,
             segments,
+            correctiveProfile: state.corrective_profile || (state.rig_type === "nonhumanoid" ? "generic" : "humanoid"),
             meshes: sourceMeshes.map((mesh) => ({
                 key: mesh.key,
                 positions: mesh.positions,
@@ -433,7 +452,12 @@
         try {
             conversion = applyRig(item, skeletonState, quantizedWeights);
             refreshRigState(item);
-            const validation = window.Poser3DAutoRigValidation?.validate?.(item) || null;
+            const nonhumanoid = state.rig_type === "nonhumanoid";
+            const probeSlots = nonhumanoid ? boneSlots.filter((slot) => parent[slot]).slice(0, 12) : null;
+            const validation = window.Poser3DAutoRigValidation?.validate?.(item, {
+                requireCanonical: !nonhumanoid,
+                probeSlots
+            }) || null;
             const payload = buildPayload(item, state, encodedWeights, conversion, validation);
             payload.finger_status = state.finger_status || null;
             cachePayload(payload);
@@ -485,10 +509,10 @@
         const previousPayload = resolvePayload(item.autoRig);
         const decoded = window.Poser3DAutoRigWeights.decodePackedWeights(previousPayload?.weight_data);
         if (!decoded?.meshes?.length) throw new Error("Stored auto-rig weights could not be decoded.");
-        const parent = { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
-        const storedSlots = (previousPayload.skeleton?.bone_slots || []).filter((slot) => state.joints[slot]);
-        const missingSlots = Object.keys(state.joints).filter((slot) => !storedSlots.includes(slot));
-        const boneSlots = [...storedSlots, ...missingSlots];
+        const parent = state.rig_type === "nonhumanoid" || previousPayload.rig_type === "nonhumanoid" ?
+            { ...(state.parent || {}) } :
+            { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
+        const boneSlots = stateBoneSlots(state, previousPayload.skeleton?.bone_slots || []);
         const changed = new Set((changedSlots || []).filter((slot) => state.joints[slot]));
         if (!changed.size) return { item, payload: item.autoRig, validation: item.autoRig.validation, targeted: true, updatedVertices: 0 };
         const targetSlots = new Set();
@@ -513,6 +537,7 @@
             boneCount: boneSlots.length,
             bodyHeight: height,
             segments,
+            correctiveProfile: state.corrective_profile || previousPayload.corrective_profile || (state.rig_type === "nonhumanoid" || previousPayload.rig_type === "nonhumanoid" ? "generic" : "humanoid"),
             target: {
                 boneIndices: targetBoneIndices,
                 radius: height * 0.18
@@ -557,7 +582,12 @@
             unbind(item);
             const conversion = applyRig(item, skeletonState, quantizedWeights);
             refreshRigState(item);
-            const validation = window.Poser3DAutoRigValidation?.validate?.(item) || null;
+            const nonhumanoid = state.rig_type === "nonhumanoid" || previousPayload.rig_type === "nonhumanoid";
+            const probeSlots = nonhumanoid ? boneSlots.filter((slot) => parent[slot]).slice(0, 12) : null;
+            const validation = window.Poser3DAutoRigValidation?.validate?.(item, {
+                requireCanonical: !nonhumanoid,
+                probeSlots
+            }) || null;
             restoreGeneratedBonePose(item, posedBones);
             const payload = buildPayload(item, state, encodedWeights, conversion, validation);
             payload.finger_status = state.finger_status || previousPayload.finger_status || null;
