@@ -7,9 +7,10 @@ import re
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from playwright.sync_api import Page
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
 
 from .asset_manager import Asset, asset_path
 from .logging_utils import ArtifactStore, RunLogger, sanitize
