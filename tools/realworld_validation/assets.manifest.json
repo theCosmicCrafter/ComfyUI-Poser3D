@@ -1,0 +1,409 @@
+{
+  "schema": "poser3d-realworld-assets/v1",
+  "cache_version": 1,
+  "assets": [
+    {
+      "id": "cesium_man",
+      "file": "CesiumMan.glb",
+      "sha256": "659349b0a374b73d5362a61070039bc8601401bbdeacbece4f3680fb4bfd41b0",
+      "size_bytes": 490956,
+      "kind": "rigged_animated_humanoid",
+      "profiles": [
+        "core",
+        "full"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "skinned",
+        "animated",
+        "humanoid"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/CesiumMan/glTF-Binary/CesiumMan.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/CesiumMan/glTF-Binary/CesiumMan.glb"
+      },
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "commercial_use": true,
+        "attribution_required": true,
+        "notes": "Donated by Cesium for glTF testing; do not use the Cesium trademark as endorsement."
+      },
+      "expectations": {
+        "skins": 1,
+        "animations_min": 1,
+        "derived_unrigged_humanoid": true
+      }
+    },
+    {
+      "id": "rigged_figure",
+      "file": "RiggedFigure.glb",
+      "sha256": "d6be85417d3e256861ee733eea6916093a7af7c79c16366181fd8abcaeb38cf5",
+      "size_bytes": 50116,
+      "kind": "rigged_animated_lowpoly_humanoid",
+      "profiles": [
+        "core",
+        "full"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "skinned",
+        "animated",
+        "low-poly",
+        "humanoid"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/RiggedFigure/glTF-Binary/RiggedFigure.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/RiggedFigure/glTF-Binary/RiggedFigure.glb"
+      },
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "commercial_use": true,
+        "attribution_required": true,
+        "notes": "Donated by Cesium for glTF testing."
+      },
+      "expectations": {
+        "skins": 1,
+        "animations_min": 1,
+        "derived_unrigged_humanoid": true
+      }
+    },
+    {
+      "id": "fox",
+      "file": "Fox.glb",
+      "sha256": "d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7",
+      "size_bytes": 162852,
+      "kind": "rigged_animated_quadruped",
+      "profiles": [
+        "core",
+        "full"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "skinned",
+        "animated",
+        "quadruped",
+        "creature"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/Fox/glTF-Binary/Fox.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/Fox/glTF-Binary/Fox.glb"
+      },
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "commercial_use": true,
+        "attribution_required": true,
+        "notes": "Model by PixelMannen; conversion by AsoboStudio/scurest."
+      },
+      "expectations": {
+        "skins": 1,
+        "animations_min": 3,
+        "derived_unrigged_creature": true
+      }
+    },
+    {
+      "id": "morph_primitives",
+      "file": "MorphPrimitivesTest.glb",
+      "sha256": "2a5ed6470aca41edc813ef5b7eecf2af53264d8e0ab9e6f32156d54245ca18cf",
+      "size_bytes": 53656,
+      "kind": "unrigged_morph_target_fixture",
+      "profiles": [
+        "core",
+        "full"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "morph-targets",
+        "unrigged"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb"
+      },
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "commercial_use": true,
+        "attribution_required": true,
+        "notes": "Morph target test asset by ft-lab."
+      },
+      "expectations": {
+        "morph_targets_min": 1,
+        "skins": 0
+      }
+    },
+    {
+      "id": "box_animated",
+      "file": "BoxAnimated.glb",
+      "sha256": "ad0d18d9a21df0d7c2bd3890e60ce69d60d39a55d9b82bacea7e77ac9e583839",
+      "size_bytes": 11944,
+      "kind": "unrigged_animated_prop",
+      "profiles": [
+        "core",
+        "full"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "animated",
+        "prop",
+        "unskinned-animation"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/BoxAnimated/glTF-Binary/BoxAnimated.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/BoxAnimated/glTF-Binary/BoxAnimated.glb"
+      },
+      "license": {
+        "spdx": "CC0-1.0",
+        "commercial_use": true,
+        "attribution_required": false,
+        "notes": "Khronos animation interoperability fixture."
+      },
+      "expectations": {
+        "animations_min": 1,
+        "skins": 0
+      }
+    },
+    {
+      "id": "avocado",
+      "file": "Avocado.glb",
+      "sha256": "85ae91e60ed519f53a7e2096508837fedd446dcc450f8e05678b7a204679bd12",
+      "size_bytes": 8328156,
+      "kind": "unrigged_static_prop",
+      "profiles": [
+        "core",
+        "full"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "static",
+        "prop",
+        "pbr",
+        "unrigged"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/Avocado/glTF-Binary/Avocado.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/Avocado/glTF-Binary/Avocado.glb"
+      },
+      "license": {
+        "spdx": "CC0-1.0",
+        "commercial_use": true,
+        "attribution_required": false,
+        "notes": "Microsoft CC0 sample asset."
+      },
+      "expectations": {
+        "skins": 0,
+        "rig_state_not": "unrigged_humanoid_candidate"
+      }
+    },
+    {
+      "id": "sheen_chair",
+      "file": "SheenChair.glb",
+      "sha256": "438b0c98b8d08a1ac79d0b75af7bd445e2e71a4743a9d62d60350e299a43f1e4",
+      "size_bytes": 4385048,
+      "kind": "unrigged_scene_prop",
+      "profiles": [
+        "core",
+        "full"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "static",
+        "furniture",
+        "sheen",
+        "unrigged"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/SheenChair/glTF-Binary/SheenChair.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/SheenChair/glTF-Binary/SheenChair.glb"
+      },
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "commercial_use": true,
+        "attribution_required": true,
+        "notes": "Wayfair LLC asset by Eric Chadwick."
+      },
+      "expectations": {
+        "skins": 0,
+        "rig_state_not": "unrigged_humanoid_candidate"
+      }
+    },
+    {
+      "id": "toy_car",
+      "file": "ToyCar.glb",
+      "sha256": "9631414db26edc9a4e6dcca7bdedac03c3aa6ba7926b35c6a6125e7d235a5605",
+      "size_bytes": 5822628,
+      "kind": "unrigged_mechanical_prop",
+      "profiles": [
+        "core",
+        "full"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "static",
+        "mechanical",
+        "unrigged"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/ToyCar/glTF-Binary/ToyCar.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/ToyCar/glTF-Binary/ToyCar.glb"
+      },
+      "license": {
+        "spdx": "CC0-1.0",
+        "commercial_use": true,
+        "attribution_required": false,
+        "notes": "Toy car model by Guido Odendahl; materials adjusted by Eric Chadwick."
+      },
+      "expectations": {
+        "skins": 0,
+        "rig_state_not": "unrigged_humanoid_candidate"
+      }
+    },
+    {
+      "id": "water_bottle",
+      "file": "WaterBottle.glb",
+      "sha256": "074341e0c9b991244ea88fed77221754dfa33b53ee13523fa5f3c10a28a30160",
+      "size_bytes": 8961340,
+      "kind": "unrigged_high_density_prop",
+      "profiles": [
+        "stress"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "static",
+        "high-density",
+        "pbr",
+        "stress"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/WaterBottle/glTF-Binary/WaterBottle.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/WaterBottle/glTF-Binary/WaterBottle.glb"
+      },
+      "license": {
+        "spdx": "CC0-1.0",
+        "commercial_use": true,
+        "attribution_required": false,
+        "notes": "Microsoft CC0 sample asset."
+      },
+      "expectations": {
+        "skins": 0,
+        "rig_state_not": "unrigged_humanoid_candidate"
+      }
+    },
+    {
+      "id": "corset",
+      "file": "Corset.glb",
+      "sha256": "6b4270364f03352db03818c0659f637a52005b9d99576ca973f7cc30bcafec9e",
+      "size_bytes": 13583048,
+      "kind": "unrigged_human_shaped_clothing",
+      "profiles": [
+        "stress",
+        "adversarial"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "unrigged",
+        "clothing",
+        "human-shaped",
+        "high-density",
+        "adversarial"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/Corset/glTF-Binary/Corset.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/Corset/glTF-Binary/Corset.glb"
+      },
+      "license": {
+        "spdx": "CC0-1.0",
+        "commercial_use": true,
+        "attribution_required": false,
+        "notes": "Microsoft CC0 sample asset."
+      },
+      "expectations": {
+        "skins": 0
+      }
+    },
+    {
+      "id": "duck",
+      "file": "Duck.glb",
+      "sha256": "65bf938f54d6073e619e76e007820bbf980cdc3dc0daec0d94830ffc4ae54ab5",
+      "size_bytes": 120484,
+      "kind": "unrigged_creature_prop",
+      "profiles": [
+        "extended"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "unrigged",
+        "creature",
+        "classic-test-asset"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/Duck/glTF-Binary/Duck.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/Duck/glTF-Binary/Duck.glb"
+      },
+      "license": {
+        "spdx": "LicenseRef-SCEA-Shared-Source-1.0",
+        "commercial_use": null,
+        "attribution_required": true,
+        "notes": "Sony Computer Entertainment SCEA Shared Source License; optional extended fixture, not redistributed by Poser3D."
+      },
+      "expectations": {
+        "skins": 0,
+        "rig_state_not": "unrigged_humanoid_candidate"
+      }
+    },
+    {
+      "id": "brainstem",
+      "file": "BrainStem.glb",
+      "sha256": "ddda3a53b5c9771f992463034a430340ba2bac571e5869c723f7cba4976e9174",
+      "size_bytes": 3194848,
+      "kind": "rigged_animated_complex_character",
+      "profiles": [
+        "extended",
+        "stress"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "skinned",
+        "animated",
+        "complex-rig",
+        "license-restricted"
+      ],
+      "source": {
+        "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/BrainStem/glTF-Binary/BrainStem.glb",
+        "repository": "KhronosGroup/glTF-Sample-Models",
+        "path": "2.0/BrainStem/glTF-Binary/BrainStem.glb"
+      },
+      "license": {
+        "spdx": "LicenseRef-Poser-Pro-EULA-Clause-g",
+        "commercial_use": null,
+        "attribution_required": true,
+        "notes": "Smith Micro/Poser Pro EULA clause (g); optional extended fixture, not redistributed by Poser3D."
+      },
+      "expectations": {
+        "skins": 1,
+        "animations_min": 1
+      }
+    }
+  ]
+}

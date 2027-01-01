@@ -375,6 +375,13 @@ python tools/capture_release_assets.py --url http://127.0.0.1:8188/poser3d_ui/in
 
 The Playwright capture script is a development tool, not a runtime dependency.
 
+The staged real-world GLB validation and bounded repair harness is documented in [`docs/realworld-validation.md`](docs/realworld-validation.md). It is hold-before-execute by default:
+
+```bash
+python3 -m tools.realworld_validation.runner --profiles core
+python3 -m tools.realworld_validation.repair_loop --profiles core
+```
+
 ## Project structure
 
 ```text

@@ -1,0 +1,225 @@
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.request
+from pathlib import Path
+
+from tools.realworld_validation.asset_manager import Asset, asset_path, load_manifest, manifest_assets, verify_asset
+from tools.realworld_validation.coverage import FEATURES, coverage_matrix, coverage_summary
+from tools.realworld_validation.failure_analysis import failure_fingerprint, normalize_message
+from tools.realworld_validation.harness_server import realworld_server
+from tools.realworld_validation.repair_loop import classify_report
+from tools.realworld_validation.runner import load_builtin_scenarios, required_assets, select_scenarios
+from tools.realworld_validation.scenario_api import SCENARIOS
+from tools.run_frontend_tests import DEFAULT_TESTS
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class RealWorldHarnessStaticTests(unittest.TestCase):
+    def test_manifest_schema_hashes_and_profiles_validate(self):
+        manifest = load_manifest()
+        self.assertEqual(manifest["schema"], "poser3d-realworld-assets/v1")
+        assets = manifest_assets()
+        self.assertGreaterEqual(len(assets), 10)
+        self.assertIn("core", {profile for asset in assets for profile in asset.profiles})
+        for asset in assets:
+            self.assertEqual(len(asset.sha256), 64, asset.id)
+            self.assertTrue(asset.url.startswith("https://"), asset.id)
+            self.assertTrue(asset.file.endswith(".glb"), asset.id)
+
+    def test_verify_asset_exact_size_and_sha256(self):
+        payload = b"poser3d-realworld-fixture"
+        asset = Asset(
+            id="unit_fixture",
+            file="fixture.glb",
+            sha256=hashlib.sha256(payload).hexdigest(),
+            size_bytes=len(payload),
+            kind="test",
+            profiles=("core",),
+            tags=(),
+            url="https://example.invalid/fixture.glb",
+            license_spdx="CC0-1.0",
+            commercial_use=True,
+            expectations={},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = asset_path(asset, Path(tmp))
+            path.parent.mkdir(parents=True)
+            path.write_bytes(payload)
+            self.assertEqual(verify_asset(asset, Path(tmp)), (True, "ok"))
+            path.write_bytes(payload + b"x")
+            ok, reason = verify_asset(asset, Path(tmp))
+            self.assertFalse(ok)
+            self.assertIn("size mismatch", reason)
+
+    def test_scenario_registry_is_unique_valid_and_feature_mapped(self):
+        load_builtin_scenarios()
+        self.assertGreaterEqual(len(SCENARIOS), 12)
+        feature_keys = {feature.key for feature in FEATURES}
+        for scenario_id, spec in SCENARIOS.items():
+            self.assertEqual(spec["id"], scenario_id)
+            self.assertTrue(spec["profiles"], scenario_id)
+            self.assertTrue(spec["features"], scenario_id)
+            self.assertGreater(spec["timeout_seconds"], 0, scenario_id)
+            unknown = sorted(set(spec["features"]) - feature_keys)
+            self.assertEqual(unknown, [], scenario_id)
+        core, warnings = select_scenarios(["core"], [])
+        self.assertFalse(warnings)
+        self.assertGreaterEqual(len(core), 10)
+        required = required_assets(core)
+        self.assertIn("cesium_man", required)
+        self.assertIn("fox", required)
+
+    def test_coverage_evidence_files_exist(self):
+        for feature in FEATURES:
+            for name in feature.synthetic_tests:
+                self.assertTrue((REPO_ROOT / "tools" / name).is_file(), f"missing browser evidence {name}")
+            for name in feature.unit_tests:
+                self.assertTrue((REPO_ROOT / "tests" / name).is_file(), f"missing unit evidence {name}")
+
+    def test_coverage_matrix_has_no_uncovered_features(self):
+        rows = coverage_matrix(DEFAULT_TESTS)
+        summary = coverage_summary(rows)
+        self.assertEqual(summary["total_features"], len(FEATURES))
+        self.assertEqual(summary["coverage_ratio"], 1.0)
+        self.assertEqual([row for row in rows if row["status"] == "uncovered"], [])
+
+    def test_failure_fingerprint_is_stable_across_paths_and_run_ids(self):
+        first = failure_fingerprint("rw.x", "product_assertion", "bad /home/ubuntu/repos/a/run 20270101T000000Z-deadbeef failed")
+        second = failure_fingerprint("rw.x", "product_assertion", "bad /tmp/other/run 20270102T000000Z-12345678 failed")
+        self.assertEqual(first, second)
+        self.assertNotIn("/home/", normalize_message("/home/ubuntu/repo/file"))
+
+    def test_sequence_host_contract_accepts_valid_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with realworld_server(Path(tmp)) as (base_url, _state):
+                def post(path, payload):
+                    request = urllib.request.Request(
+                        base_url + path,
+                        data=json.dumps(payload).encode(),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(request, timeout=5) as response:
+                        return json.loads(response.read().decode())
+
+                begin = post("/Poser3D/Sequence/Begin", {
+                    "node_id": "unit",
+                    "fps": 12,
+                    "frame_count": 2,
+                    "width": 64,
+                    "height": 64,
+                    "passes": ["openpose", "depth"],
+                    "mode": "keyframes",
+                })
+                self.assertEqual(begin["status"], "success")
+                sequence_id = begin["sequence_id"]
+                frame_payload = {"frame_index": 0, "passes": {"openpose": "data:image/png;base64,AA==", "depth": "data:image/png;base64,AA=="}}
+                accepted = post("/Poser3D/Sequence/FramesBatch", {"sequence_id": sequence_id, "frames": [frame_payload]})
+                self.assertEqual(accepted["accepted"], 1)
+                frame_payload["frame_index"] = 1
+                post("/Poser3D/Sequence/Frame", {"sequence_id": sequence_id, **frame_payload})
+                finish = post("/Poser3D/Sequence/Finish", {"sequence_id": sequence_id, "node_id": "unit"})
+                self.assertEqual(finish["status"], "success")
+                self.assertEqual(finish["frame_count"], 2)
+
+    def test_cached_fixture_structure_matches_manifest_expectations_when_present(self):
+        cache = Path.home() / ".cache" / "poser3d-realworld"
+        if not cache.is_dir():
+            self.skipTest("fixture cache is not staged on this machine")
+        import struct
+
+        def glb_json(path):
+            data = path.read_bytes()
+            if data[:4] != b"glTF":
+                raise AssertionError(f"not a binary GLB: {path}")
+            length = struct.unpack_from("<I", data, 12)[0]
+            return json.loads(data[20:20 + length])
+
+        checked = 0
+        for asset in manifest_assets():
+            path = asset_path(asset, cache)
+            if not path.is_file():
+                continue
+            doc = glb_json(path)
+            expectations = asset.expectations
+            if "skins" in expectations:
+                self.assertGreaterEqual(len(doc.get("skins", [])), int(expectations["skins"]), asset.id)
+            if "animations_min" in expectations:
+                self.assertGreaterEqual(len(doc.get("animations", [])), int(expectations["animations_min"]), asset.id)
+            checked += 1
+        self.assertGreaterEqual(checked, 8)
+
+    def test_real_asset_route_serves_only_verified_cache_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            asset_dir = Path(tmp) / "cesium_man"
+            asset_dir.mkdir()
+            payload = b"glb-test-payload"
+            (asset_dir / "CesiumMan.glb").write_bytes(payload)
+            with realworld_server(Path(tmp)) as (base_url, _state):
+                with urllib.request.urlopen(base_url + "/poser3d_assets/realworld/cesium_man/CesiumMan.glb", timeout=5) as response:
+                    self.assertEqual(response.read(), payload)
+                with self.assertRaises(Exception):
+                    urllib.request.urlopen(base_url + "/poser3d_assets/realworld/cesium_man/missing.glb", timeout=5)
+
+    def test_repair_classification_preserves_fingerprints_and_asset_ids(self):
+        report = {
+            "status": "failed",
+            "scenario_results": [
+                {
+                    "scenario_id": "rw.example",
+                    "status": "failed",
+                    "failure_class": "product_assertion",
+                    "failure_fingerprint": "abc123",
+                    "error": {"message": "expected rig quality"},
+                }
+            ],
+        }
+        failures = classify_report(report)
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["fingerprint"], "abc123")
+        preflight = {
+            "status": "preflight_failed",
+            "preflight": {
+                "checks": [
+                    {"name": "required_fixture_cache", "ok": False, "details": {"missing": {"fox": {"reason": "missing"}}}}
+                ]
+            },
+        }
+        asset_failures = classify_report(preflight)
+        self.assertEqual(asset_failures[0]["failure_class"], "asset_missing")
+        self.assertEqual(asset_failures[0]["asset_ids"], ["fox"])
+
+    def test_shell_entry_points_parse(self):
+        for name in ["stage_realworld_validation.sh", "run_realworld_validation.sh", "repair_realworld_validation.sh"]:
+            path = REPO_ROOT / "tools" / "realworld_validation" / name
+            result = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_runner_and_repair_loop_default_to_held_stage(self):
+        runner = subprocess.run(
+            [sys.executable, "-m", "tools.realworld_validation.runner", "--profiles", "core", "--artifact-root", tempfile.mkdtemp()],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(runner.returncode, 0, runner.stderr)
+        self.assertTrue(json.loads(runner.stdout)["held"])
+        repair = subprocess.run(
+            [sys.executable, "-m", "tools.realworld_validation.repair_loop", "--profiles", "core"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(repair.returncode, 0, repair.stderr)
+        self.assertTrue(json.loads(repair.stdout)["held"])
+
+
+if __name__ == "__main__":
+    unittest.main()
