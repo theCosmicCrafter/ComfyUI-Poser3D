@@ -160,6 +160,7 @@ class ScenarioContext:
         if self.page.locator("#btn-quickstart-close").count():
             self.page.click("#btn-quickstart-close", force=True)
         self.page.wait_for_function("typeof sceneRegistry !== 'undefined' && window.Poser3DRenderLoop", timeout=20000)
+        self.page.wait_for_function("typeof bodyLoadsPending === 'undefined' || bodyLoadsPending === 0", timeout=30000)
         self.page.evaluate("""() => {
             const toggle = document.getElementById('autosync-toggle');
             if (toggle?.checked) toggle.click();
