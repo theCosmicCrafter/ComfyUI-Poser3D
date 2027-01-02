@@ -211,7 +211,8 @@
         delete mesh.bindMatrixInverse;
         delete mesh.skeleton;
         delete mesh.userData.poser3dAutoRigMesh;
-        delete mesh.userData.poser3dAutoRigSourceKey;
+        if (record.key) mesh.userData.poser3dAutoRigSourceKey = record.key;
+        else delete mesh.userData.poser3dAutoRigSourceKey;
         restoreMaterialSkinning(record.materialSkinning);
     }
 
