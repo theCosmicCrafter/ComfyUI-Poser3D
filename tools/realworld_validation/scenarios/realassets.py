@@ -392,6 +392,7 @@ def yedp_editor_output_controls(ctx):
                 const metadata = window.Poser3DSceneMetadata.build('realworld-background', { includePortableAssets: true });
                 const backgroundState = metadata.background || null;
                 const assets = Object.values(metadata.assets || {}).filter((asset) => asset.kind === 'background');
+                window.Poser3DBackground.setOpacity(0.12, { markDirty: false });
                 const acceptedRestore = restoreSceneState(metadata);
                 await new Promise((resolve) => setTimeout(resolve, 250));
                 return {
@@ -407,6 +408,7 @@ def yedp_editor_output_controls(ctx):
             data_url,
         )
         ctx.check(background["accepted"] is True and background["assetCount"] >= 1, "Real background asset was not stored portably", background=background)
+        ctx.check(background["acceptedRestore"] is True, "Background workflow restore was rejected", background=background)
         ctx.check(background["backgroundState"].get("present") is True, "Background state missing from workflow metadata", background=background)
         ctx.check(abs(background["restoredOpacity"] - 0.45) < 0.02, "Background opacity did not restore", background=background)
         ctx.record_metric("yedp_background", background)
