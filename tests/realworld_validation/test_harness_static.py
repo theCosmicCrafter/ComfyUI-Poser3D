@@ -205,7 +205,7 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
             doc = glb_json(path)
             expectations = asset.expectations
             if "skins" in expectations:
-                self.assertGreaterEqual(len(doc.get("skins", [])), int(expectations["skins"]), asset.id)
+                self.assertEqual(len(doc.get("skins", [])), int(expectations["skins"]), asset.id)
             if "animations_min" in expectations:
                 self.assertGreaterEqual(len(doc.get("animations", [])), int(expectations["animations_min"]), asset.id)
             checked += 1
