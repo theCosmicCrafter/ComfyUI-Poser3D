@@ -59,6 +59,7 @@ DEFAULT_TESTS = [
     "test_photo_pose_refinements.py",
     "test_hand_grips_and_custom.py",
     "test_guides_lighting_smart_import.py",
+    "test_sequence_timeline.py",
 ]
 
 MODEL_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")
