@@ -192,7 +192,7 @@
     }
 
     function applyTemplate(templateId) {
-        if (!current) return;
+        if (!current || current.generationPending) return;
         if (templateId === "blank") {
             installTemplate(blankTemplate(current.item));
             return;
@@ -268,8 +268,17 @@
         const suggestion = inference?.template ? ` Suggested from geometry: ${inference.template} (${Math.round(inference.confidence * 100)}%).` : "";
         document.getElementById("freeform-rig-summary").textContent =
             `${current.item.name}: ${count} custom joint${count === 1 ? "" : "s"}, ${templateName} template.${suggestion}`;
+        const busy = current.generationPending === true;
         const generateButton = document.getElementById("btn-freeform-generate");
-        if (generateButton) generateButton.disabled = count < 2;
+        if (generateButton) generateButton.disabled = busy || count < 2;
+        ["template", "place", "stroke", "delete", "clear"].forEach((name) => {
+            const button = document.getElementById(`btn-freeform-${name}`);
+            if (button) button.disabled = busy;
+        });
+        const templateSelect = document.getElementById("freeform-template-select");
+        if (templateSelect) templateSelect.disabled = busy;
+        const jointCount = document.getElementById("freeform-joint-count");
+        if (jointCount) jointCount.disabled = busy;
     }
 
     function serializedState() {
@@ -299,7 +308,7 @@
     }
 
     function generate() {
-        if (!current || !window.Poser3DAutoRigBinding?.generate) return;
+        if (!current || current.generationPending || !window.Poser3DAutoRigBinding?.generate) return;
         if (current.item.locked === true) {
             if (typeof showStatus === "function") showStatus("Unlock this object before generating a custom rig", "error");
             return;
@@ -310,6 +319,8 @@
             return;
         }
         const generationItem = current.item;
+        current.generationPending = true;
+        updatePanel();
         const button = document.getElementById("btn-freeform-generate");
         button.disabled = true;
         button.textContent = "Generating…";
@@ -328,6 +339,10 @@
                 if (typeof showStatus === "function") showStatus(`Custom rig generation failed: ${error?.message || error}`);
             }
         }).finally(() => {
+            if (current?.item === generationItem) {
+                current.generationPending = false;
+                updatePanel();
+            }
             button.disabled = false;
             button.textContent = "Generate custom rig";
         });
@@ -362,7 +377,7 @@
     }
 
     function addJoint(position) {
-        if (!current) return null;
+        if (!current || current.generationPending) return null;
         const slot = nextCustomSlot();
         current.jointStates.set(slot, position.clone());
         if (!current.template.joints) current.template.joints = {};
@@ -375,7 +390,7 @@
     }
 
     function deleteLastJoint() {
-        if (!current || !current.boneSlots.length) return;
+        if (!current || current.generationPending || !current.boneSlots.length) return;
         const slot = current.boneSlots.pop();
         current.jointStates.delete(slot);
         delete current.parent[slot];
@@ -384,7 +399,7 @@
     }
 
     function pointerDown(event) {
-        if (!current || event.button !== 0 || event.target !== renderer.domElement) return;
+        if (!current || current.generationPending || event.button !== 0 || event.target !== renderer.domElement) return;
         const rect = renderer.domElement.getBoundingClientRect();
         pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -419,7 +434,7 @@
     }
 
     function pointerMove(event) {
-        if (!current) return;
+        if (!current || current.generationPending) return;
         if (dragging && event.pointerId === dragging.pointerId) {
             const rect = renderer.domElement.getBoundingClientRect();
             pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;

@@ -408,6 +408,7 @@
     async function generate(item, state) {
         if (!item?.root || !state?.joints) throw new Error("No editable skeleton estimate is available for auto-rig generation.");
         if (item.autoRig) throw new Error("This asset already has a generated auto-rig.");
+        if (activeWeightJobs.has(item)) throw new Error("Auto-rig weight generation is already in progress for this asset.");
         const sourceMeshes = collectMeshes(item);
         if (!sourceMeshes.length) throw new Error("No unskinned meshes are available for auto-rig binding.");
         const parent = state.rig_type === "nonhumanoid" ?

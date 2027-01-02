@@ -257,6 +257,19 @@ def main():
         assert manual_setup["parent"]["NRCustom2"] == "NRCustom1", manual_setup
         assert manual_setup["template"] == "blank", manual_setup
         page.click("#btn-freeform-generate")
+        pending_edit = page.evaluate("""() => {
+            const before = window.Poser3DFreeformRigEditor.state().bone_slots.length;
+            window.Poser3DFreeformRigEditor.addJointAt([0.7, 0.08, 0]);
+            return {
+                before,
+                after: window.Poser3DFreeformRigEditor.state().bone_slots.length,
+                generateDisabled: document.getElementById('btn-freeform-generate').disabled,
+                placeDisabled: document.getElementById('btn-freeform-place').disabled
+            };
+        }""")
+        assert pending_edit["before"] == pending_edit["after"], pending_edit
+        assert pending_edit["generateDisabled"] is True, pending_edit
+        assert pending_edit["placeDisabled"] is True, pending_edit
         page.wait_for_function("window.__manualChainBar?.autoRig?.schema === 'poser3d-autorig/v1'", timeout=15000)
         manual = page.evaluate("""() => ({
             validation: window.__manualChainBar.autoRig.validation,
