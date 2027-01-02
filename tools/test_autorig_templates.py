@@ -375,6 +375,20 @@ def main():
             }""", [point])
         pointer_event("pointerup", "end")
         assert page.evaluate("controls.enabled") is True
+        export_visibility = page.evaluate("""() => {
+            const group = window.Poser3DFreeformRigEditor.active()?.group;
+            const originalRender = renderer.render.bind(renderer);
+            let visibleDuringExport = null;
+            renderer.render = (renderScene, renderCamera) => {
+                visibleDuringExport = group.visible;
+                originalRender(renderScene, renderCamera);
+            };
+            renderForExport();
+            renderer.render = originalRender;
+            return { visibleDuringExport, visibleAfterExport: group.visible };
+        }""")
+        assert export_visibility["visibleDuringExport"] is False, export_visibility
+        assert export_visibility["visibleAfterExport"] is True, export_visibility
         interaction = page.evaluate("""() => ({
             count: window.Poser3DFreeformRigEditor.state().bone_slots.length,
             slots: window.Poser3DFreeformRigEditor.state().bone_slots,

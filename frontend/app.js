@@ -1667,6 +1667,7 @@ function renderForExport() {
         [...layoutAidHelpers.values()].forEach((helper) => { helper.visible = false; });
         window.Poser3DStudioTools?.setExportHidden?.(true);
         window.Poser3DAutoRigPreview?.setExportHidden?.(true);
+        window.Poser3DFreeformRigEditor?.setExportHidden?.(true);
         try {
             if (bgExportEnabled) {
                 // Include the background in the output
@@ -1681,6 +1682,7 @@ function renderForExport() {
         } finally {
             window.Poser3DStudioTools?.setExportHidden?.(false);
             window.Poser3DAutoRigPreview?.setExportHidden?.(false);
+            window.Poser3DFreeformRigEditor?.setExportHidden?.(false);
             renderCameraHelper.visible = helperWasVisible;
             [...layoutAidHelpers.values()].forEach((helper, index) => { helper.visible = layoutAidVisibility[index]; });
         }

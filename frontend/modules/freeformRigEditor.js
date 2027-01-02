@@ -252,6 +252,10 @@
         return current;
     }
 
+    function setExportHidden(hidden) {
+        if (current?.group) current.group.visible = !hidden;
+    }
+
     function updatePanel(inference = null) {
         if (!panel) return;
         if (!current) {
@@ -468,6 +472,7 @@
         start,
         stop,
         active,
+        setExportHidden,
         state: serializedState,
         applyTemplate: (templateId) => applyTemplate(templateId),
         addJointAt: (position) => addJoint(new THREE.Vector3().fromArray(position))
