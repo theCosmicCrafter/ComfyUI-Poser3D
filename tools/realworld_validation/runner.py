@@ -472,6 +472,35 @@ def execute_run(args) -> int:
             unit_baseline = run_unit_baseline(run_dir, logger)
             if baseline["status"] != "passed" and args.stop_after_baseline_failure:
                 logger.event("baseline_aborted_run", level="error", baseline=baseline)
+                try:
+                    from tools.run_frontend_tests import DEFAULT_TESTS
+                except Exception:
+                    DEFAULT_TESTS = []
+                matrix = coverage_matrix(
+                    DEFAULT_TESTS,
+                    set(),
+                    passed_synthetic_files(baseline),
+                    set(unit_baseline.get("passed_files") or []),
+                )
+                coverage = write_coverage_json(matrix, run_dir / "coverage.json")
+                report = {
+                    "schema": "poser3d-realworld-report/v1",
+                    "run_id": logger.run_id,
+                    "status": "failed",
+                    "created_at": time.time(),
+                    "profiles": profiles,
+                    "git": provenance,
+                    "preflight": pre,
+                    "baseline": baseline,
+                    "unit_baseline": unit_baseline,
+                    "summary": {"total": len(selected), "passed": 0, "failed": 0, "errors": 0, "assertions": 0},
+                    "scenario_results": [],
+                    "coverage": coverage,
+                    "coverage_summary": coverage_summary(matrix),
+                    "failure_summary": "Run stopped after synthetic baseline failure",
+                }
+                write_json_report(run_dir, report)
+                write_html_report(run_dir, report)
                 return 1
 
         results = []
