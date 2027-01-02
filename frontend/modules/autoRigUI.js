@@ -83,6 +83,7 @@
             const inspection = window.Poser3DAutoRigInspect;
             if (inspection?.active?.()?.item !== item) inspection?.enable?.(item, inspectModeSelect?.value || "heatmap", inspectBoneSelect.value);
             else inspection?.setBone?.(inspectBoneSelect.value);
+            if (inspectModeSelect && inspection?.active?.()?.mode) inspectModeSelect.value = inspection.active().mode;
             inspectionEnabled();
         });
         inspectModeSelect?.addEventListener("change", () => {

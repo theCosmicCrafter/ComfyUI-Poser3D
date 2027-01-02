@@ -204,6 +204,12 @@ def main():
             document.getElementById('autorig-inspect-mode').value = 'unweighted';
             document.getElementById('autorig-inspect-mode').dispatchEvent(new Event('change', { bubbles: true }));
             const unweightedMode = window.Poser3DAutoRigInspect.active()?.mode;
+            document.getElementById('autorig-inspect-mode').value = 'influences';
+            document.getElementById('autorig-inspect-mode').dispatchEvent(new Event('change', { bubbles: true }));
+            boneSelect.value = 'LeftForeArm';
+            boneSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            const modeAfterBoneChange = window.Poser3DAutoRigInspect.active()?.mode;
+            const selectorAfterBoneChange = document.getElementById('autorig-inspect-mode').value;
             document.getElementById('btn-autorig-inspect-off').click();
             return {
                 heat,
@@ -211,6 +217,8 @@ def main():
                 restored,
                 influenceMode,
                 unweightedMode,
+                modeAfterBoneChange,
+                selectorAfterBoneChange,
                 off: !window.Poser3DAutoRigInspect.active(),
                 presentationCleared: !document.getElementById('autorig-modal')?.classList.contains('inspection-active'),
                 materialRestored: firstMesh.material === originalMaterial,
@@ -230,6 +238,8 @@ def main():
         assert inspection["restored"] is True, inspection
         assert inspection["influenceMode"] == "influences", inspection
         assert inspection["unweightedMode"] == "unweighted", inspection
+        assert inspection["modeAfterBoneChange"] == "heatmap", inspection
+        assert inspection["selectorAfterBoneChange"] == "heatmap", inspection
         assert inspection["off"] is True, inspection
         assert inspection["presentationCleared"] is True, inspection
         assert inspection["materialRestored"] is True, inspection
