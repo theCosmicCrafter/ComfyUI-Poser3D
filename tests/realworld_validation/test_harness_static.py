@@ -234,6 +234,15 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
                     self.assertEqual(response.read(), payload)
                 with self.assertRaises(Exception):
                     urllib.request.urlopen(base_url + "/poser3d_assets/realworld/cesium_man/missing.glb", timeout=5)
+                outside = Path(tmp) / "outside.glb"
+                outside.write_bytes(b"outside")
+                link = asset_dir / "linked.glb"
+                try:
+                    link.symlink_to(outside)
+                    with self.assertRaises(Exception):
+                        urllib.request.urlopen(base_url + "/poser3d_assets/realworld/cesium_man/linked.glb", timeout=5)
+                except OSError:
+                    pass
 
     def test_repair_classification_preserves_fingerprints_and_asset_ids(self):
         report = {

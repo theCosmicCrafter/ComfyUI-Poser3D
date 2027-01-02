@@ -21,6 +21,8 @@ from PIL import Image
 
 from tools.run_frontend_tests import MockPoserHandler, MockServerState, _MockHTTPServer
 
+from .asset_manager import manifest_assets
+
 ASSET_URL_RE = re.compile(r"^/poser3d_assets/realworld/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+\.(?:glb|gltf|fbx|obj|png|jpg|jpeg|webp))$")
 
 DATA_URL_PREFIX_RE = re.compile(r"^data:image/[A-Za-z0-9.+-]+;base64,")
@@ -214,9 +216,17 @@ class RealWorldPoserHandler(MockPoserHandler):
         match = ASSET_URL_RE.match(path)
         if match:
             asset_id, filename = match.groups()
-            target = (self.cache_root / asset_id / filename).resolve()
-            expected_root = (self.cache_root / asset_id).resolve()
-            if expected_root not in target.parents and target != expected_root:
+            try:
+                asset = next(asset for asset in manifest_assets() if asset.id == asset_id)
+            except StopIteration:
+                self.send_error(HTTPStatus.FORBIDDEN)
+                return
+            if asset.file != filename:
+                self.send_error(HTTPStatus.FORBIDDEN)
+                return
+            cache_root = self.cache_root.resolve()
+            target = (cache_root / asset_id / filename).resolve()
+            if cache_root not in target.parents:
                 self.send_error(HTTPStatus.FORBIDDEN)
                 return
             self._send_file(target)
