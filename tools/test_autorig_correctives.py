@@ -350,6 +350,53 @@ def main():
         assert undo_redo["redone"]["dataMatchesAfter"] is True, undo_redo
         assert abs(undo_redo["redone"]["boneY"] - rebound["boneY"]) < 1e-6, undo_redo
 
+        stale_rebind = page.evaluate("""async () => {
+            const item = window.__autoRigCorrectiveItem;
+            const payload = JSON.parse(JSON.stringify(item.autoRig));
+            const state = {
+                joints: payload.skeleton.joints,
+                parent: payload.skeleton.parent,
+                normalization: payload.orientation?.normalization || { height: 1.7 },
+                finger_status: payload.finger_status || null
+            };
+            state.joints.RightForeArm.position[1] -= 0.01;
+            const originalGenerate = window.Poser3DAutoRigWeights.generateWithWorker;
+            window.Poser3DAutoRigWeights.generateWithWorker = () => {
+                let rejectPromise = null;
+                const task = {
+                    cancelled: false,
+                    promise: new Promise((resolve, reject) => { rejectPromise = reject; }),
+                    cancel() {
+                        this.cancelled = true;
+                        rejectPromise?.(new Error('test cancellation'));
+                    }
+                };
+                return task;
+            };
+            let outcome;
+            try {
+                const rebind = window.Poser3DAutoRigBinding.recomputeTargeted(item, state, ['RightForeArm']);
+                window.Poser3DAutoRigBinding.unbind(item);
+                outcome = await rebind.then(
+                    () => ({ resolved: true }),
+                    (error) => ({ resolved: false, message: error?.message || String(error) })
+                );
+            } finally {
+                window.Poser3DAutoRigWeights.generateWithWorker = originalGenerate;
+            }
+            let skinned = 0;
+            let bones = 0;
+            item.root.traverse((object) => {
+                if (object.isSkinnedMesh) skinned += 1;
+                if (object.isBone) bones += 1;
+            });
+            return { outcome, autoRig: Boolean(item.autoRig), skinned, bones };
+        }""")
+        assert stale_rebind["outcome"]["resolved"] is False, stale_rebind
+        assert stale_rebind["autoRig"] is False, stale_rebind
+        assert stale_rebind["skinned"] == 0, stale_rebind
+        assert stale_rebind["bones"] == 0, stale_rebind
+
         browser.close()
         assert not errors, errors
 

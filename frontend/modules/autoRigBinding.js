@@ -295,6 +295,7 @@
     }
 
     function unbind(item) {
+        cancel(item);
         if (!item?.autoRig && !(item?.autoRigOriginals || []).length && !hasGeneratedBones(item)) return false;
         if (window.Poser3DAutoRigInspect?.active?.()?.item === item) window.Poser3DAutoRigInspect.disable();
         restoreOriginalMeshes(item);
@@ -528,6 +529,9 @@
         let weightResults;
         try {
             weightResults = await weightTask.promise;
+            if (activeWeightJobs.get(item) !== weightTask || !payloadsEquivalent(item.autoRig, previousPayload)) {
+                throw new Error("Discarded stale auto-rig rebind results.");
+            }
         } finally {
             if (activeWeightJobs.get(item) === weightTask) activeWeightJobs.delete(item);
         }
