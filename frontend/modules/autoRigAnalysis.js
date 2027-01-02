@@ -440,13 +440,15 @@
             reasons.push(`Height-to-width ratio is ${round(scores.verticalRatio, 2)}.`);
             if (scores.legGap >= 0.45) reasons.push("The lower body shows separated left/right leg masses.");
             const radiallySymmetricProp = scores.radialCrossSection >= 0.82 && scores.verticalRatio < 4;
+            const strongHumanoidEvidence = scores.confidence >= 0.75;
+            const borderlineHumanoidEvidence = scores.confidence >= 0.70 && scores.radialCrossSection < 0.45;
             if (knownStaticProp) {
                 rigState = "static_prop";
                 reasons.push("The object comes from the scene-object catalog or is explicitly marked as a prop, so object transforms and attachments are the right controls.");
             } else if (radiallySymmetricProp) {
                 rigState = "static_prop";
                 reasons.push("Most horizontal cross-sections are nearly circular, which indicates a radially symmetric prop rather than a humanoid with separated left/right limbs.");
-            } else if (scores.confidence >= 0.75 && scores.orientationScore >= 0.50) {
+            } else if ((strongHumanoidEvidence || borderlineHumanoidEvidence) && scores.orientationScore >= 0.50) {
                 rigState = "unrigged_humanoid_candidate";
                 reasons.push("The mesh is a candidate for the planned humanoid skeleton-estimation pass.");
             } else {
