@@ -163,11 +163,21 @@ def bvh_mocap_import(ctx):
         ctx.check((loaded["duration"] or 0) > 0.1, "BVH clip duration invalid", loaded=loaded)
         ctx.check(loaded["timeline"]["sourceMode"] == "clip", "BVH import did not switch timeline to clip mode", loaded=loaded)
     with ctx.step("scrub_and_serialize_bvh_pose"):
+        zero_seek = ctx.page.evaluate("() => window.Poser3DAnimation.seek(0, { markDirty: false })")
+        ctx.check(zero_seek.get("ok") is True, "BVH clip frame-zero seek failed", seek=zero_seek)
+        zero_metadata = ctx.page.evaluate("() => window.Poser3DSceneMetadata.build('realworld-node', { includePortableAssets: false })")
+        zero_character = next((obj for obj in zero_metadata.get("objects", []) if obj.get("is_character")), None)
         seek = ctx.page.evaluate("() => window.Poser3DAnimation.seek(0.08, { markDirty: true })")
         ctx.check(seek.get("ok") is True, "BVH clip seek failed", seek=seek)
         metadata = ctx.page.evaluate("() => window.Poser3DSceneMetadata.build('realworld-node', { includePortableAssets: false })")
         character = next((obj for obj in metadata.get("objects", []) if obj.get("is_character")), None)
         ctx.check(bool(character and character.get("bone_pose")), "BVH-posed character bone state missing from workflow metadata")
+        ctx.check(
+            bool(zero_character and zero_character.get("bone_pose")) and zero_character.get("bone_pose") != character.get("bone_pose"),
+            "BVH scrub did not change the serialized bone pose",
+            zero_pose=zero_character.get("bone_pose") if zero_character else None,
+            later_pose=character.get("bone_pose") if character else None,
+        )
     ctx.screenshot("bvh_mocap")
     ctx.assert_console_clean()
 
