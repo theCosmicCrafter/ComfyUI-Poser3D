@@ -537,6 +537,7 @@
             joints: state.joints,
             parent
         };
+        if (window.Poser3DAutoRigInspect?.active?.()?.item === item) window.Poser3DAutoRigInspect.disable();
         const posedBones = captureGeneratedBonePose(item, previousPayload);
         try {
             unbind(item);
