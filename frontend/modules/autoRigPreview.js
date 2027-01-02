@@ -176,6 +176,7 @@
 
     function start(item, options = {}) {
         if (!item?.root) return null;
+        const previousMirrorEdit = current?.mirrorEdit;
         const estimate = window.Poser3DAutoRigSkeleton?.estimate?.(item.root, {
             analysis: item.assetReport?.autorig_analysis || null,
             forwardSign: options.forwardSign === -1 ? -1 : 1,
@@ -192,7 +193,7 @@
                 mirrorX: Boolean(options.mirrorX),
                 yawSteps: ((Number(options.yawSteps) || 0) % 4 + 4) % 4
             },
-            mirrorEdit: options.mirrorEdit !== false,
+            mirrorEdit: previousMirrorEdit !== undefined ? previousMirrorEdit : options.mirrorEdit !== false,
             ...buildVisuals(item, estimate)
         };
         syncVisuals();

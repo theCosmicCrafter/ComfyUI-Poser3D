@@ -345,6 +345,13 @@ def main():
         page.select_option("#autorig-yaw-select", "0")
         page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 0", timeout=5000)
         assert page.locator("#autorig-mirror-edit-toggle").is_checked()
+        page.uncheck("#autorig-mirror-edit-toggle")
+        page.select_option("#autorig-yaw-select", "1")
+        page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 1", timeout=5000)
+        assert not page.locator("#autorig-mirror-edit-toggle").is_checked()
+        page.check("#autorig-mirror-edit-toggle")
+        page.select_option("#autorig-yaw-select", "0")
+        page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 0", timeout=5000)
 
         export_check = page.evaluate("""() => {
             const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
