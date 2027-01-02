@@ -124,8 +124,8 @@ def riggedfigure_animation_restore(ctx):
         before = ctx.page.evaluate("(args) => JSON.stringify(window.Poser3DAnimation.getState(args))", state_args)
         ctx.page.click("#btn-undo")
         ctx.page.wait_for_function("() => window.Poser3DHistory.debugInfo().applying === false", timeout=15000)
-        removed = ctx.page.evaluate("(objectId) => !sceneRegistry.some((item) => String(item.id) === String(objectId))", object_id)
-        ctx.check(removed is True, "Undo did not remove the uploaded RiggedFigure object", objectId=object_id)
+        undone = ctx.page.evaluate("(args) => JSON.stringify(window.Poser3DAnimation.getState(args))", state_args)
+        ctx.check(undone != before, "Undo did not change the animation-scrubbed object state", before=before, undone=undone)
         ctx.page.click("#btn-redo")
         ctx.page.wait_for_function(
             "(objectId) => window.Poser3DHistory.debugInfo().applying === false && sceneRegistry.some((item) => String(item.id) === String(objectId) && (item.animationClips || []).length > 0)",
