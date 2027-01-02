@@ -449,6 +449,21 @@ def main():
         assert after_drag["materialColors"]["handleColor"] == clay_before["handleColor"], after_drag["materialColors"]
         assert after_drag["materialColors"]["sourceColor"] == clay_before["sourceColor"], after_drag["materialColors"]
 
+        page.select_option("#autorig-yaw-select", "1")
+        page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 1", timeout=5000)
+        preserved = page.evaluate("() => window.Poser3DAutoRigPreview.state()")
+        preserved_delta = sum((preserved["joints"]["RightHand"]["position"][index] - after_pos[index]) ** 2 for index in range(3)) ** 0.5
+        assert preserved_delta < 1e-8, {"corrected": after_pos, "preserved": preserved["joints"]["RightHand"]["position"]}
+        page.select_option("#autorig-yaw-select", "0")
+        page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.yawSteps === 0", timeout=5000)
+        page.click("#btn-autorig-reestimate")
+        page.wait_for_timeout(150)
+        reset_state = page.evaluate("() => window.Poser3DAutoRigPreview.state()")
+        reset_delta = sum((reset_state["joints"]["RightHand"]["position"][index] - before_pos[index]) ** 2 for index in range(3)) ** 0.5
+        corrected_delta = sum((reset_state["joints"]["RightHand"]["position"][index] - after_pos[index]) ** 2 for index in range(3)) ** 0.5
+        assert reset_delta < 1e-6, {"reset": reset_state["joints"]["RightHand"]["position"], "original": before_pos}
+        assert corrected_delta > 0.005, {"reset": reset_state["joints"]["RightHand"]["position"], "corrected": after_pos}
+
         cancel_drag_check = page.evaluate("""() => {
             const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
             const preview = window.Poser3DAutoRigPreview.active();

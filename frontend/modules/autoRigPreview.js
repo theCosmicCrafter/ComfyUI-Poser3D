@@ -54,7 +54,7 @@
         document.getElementById("btn-autorig-clear-preview")?.addEventListener("click", stop);
         document.getElementById("btn-autorig-reestimate")?.addEventListener("click", () => {
             if (!current) return;
-            start(current.item, current.options);
+            start(current.item, current.options, { preserveCorrections: false });
         });
         document.getElementById("autorig-yaw-select")?.addEventListener("change", (event) => {
             if (!current) return;
@@ -174,9 +174,16 @@
         return { group, handles, jointStates, parentPairs, lineGeometry };
     }
 
-    function start(item, options = {}) {
+    function start(item, options = {}, settings = {}) {
         if (!item?.root) return null;
         const previousMirrorEdit = current?.mirrorEdit;
+        const correctedPositions = new Map();
+        if (settings.preserveCorrections !== false && current?.item === item) {
+            Object.entries(current.estimate?.joints || {}).forEach(([slot, joint]) => {
+                const position = current.jointStates.get(slot);
+                if (joint?.corrected && position) correctedPositions.set(slot, position.clone());
+            });
+        }
         const estimate = window.Poser3DAutoRigSkeleton?.estimate?.(item.root, {
             analysis: item.assetReport?.autorig_analysis || null,
             forwardSign: options.forwardSign === -1 ? -1 : 1,
@@ -196,6 +203,13 @@
             mirrorEdit: previousMirrorEdit !== undefined ? previousMirrorEdit : options.mirrorEdit !== false,
             ...buildVisuals(item, estimate)
         };
+        correctedPositions.forEach((position, slot) => {
+            const target = current.jointStates.get(slot);
+            if (!target || !current.estimate.joints[slot]) return;
+            target.copy(position);
+            current.estimate.joints[slot].position = target.toArray();
+            current.estimate.joints[slot].corrected = true;
+        });
         syncVisuals();
         updatePanel();
         return current;
