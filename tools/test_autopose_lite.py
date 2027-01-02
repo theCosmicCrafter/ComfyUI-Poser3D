@@ -179,7 +179,6 @@ def main():
 
         page.check("#autopose-overlay-toggle")
         page.wait_for_function("window.Poser3DAutoposeLite.settings.showOverlay === true", timeout=5000)
-        page.evaluate("() => window.Poser3DAutoposeLite.refresh()")
         overlay = page.evaluate("""() => {
             const group = window.Poser3DAutoposeLite.getOverlayGroup();
             return {
