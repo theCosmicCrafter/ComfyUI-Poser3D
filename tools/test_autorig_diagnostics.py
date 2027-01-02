@@ -28,13 +28,13 @@ def main():
         result = page.evaluate(
             """(mhrParents) => {
             const out = {};
-            function makeMhrFixture(parents, breakHierarchy = false) {
+            function makeMhrFixture(parents, breakHierarchy = false, prefix = 'bone') {
                 const root = new THREE.Group();
                 root.name = breakHierarchy ? 'generic-bone-fixture' : 'mhr-fixture';
                 const bones = [];
                 for (let index = 0; index < 127; index += 1) {
                     const bone = new THREE.Bone();
-                    bone.name = `bone_${String(index).padStart(3, '0')}`;
+                    bone.name = `${prefix}_${String(index).padStart(3, '0')}`;
                     bone.position.set((index % 5) * 0.01, index * 0.002, 0);
                     bones.push(bone);
                 }
@@ -51,8 +51,48 @@ def main():
             const mhr = makeMhrFixture(mhrParents, false);
             out.mhr_validation = window.Poser3DHumanoidRig.validateRigBones(mhr.bones);
             out.mhr_control_report = window.Poser3DControlPasses.inspectRig(mhr.root);
+            const jointMhr = makeMhrFixture(mhrParents, false, 'Joint');
+            out.joint_mhr_validation = window.Poser3DHumanoidRig.validateRigBones(jointMhr.bones);
             const broken = makeMhrFixture(mhrParents, true);
             out.broken_family = window.Poser3DHumanoidRig.detectMhrRig(broken.bones);
+
+            function makeRigifyFixture() {
+                const root = new THREE.Group();
+                const names = {
+                    Hips: 'DEF-spine_rig', Spine: 'DEF-spine001_rig', Spine1: 'DEF-spine002_rig',
+                    Spine2: 'DEF-spine003_rig', Neck: 'DEF-spine004_rig', Head: 'DEF-spine006_rig',
+                    LeftToeBase: 'DEF-toeL_rig', RightToeBase: 'DEF-toeR_rig'
+                };
+                ['Left', 'Right'].forEach((side) => {
+                    const suffix = side[0];
+                    Object.assign(names, {
+                        [`${side}Shoulder`]: `DEF-shoulder${suffix}_rig`,
+                        [`${side}Arm`]: `DEF-upper_arm${suffix}_rig`,
+                        [`${side}ForeArm`]: `DEF-forearm${suffix}_rig`,
+                        [`${side}Hand`]: `DEF-hand${suffix}_rig`,
+                        [`${side}UpLeg`]: `DEF-thigh${suffix}_rig`,
+                        [`${side}Leg`]: `DEF-shin${suffix}_rig`,
+                        [`${side}Foot`]: `DEF-foot${suffix}_rig`
+                    });
+                    ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'].forEach((finger) => {
+                        const stem = finger === 'Thumb' ? 'thumb' : `f_${finger.toLowerCase()}`;
+                        for (let joint = 1; joint <= 3; joint += 1) {
+                            names[`${side}Hand${finger}${joint}`] = `DEF-${stem}0${joint}${suffix}_rig`;
+                        }
+                    });
+                });
+                const bones = Object.entries(names).map(([slot, name], index) => {
+                    const bone = new THREE.Bone();
+                    bone.name = name;
+                    bone.position.set((index % 7) * 0.01, index * 0.002, 0);
+                    root.add(bone);
+                    return bone;
+                });
+                root.updateMatrixWorld(true);
+                return { root, bones };
+            }
+            const rigify = makeRigifyFixture();
+            out.rigify_validation = window.Poser3DHumanoidRig.validateRigBones(rigify.bones);
 
             function addCylinder(root, name, radius, height, position) {
                 const mesh = new THREE.Mesh(
@@ -163,6 +203,14 @@ def main():
         for slot in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftHand", "RightFoot", "LeftToeBase", "RightHandPinky3"]:
             assert slot in validation["slotToBoneName"], (slot, validation["slotToBoneName"])
         assert result["broken_family"] is None
+        joint_validation = result["joint_mhr_validation"]
+        assert joint_validation["rigFamily"] == "mhr", joint_validation
+        assert joint_validation["matchedCount"] == 52, joint_validation
+        rigify_validation = result["rigify_validation"]
+        assert rigify_validation["rigFamily"] == "rigify", rigify_validation
+        assert rigify_validation["matchedCount"] == 52, rigify_validation
+        assert rigify_validation["missingRequiredBones"] == [], rigify_validation
+        assert rigify_validation["slotToBoneName"]["LeftHandIndex1"] == "DEF-f_index01L_rig", rigify_validation
         control = result["mhr_control_report"]
         assert control["keypoint_status"] == "complete", control
         assert control["missing_joints"] == [], control

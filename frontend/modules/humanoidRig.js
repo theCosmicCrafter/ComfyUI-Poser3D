@@ -286,12 +286,89 @@
     };
     Object.setPrototypeOf(MHR_SLOT_INDEX, null);
 
+    const RIGIFY_SLOT_BONES = {
+        Hips: "DEF-spine_rig",
+        Spine: "DEF-spine001_rig",
+        Spine1: "DEF-spine002_rig",
+        Spine2: "DEF-spine003_rig",
+        Neck: "DEF-spine004_rig",
+        Head: "DEF-spine006_rig",
+        LeftShoulder: "DEF-shoulderL_rig",
+        LeftArm: "DEF-upper_armL_rig",
+        LeftForeArm: "DEF-forearmL_rig",
+        LeftHand: "DEF-handL_rig",
+        RightShoulder: "DEF-shoulderR_rig",
+        RightArm: "DEF-upper_armR_rig",
+        RightForeArm: "DEF-forearmR_rig",
+        RightHand: "DEF-handR_rig",
+        LeftUpLeg: "DEF-thighL_rig",
+        LeftLeg: "DEF-shinL_rig",
+        LeftFoot: "DEF-footL_rig",
+        RightUpLeg: "DEF-thighR_rig",
+        RightLeg: "DEF-shinR_rig",
+        RightFoot: "DEF-footR_rig",
+        LeftToeBase: "DEF-toeL_rig",
+        RightToeBase: "DEF-toeR_rig",
+        LeftHandThumb1: "DEF-thumb01L_rig",
+        LeftHandThumb2: "DEF-thumb02L_rig",
+        LeftHandThumb3: "DEF-thumb03L_rig",
+        LeftHandIndex1: "DEF-f_index01L_rig",
+        LeftHandIndex2: "DEF-f_index02L_rig",
+        LeftHandIndex3: "DEF-f_index03L_rig",
+        LeftHandMiddle1: "DEF-f_middle01L_rig",
+        LeftHandMiddle2: "DEF-f_middle02L_rig",
+        LeftHandMiddle3: "DEF-f_middle03L_rig",
+        LeftHandRing1: "DEF-f_ring01L_rig",
+        LeftHandRing2: "DEF-f_ring02L_rig",
+        LeftHandRing3: "DEF-f_ring03L_rig",
+        LeftHandPinky1: "DEF-f_pinky01L_rig",
+        LeftHandPinky2: "DEF-f_pinky02L_rig",
+        LeftHandPinky3: "DEF-f_pinky03L_rig",
+        RightHandThumb1: "DEF-thumb01R_rig",
+        RightHandThumb2: "DEF-thumb02R_rig",
+        RightHandThumb3: "DEF-thumb03R_rig",
+        RightHandIndex1: "DEF-f_index01R_rig",
+        RightHandIndex2: "DEF-f_index02R_rig",
+        RightHandIndex3: "DEF-f_index03R_rig",
+        RightHandMiddle1: "DEF-f_middle01R_rig",
+        RightHandMiddle2: "DEF-f_middle02R_rig",
+        RightHandMiddle3: "DEF-f_middle03R_rig",
+        RightHandRing1: "DEF-f_ring01R_rig",
+        RightHandRing2: "DEF-f_ring02R_rig",
+        RightHandRing3: "DEF-f_ring03R_rig",
+        RightHandPinky1: "DEF-f_pinky01R_rig",
+        RightHandPinky2: "DEF-f_pinky02R_rig",
+        RightHandPinky3: "DEF-f_pinky03R_rig"
+    };
+    Object.setPrototypeOf(RIGIFY_SLOT_BONES, null);
+
+    function detectRigifyRig(bones) {
+        if (!Array.isArray(bones)) return null;
+        const byName = new Map(bones.map((bone) => [String(bone?.name || ""), bone]));
+        const slotToBoneName = Object.create(null);
+        let matched = 0;
+        let requiredMatched = 0;
+        Object.entries(RIGIFY_SLOT_BONES).forEach(([slot, boneName]) => {
+            if (!byName.has(boneName)) return;
+            slotToBoneName[slot] = boneName;
+            matched += 1;
+            if (REQUIRED_SLOTS.includes(slot)) requiredMatched += 1;
+        });
+        if (requiredMatched < 18 || matched < 40) return null;
+        return {
+            family: "rigify",
+            jointCount: matched,
+            extraBoneCount: Math.max(0, bones.length - matched),
+            slotToBoneName
+        };
+    }
+
     function detectMhrRig(bones) {
         if (!Array.isArray(bones) || bones.length < 127) return null;
         const indexed = new Array(127);
         const occupied = new Uint8Array(127);
         bones.forEach((bone) => {
-            const match = /^bone_(\d{3})$/.exec(String(bone?.name || ""));
+            const match = /^(?:bone|joint)_(\d{3})$/i.exec(String(bone?.name || ""));
             if (!match) return;
             const index = Number(match[1]);
             if (index < 0 || index >= 127 || occupied[index]) return;
@@ -404,8 +481,10 @@
         }
 
         const mhrRig = detectMhrRig(bones);
-        if (mhrRig) {
-            Object.entries(mhrRig.slotToBoneName).forEach(([slot, boneName]) => {
+        const rigifyRig = mhrRig ? null : detectRigifyRig(bones);
+        const familyRig = mhrRig || rigifyRig;
+        if (familyRig) {
+            Object.entries(familyRig.slotToBoneName).forEach(([slot, boneName]) => {
                 assign(slot, resolveBoneByName(bones, boneName));
             });
         }
@@ -443,9 +522,9 @@
         else if (requiredMatched >= 8) status = "partial";
         return {
             status,
-            rigFamily: mhrRig?.family || null,
-            rigFamilyJointCount: mhrRig?.jointCount || 0,
-            rigFamilyExtraBoneCount: mhrRig?.extraBoneCount || 0,
+            rigFamily: familyRig?.family || null,
+            rigFamilyJointCount: familyRig?.jointCount || 0,
+            rigFamilyExtraBoneCount: familyRig?.extraBoneCount || 0,
             matchedCount: CANONICAL_SLOTS.length - missingSlots.length,
             totalExpected: CANONICAL_SLOTS.length,
             missingBones: missingRequiredBones.slice(),
@@ -1128,6 +1207,7 @@
         validateRigBones,
         suggestBoneMapping,
         detectMhrRig,
+        detectRigifyRig,
         MHR_SLOT_INDEX,
         extractWorldRotationQuat,
         buildCanonicalBasisQuat,
