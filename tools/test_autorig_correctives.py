@@ -271,6 +271,16 @@ def main():
         assert interleaved["after"] == interleaved["before"], interleaved
         assert interleaved["colorRestored"] is True, interleaved
 
+        material_mode_inspection = page.evaluate("""() => {
+            const item = window.__autoRigCorrectiveItem;
+            window.Poser3DAutoRigInspect.enable(item, 'heatmap', 'RightForeArm');
+            window.Poser3DMaterials.setMode('clay', { silent: true });
+            const inactive = !window.Poser3DAutoRigInspect.active();
+            window.Poser3DMaterials.setMode('original', { silent: true });
+            return { inactive };
+        }""")
+        assert material_mode_inspection["inactive"] is True, material_mode_inspection
+
         before_rebind = page.evaluate("""() => {
             const item = window.__autoRigCorrectiveItem;
             item.humanoidRig?.applyRestPose?.();
