@@ -128,6 +128,7 @@ function resetHistoryBaseline() {
 function commitHistory() {
     if (historyApplying) return false;
     clearTimeout(historyTimer);
+    historyTimer = null;
     let next;
     try {
         next = captureHistoryState();
@@ -165,7 +166,10 @@ function endHistoryBatch() {
 function scheduleHistoryCommit() {
     if (historyApplying || historyBatchDepth > 0) return;
     clearTimeout(historyTimer);
-    historyTimer = setTimeout(commitHistory, HISTORY_COMMIT_DELAY);
+    historyTimer = setTimeout(() => {
+        historyTimer = null;
+        commitHistory();
+    }, HISTORY_COMMIT_DELAY);
 }
 
 let historyRestoreToken = 0;
