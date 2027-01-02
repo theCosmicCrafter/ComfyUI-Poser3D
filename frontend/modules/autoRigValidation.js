@@ -88,6 +88,31 @@
         return meshes;
     }
 
+    function influencedVertexSamples(mesh, bone, maximum = 24) {
+        const boneIndex = mesh.skeleton?.bones?.indexOf(bone) ?? -1;
+        const skinIndices = mesh.geometry?.getAttribute?.("skinIndex");
+        const skinWeights = mesh.geometry?.getAttribute?.("skinWeight");
+        const count = mesh.geometry?.getAttribute?.("position")?.count || 0;
+        if (boneIndex < 0 || !skinIndices || !skinWeights) return { indices: [], count: 0 };
+        const matches = [];
+        for (let vertex = 0; vertex < count; vertex += 1) {
+            for (let influence = 0; influence < 4; influence += 1) {
+                const offset = vertex * skinIndices.itemSize + influence;
+                if (skinIndices.array[offset] === boneIndex && skinWeights.array[offset] > 1e-4) {
+                    matches.push(vertex);
+                    break;
+                }
+            }
+        }
+        if (!matches.length) return { indices: [], count: 0 };
+        const stride = Math.max(1, Math.floor(matches.length / maximum));
+        const indices = [];
+        for (let index = 0; index < matches.length && indices.length < maximum; index += stride) {
+            indices.push(matches[index]);
+        }
+        return { indices, count: matches.length };
+    }
+
     function probeBend(root, meshes, slot) {
         const bone = root.getObjectByName(slot);
         if (!bone?.isBone) return null;
@@ -98,14 +123,20 @@
         const restB = new THREE.Vector3();
         const posed = new THREE.Vector3();
         const posedB = new THREE.Vector3();
+        let influencedVertices = 0;
         meshes.forEach((mesh) => {
             mesh.skeleton?.update?.();
             const count = mesh.geometry.getAttribute("position")?.count || 0;
+            const influenced = influencedVertexSamples(mesh, bone);
+            influencedVertices += influenced.count;
             const stride = Math.max(1, Math.floor(count / 24));
-            for (let vertex = 0; vertex < count; vertex += stride) {
+            const vertexIndices = influenced.indices.length ?
+                influenced.indices :
+                Array.from({ length: Math.ceil(count / stride) }, (_, index) => index * stride).filter((vertex) => vertex < count);
+            vertexIndices.forEach((vertex) => {
                 mesh.boneTransform(vertex, rest);
                 samples.push({ mesh, vertex, rest: rest.clone() });
-            }
+            });
             const index = mesh.geometry.index;
             const triangleCount = index ? Math.floor(index.count / 3) : Math.floor(count / 3);
             const triangleStride = Math.max(1, Math.floor(triangleCount / 8));
@@ -151,7 +182,8 @@
             minimum_displacement: Number.isFinite(minimumDisplacement) ? +minimumDisplacement.toFixed(5) : 0,
             maximum_stretch: +maximumStretch.toFixed(4),
             minimum_stretch: +minimumStretch.toFixed(4),
-            moved: maximumDisplacement > 1e-5
+            influenced_vertices: influencedVertices,
+            moved: influencedVertices > 0 && maximumDisplacement > 1e-5
         };
     }
 
