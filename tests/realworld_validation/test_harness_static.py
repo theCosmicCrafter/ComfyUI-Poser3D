@@ -326,8 +326,8 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         }}
         resolve_passed_memory_entries(memory, {
             "preflight": {"ok": True},
-            "baseline": {"status": "skipped"},
-            "unit_baseline": {"status": "skipped"},
+            "baseline": {"status": "passed"},
+            "unit_baseline": {"status": "passed"},
             "scenario_results": [{"scenario_id": "rw.one", "status": "passed"}],
         }, "loop-test")
         self.assertEqual(memory["failures"]["a"]["status"], "resolved")

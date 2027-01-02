@@ -334,9 +334,9 @@ def resolve_passed_memory_entries(memory: dict[str, Any], report: dict[str, Any]
     exercised = {str(result.get("scenario_id") or "") for result in report.get("scenario_results") or []}
     if report.get("preflight", {}).get("ok"):
         exercised.update({"preflight", "preflight.assets", "preflight.browser"})
-    if (report.get("baseline") or {}).get("status") in {"passed", "skipped"}:
+    if (report.get("baseline") or {}).get("status") == "passed":
         exercised.add("baseline.synthetic_frontend")
-    if (report.get("unit_baseline") or {}).get("status") in {"passed", "passed_with_skips", "skipped"}:
+    if (report.get("unit_baseline") or {}).get("status") in {"passed", "passed_with_skips"}:
         exercised.add("baseline.unit_tests")
     for entry in memory.setdefault("failures", {}).values():
         if entry.get("status") in {"active", "quarantined"} and str(entry.get("scenario_id") or "") in exercised:
