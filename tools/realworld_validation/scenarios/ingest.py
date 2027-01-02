@@ -1,5 +1,7 @@
 """Real-world asset ingestion, animation, morph, and material compatibility scenarios."""
 
+import json
+
 from ..scenario_api import scenario
 
 
@@ -122,14 +124,19 @@ def riggedfigure_animation_restore(ctx):
         object_id = ctx.evaluate_item("rigged_figure", "item.id")
         state_args = {"objectId": object_id}
         before = ctx.page.evaluate("(args) => JSON.stringify(window.Poser3DAnimation.getState(args))", state_args)
+        before_time = json.loads(before).get("time") or 0
         ctx.page.click("#btn-undo")
-        ctx.page.wait_for_function("() => window.Poser3DHistory.debugInfo().applying === false", timeout=15000)
+        ctx.page.wait_for_function(
+            "(args) => window.Poser3DHistory.debugInfo().applying === false && Math.abs(window.Poser3DAnimation.getState({ objectId: args.objectId }).time - args.beforeTime) > 0.005",
+            arg={"objectId": object_id, "beforeTime": before_time},
+            timeout=15000,
+        )
         undone = ctx.page.evaluate("(args) => JSON.stringify(window.Poser3DAnimation.getState(args))", state_args)
         ctx.check(undone != before, "Undo did not change the animation-scrubbed object state", before=before, undone=undone)
         ctx.page.click("#btn-redo")
         ctx.page.wait_for_function(
-            "(objectId) => window.Poser3DHistory.debugInfo().applying === false && sceneRegistry.some((item) => String(item.id) === String(objectId) && (item.animationClips || []).length > 0)",
-            arg=object_id,
+            "(args) => window.Poser3DHistory.debugInfo().applying === false && sceneRegistry.some((item) => String(item.id) === String(args.objectId) && (item.animationClips || []).length > 0) && Math.abs(window.Poser3DAnimation.getState({ objectId: args.objectId }).time - args.beforeTime) <= 0.005",
+            arg={"objectId": object_id, "beforeTime": before_time},
             timeout=20000,
         )
         after = ctx.page.evaluate("(args) => JSON.stringify(window.Poser3DAnimation.getState(args))", state_args)
