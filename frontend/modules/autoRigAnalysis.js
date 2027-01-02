@@ -182,6 +182,22 @@
         return height / Math.max(1e-8, medianWidth);
     }
 
+    function upperBodyCenterScore(points, bounds) {
+        const height = Math.max(1e-8, bounds.maxY - bounds.minY);
+        const width = Math.max(1e-8, bounds.maxX - bounds.minX);
+        const centerX = (bounds.minX + bounds.maxX) * 0.5;
+        let total = 0;
+        let central = 0;
+        points.forEach((point) => {
+            const normalizedY = (point.y - bounds.minY) / height;
+            if (normalizedY < 0.72 || normalizedY >= 0.86) return;
+            total += 1;
+            if (Math.abs(point.x - centerX) / width < 0.15) central += 1;
+        });
+        if (total < 20) return 0;
+        return clamp01(central / total);
+    }
+
     function lowerBodyGapScore(points, bounds) {
         const height = Math.max(1e-8, bounds.maxY - bounds.minY);
         const width = Math.max(1e-8, bounds.maxX - bounds.minX);
@@ -386,6 +402,7 @@
         const headNarrowing = clamp01((0.82 - headWidth / maxWidth) / 0.48);
         const upperBodyWidth = clamp01((shoulderWidth / maxWidth - 0.35) / 0.40);
         const legGap = lowerBodyGapScore(metrics.samplePoints, metrics.bounds);
+        const upperBodyCenter = upperBodyCenterScore(metrics.samplePoints, metrics.bounds);
         const radialCrossSection = radialCrossSectionScore(metrics.samplePoints, metrics.bounds);
         const confidence = clamp01(
             ratioScore * 0.22 +
@@ -406,6 +423,7 @@
             headNarrowing,
             upperBodyWidth,
             legGap,
+            upperBodyCenter,
             radialCrossSection,
             uprightCoreRatio,
             confidence
@@ -442,6 +460,7 @@
             const radiallySymmetricProp = scores.radialCrossSection >= 0.82 && scores.verticalRatio < 4;
             const strongHumanoidEvidence = scores.confidence >= 0.75;
             const borderlineHumanoidEvidence = scores.confidence >= 0.70 && scores.radialCrossSection < 0.45;
+            const centralBodyEvidence = scores.upperBodyCenter >= 0.35;
             const lowDetailMesh = metrics.vertexCount < 1000;
             const lowDetailShapeEvidence = scores.verticalRatio >= 1.65 || scores.symmetry >= 0.50;
             if (knownStaticProp) {
@@ -450,7 +469,7 @@
             } else if (radiallySymmetricProp) {
                 rigState = "static_prop";
                 reasons.push("Most horizontal cross-sections are nearly circular, which indicates a radially symmetric prop rather than a humanoid with separated left/right limbs.");
-            } else if ((strongHumanoidEvidence || borderlineHumanoidEvidence) && scores.orientationScore >= 0.50 && (!lowDetailMesh || lowDetailShapeEvidence)) {
+            } else if ((strongHumanoidEvidence || borderlineHumanoidEvidence) && scores.orientationScore >= 0.50 && centralBodyEvidence && (!lowDetailMesh || lowDetailShapeEvidence)) {
                 rigState = "unrigged_humanoid_candidate";
                 reasons.push("The mesh is a candidate for the planned humanoid skeleton-estimation pass.");
             } else {
@@ -478,6 +497,7 @@
             radial_cross_section_score: round(scores.radialCrossSection, 4),
             core_vertical_ratio: round(scores.uprightCoreRatio, 4),
             lower_body_separation_score: round(scores.legGap, 4),
+            upper_body_center_score: round(scores.upperBodyCenter, 4),
             vertical_ratio: round(scores.verticalRatio, 4),
             height: round(height, 5),
             width: round(width, 5),
