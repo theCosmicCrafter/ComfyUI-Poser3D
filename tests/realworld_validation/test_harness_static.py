@@ -299,6 +299,17 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
             result = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_runner_rejects_unknown_explicit_scenario(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "tools.realworld_validation.runner", "--scenarios", "not_a_real_scenario"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Unknown explicit scenario", result.stderr)
+
     def test_runner_and_repair_loop_default_to_held_stage(self):
         runner = subprocess.run(
             [sys.executable, "-m", "tools.realworld_validation.runner", "--profiles", "core", "--artifact-root", tempfile.mkdtemp()],

@@ -676,6 +676,9 @@ def main(argv: list[str] | None = None) -> int:
     profiles = parse_csv(args.profiles) or ["core"]
     explicit = parse_csv(args.scenarios)
     selected, warnings = select_scenarios(profiles, explicit)
+    if explicit and warnings:
+        print("Unknown explicit scenario id(s): " + "; ".join(warnings), file=sys.stderr)
+        return 2
     artifact_root = Path(args.artifact_root).expanduser()
     plan_path = artifact_root / "staged_plan.json"
     plan = write_staged_plan(plan_path, profiles=profiles, selected=selected, cache_root=Path(args.cache_root).expanduser(), artifact_root=artifact_root, execute=args.execute)
