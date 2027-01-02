@@ -146,12 +146,12 @@ The coverage matrix is in `tools/realworld_validation/coverage.py` and is emitte
 
 Evidence levels:
 
-- `strong`: covered by a real-world scenario that passed in this execution plus synthetic/unit evidence
-- `realworld-only`: covered by this harness in this execution, without fast regression evidence
-- `synthetic-only`: covered by the existing deterministic frontend/unit suite, but no real-world scenario for the feature passed in this execution
+- `strong`: covered by a real-world scenario that passed in this execution plus synthetic/unit evidence that passed in this execution
+- `realworld-only`: covered by this harness in this execution, without fast regression evidence that passed in this execution
+- `synthetic-only`: fast regression evidence passed in this execution, but no real-world scenario for the feature passed in this execution
 - `uncovered`: no executable evidence; this must be fixed before merging feature work
 
-`realworld_scenarios` lists only scenarios that passed in the current run. `declared_realworld_scenarios` preserves the broader registry mapping for auditability. Registry-only scenarios must not make a row strong unless they actually passed in the execution being audited.
+`realworld_scenarios` lists only scenarios that passed in the current run. `declared_realworld_scenarios`, `synthetic_tests_declared`, and `unit_tests_declared` preserve the broader registry mapping for auditability. Registry-only scenarios or tests must not make a row strong unless they actually passed in the execution being audited; `synthetic_tests_present` and `unit_tests_passed` are the counted fast evidence.
 
 The runner executes the existing synthetic frontend suite first by default, so synthetic-only rows are still tested as part of a full harness run. For the complete audit profile, run `--profiles full,userlocal` on a machine that has the private local fixture overlay; that combined selection is what exercises every real-world feature row in one report.
 
@@ -192,8 +192,9 @@ artifacts/realworld_validation/<run-id>/
   preflight.json
   coverage.json
   report.json           # machine summary used by repair recursion
-  report.html           # human-readable report with per-scenario assertion counts
+  report.html           # human-readable report with per-scenario assertion counts and code provenance
   synthetic_baseline.log
+  unit_baseline.log     # per-file fast unit evidence results used by coverage
   scenarios/<scenario>/
     worker_config.json
     worker_result.json

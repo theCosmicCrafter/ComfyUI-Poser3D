@@ -101,6 +101,21 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         self.assertEqual(by_key["posing.photo_pose"]["status"], "synthetic-only")
         self.assertIn("rw.userlocal.photo_pose_real_estimator", by_key["posing.photo_pose"]["declared_realworld_scenarios"])
 
+    def test_coverage_matrix_scopes_fast_evidence_to_passed_tests(self):
+        rows = coverage_matrix(
+            DEFAULT_TESTS,
+            {"rw.userlocal.sam3d_mhr_detection", "rw.process.host_control_pack_contract"},
+            {"test_autorig_diagnostics.py"},
+            {"test_host_status_widget.py"},
+        )
+        by_key = {row["key"]: row for row in rows}
+        self.assertEqual(by_key["rigging.mhr_detection"]["status"], "strong")
+        self.assertEqual(by_key["posing.photo_pose"]["status"], "uncovered")
+        self.assertEqual(by_key["host.status_endpoints"]["status"], "strong")
+        self.assertEqual(by_key["control_pack.backend_contract"]["status"], "realworld-only")
+        self.assertEqual(by_key["host.status_endpoints"]["unit_tests_passed"], ["test_host_status_widget.py"])
+        self.assertIn("test_send_status.py", by_key["host.status_endpoints"]["unit_tests_declared"])
+
     def test_html_report_surfaces_assertion_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_html_report(Path(tmp), {

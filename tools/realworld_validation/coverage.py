@@ -111,17 +111,30 @@ def load_builtin_scenarios():
     return SCENARIOS
 
 
-def coverage_matrix(existing_test_files: Iterable[str] | None = None, executed_scenario_ids: Iterable[str] | None = None) -> list[dict]:
+def coverage_matrix(
+    existing_test_files: Iterable[str] | None = None,
+    executed_scenario_ids: Iterable[str] | None = None,
+    passed_synthetic_test_files: Iterable[str] | None = None,
+    passed_unit_test_files: Iterable[str] | None = None,
+) -> list[dict]:
     load_builtin_scenarios()
     test_files = set(existing_test_files or ())
     executed = set(executed_scenario_ids) if executed_scenario_ids is not None else None
+    passed_synthetic = set(passed_synthetic_test_files) if passed_synthetic_test_files is not None else None
+    passed_unit = set(passed_unit_test_files) if passed_unit_test_files is not None else None
     by_feature = scenario_feature_index()
     rows = []
     for spec in FEATURES:
         declared_realworld = sorted(by_feature.get(spec.key, ()))
         realworld = declared_realworld if executed is None else sorted(set(declared_realworld) & executed)
-        synthetic = [name for name in spec.synthetic_tests if not test_files or name in test_files]
-        unit = list(spec.unit_tests)
+        if passed_synthetic is None:
+            synthetic = [name for name in spec.synthetic_tests if not test_files or name in test_files]
+        else:
+            synthetic = [name for name in spec.synthetic_tests if name in passed_synthetic]
+        if passed_unit is None:
+            unit = list(spec.unit_tests)
+        else:
+            unit = [name for name in spec.unit_tests if name in passed_unit]
         if realworld and (synthetic or unit):
             status = "strong"
         elif realworld:
@@ -135,8 +148,10 @@ def coverage_matrix(existing_test_files: Iterable[str] | None = None, executed_s
             "status": status,
             "realworld_scenarios": realworld,
             "declared_realworld_scenarios": declared_realworld,
+            "synthetic_tests_declared": list(spec.synthetic_tests),
             "synthetic_tests_present": synthetic,
-            "unit_tests_declared": unit,
+            "unit_tests_declared": list(spec.unit_tests),
+            "unit_tests_passed": unit,
         })
         rows.append(row)
     return rows

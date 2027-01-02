@@ -51,7 +51,7 @@ def write_html_report(run_dir: Path, report: dict[str, Any]) -> Path:
         evidence = []
         evidence.extend(row.get("realworld_scenarios") or [])
         evidence.extend(row.get("synthetic_tests_present") or [])
-        evidence.extend(row.get("unit_tests_declared") or [])
+        evidence.extend(row.get("unit_tests_passed") or [])
         coverage_rows.append(
             "<tr>"
             f"<td><code>{html.escape(row.get('key', ''))}</code></td>"
@@ -94,6 +94,7 @@ code {{ color: #c9d7e4; }}
 <div><strong>Scenarios</strong><br>{int(summary.get('passed', 0))} passed / {int(summary.get('total', 0))} total</div>
 <div><strong>Assertions</strong><br>{int(summary.get('assertions', 0))}</div>
 <div><strong>Baseline</strong><br>{html.escape(str((report.get('baseline') or {}).get('status', 'not-run')))}</div>
+<div><strong>Unit evidence</strong><br>{html.escape(str((report.get('unit_baseline') or {}).get('status', 'not-run')))}</div>
 <div><strong>Coverage</strong><br>{html.escape(str((report.get('coverage', {}).get('summary') or {}).get('covered_features', 0)))}/{html.escape(str((report.get('coverage', {}).get('summary') or {}).get('total_features', 0)))} features</div>
 </div>
 <h2>Scenario results</h2>

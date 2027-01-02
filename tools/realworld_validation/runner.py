@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .asset_manager import Asset, asset_path, fetch_asset, load_manifest, manifest_assets, verify_asset
-from .coverage import coverage_matrix, coverage_summary, write_coverage_json
+from .coverage import FEATURES, coverage_matrix, coverage_summary, write_coverage_json
 from .failure_analysis import classify_worker_exception, result_fingerprint
 from .harness_server import realworld_server
 from .logging_utils import ArtifactStore, RunLogger, sanitize
@@ -360,6 +360,71 @@ def run_baseline(run_dir: Path, logger: RunLogger) -> dict:
     return result
 
 
+def passed_synthetic_files(baseline: dict) -> set[str]:
+    log_path = Path(str(baseline.get("log_path") or ""))
+    if not log_path.is_file():
+        return set()
+    return {
+        line.split(None, 1)[1].strip()
+        for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        if line.startswith("PASS ") and len(line.split(None, 1)) == 2
+    }
+
+
+def run_unit_baseline(run_dir: Path, logger: RunLogger) -> dict:
+    output_path = run_dir / "unit_baseline.log"
+    unit_files = sorted({name for feature in FEATURES for name in feature.unit_tests})
+    started = time.perf_counter()
+    logger.event("unit_baseline_start", test_count=len(unit_files))
+    results = []
+    with output_path.open("w", encoding="utf-8") as out:
+        for name in unit_files:
+            out.write(f"--- Running {name} ---\n")
+            out.flush()
+            try:
+                proc = subprocess.run(
+                    [sys.executable, str(REPO_ROOT / "tests" / name)],
+                    cwd=REPO_ROOT,
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
+                output = (proc.stdout or "") + (proc.stderr or "")
+                returncode = proc.returncode
+            except subprocess.TimeoutExpired as exc:
+                output = (exc.stdout or "") + (exc.stderr or "") + "\nTIMEOUT after 180s\n"
+                returncode = -1
+            out.write(output)
+            if not output.endswith("\n"):
+                out.write("\n")
+            if returncode == 0:
+                status = "passed"
+            elif "SkipTest" in output and "FAIL:" not in output and "ERROR:" not in output:
+                status = "skipped"
+            else:
+                status = "failed"
+            results.append({"name": name, "status": status, "returncode": returncode})
+    passed_files = [entry["name"] for entry in results if entry["status"] == "passed"]
+    failed = [entry for entry in results if entry["status"] == "failed"]
+    skipped = [entry for entry in results if entry["status"] == "skipped"]
+    result = {
+        "status": "failed" if failed else ("passed_with_skips" if skipped else "passed"),
+        "duration_seconds": round(time.perf_counter() - started, 6),
+        "log_path": str(output_path),
+        "tests": results,
+        "passed_files": passed_files,
+    }
+    logger.event(
+        "unit_baseline_finish",
+        status=result["status"],
+        passed=len(passed_files),
+        skipped=len(skipped),
+        failed=len(failed),
+        total=len(results),
+    )
+    return result
+
+
 def execute_run(args) -> int:
     profiles = parse_csv(args.profiles) or ["core"]
     explicit = parse_csv(args.scenarios)
@@ -390,8 +455,10 @@ def execute_run(args) -> int:
             return 2
 
         baseline = {"status": "skipped"}
+        unit_baseline = {"status": "skipped", "tests": [], "passed_files": []}
         if args.baseline == "full":
             baseline = run_baseline(run_dir, logger)
+            unit_baseline = run_unit_baseline(run_dir, logger)
             if baseline["status"] != "passed" and args.stop_after_baseline_failure:
                 logger.event("baseline_aborted_run", level="error", baseline=baseline)
                 return 1
@@ -480,12 +547,18 @@ def execute_run(args) -> int:
         except Exception:
             DEFAULT_TESTS = []
         passed_scenario_ids = {result["scenario_id"] for result in results if result["status"] == "passed"}
-        matrix = coverage_matrix(DEFAULT_TESTS, passed_scenario_ids)
+        matrix = coverage_matrix(
+            DEFAULT_TESTS,
+            passed_scenario_ids,
+            passed_synthetic_files(baseline),
+            set(unit_baseline.get("passed_files") or []),
+        )
         coverage = write_coverage_json(matrix, run_dir / "coverage.json")
         passed = sum(1 for result in results if result["status"] == "passed")
         failed = sum(1 for result in results if result["status"] == "failed")
         errors = sum(1 for result in results if result["status"] in {"error", "timeout"})
-        overall = "passed" if passed == len(results) and not errors and not failed and baseline.get("status") in {"passed", "skipped"} else "failed"
+        unit_baseline_ok = unit_baseline.get("status") in {"passed", "passed_with_skips", "skipped"}
+        overall = "passed" if passed == len(results) and not errors and not failed and baseline.get("status") in {"passed", "skipped"} and unit_baseline_ok else "failed"
         report = {
             "schema": "poser3d-realworld-report/v1",
             "run_id": logger.run_id,
@@ -495,6 +568,7 @@ def execute_run(args) -> int:
             "git": provenance,
             "preflight": pre,
             "baseline": baseline,
+            "unit_baseline": unit_baseline,
             "summary": {"total": len(results), "passed": passed, "failed": failed, "errors": errors, "assertions": sum(int(result.get("assertion_count") or 0) for result in results)},
             "scenario_results": results,
             "coverage": coverage,
