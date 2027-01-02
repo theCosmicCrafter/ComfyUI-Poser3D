@@ -156,7 +156,10 @@ def main():
 
             const humanoid = makeHumanoid();
             out.humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(humanoid);
-            out.diagonal_humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(makeHumanoid({ yaw: Math.PI / 4 }));
+            const yawedWrapper = new THREE.Group();
+            yawedWrapper.add(makeHumanoid({ yaw: Math.PI / 3 }));
+            yawedWrapper.updateMatrixWorld(true);
+            out.diagonal_humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(yawedWrapper);
             out.wide_arm_humanoid_analysis = window.Poser3DAutoRigAnalysis.inspect(makeHumanoid({ wideA: true }));
             const cubeRoot = new THREE.Group();
             cubeRoot.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
@@ -229,7 +232,12 @@ def main():
         assert humanoid["symmetry_score"] > 0.7, humanoid
         assert humanoid["orientation_confidence"] > 0.5, humanoid
         assert humanoid["connected_component_count"] >= 10, humanoid
-        assert result["diagonal_humanoid_analysis"]["rig_state"] == "unrigged_humanoid_candidate", result["diagonal_humanoid_analysis"]
+        diagonal = result["diagonal_humanoid_analysis"]
+        assert diagonal["rig_state"] == "unrigged_humanoid_candidate", diagonal
+        assert diagonal["humanoid_confidence"] >= humanoid["humanoid_confidence"] - 0.08, {
+            "base": humanoid,
+            "diagonal": diagonal,
+        }
         assert result["wide_arm_humanoid_analysis"]["rig_state"] == "unrigged_humanoid_candidate", result["wide_arm_humanoid_analysis"]
 
         cube = result["cube_analysis"]

@@ -298,6 +298,86 @@
         return candidates ? clamp01(matched / candidates) : 0;
     }
 
+    function rotatedYawPoints(points, angle, centerX, centerZ) {
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        return points.map((point) => {
+            const dx = point.x - centerX;
+            const dz = point.z - centerZ;
+            return {
+                x: centerX + cos * dx - sin * dz,
+                y: point.y,
+                z: centerZ + sin * dx + cos * dz
+            };
+        });
+    }
+
+    function boundsForPoints(points, fallbackBounds) {
+        if (!points.length) return { ...fallbackBounds };
+        const bounds = {
+            minX: Infinity,
+            maxX: -Infinity,
+            minY: Infinity,
+            maxY: -Infinity,
+            minZ: Infinity,
+            maxZ: -Infinity
+        };
+        points.forEach((point) => {
+            bounds.minX = Math.min(bounds.minX, point.x);
+            bounds.maxX = Math.max(bounds.maxX, point.x);
+            bounds.minY = Math.min(bounds.minY, point.y);
+            bounds.maxY = Math.max(bounds.maxY, point.y);
+            bounds.minZ = Math.min(bounds.minZ, point.z);
+            bounds.maxZ = Math.max(bounds.maxZ, point.z);
+        });
+        return bounds;
+    }
+
+    function yawNormalizedFrame(points, fallbackBounds) {
+        if (points.length < 20) {
+            return { points, bounds: { ...fallbackBounds }, angle: 0, symmetry: 0 };
+        }
+        let meanX = 0;
+        let meanZ = 0;
+        points.forEach((point) => {
+            meanX += point.x;
+            meanZ += point.z;
+        });
+        meanX /= points.length;
+        meanZ /= points.length;
+        let varianceX = 0;
+        let varianceZ = 0;
+        let covariance = 0;
+        points.forEach((point) => {
+            const dx = point.x - meanX;
+            const dz = point.z - meanZ;
+            varianceX += dx * dx;
+            varianceZ += dz * dz;
+            covariance += dx * dz;
+        });
+        varianceX /= points.length;
+        varianceZ /= points.length;
+        covariance /= points.length;
+        const average = (varianceX + varianceZ) * 0.5;
+        const spread = Math.sqrt(Math.max(0, ((varianceX - varianceZ) * 0.5) ** 2 + covariance * covariance));
+        if (average <= 1e-10 || spread / average < 0.02) {
+            const bounds = boundsForPoints(points, fallbackBounds);
+            return { points, bounds, angle: 0, symmetry: symmetryScore(points, bounds) };
+        }
+
+        const majorAxisAngle = 0.5 * Math.atan2(2 * covariance, varianceX - varianceZ);
+        let best = null;
+        [-majorAxisAngle, -majorAxisAngle + Math.PI / 2].forEach((angle) => {
+            const rotated = rotatedYawPoints(points, angle, meanX, meanZ);
+            const bounds = boundsForPoints(rotated, fallbackBounds);
+            const symmetry = symmetryScore(rotated, bounds);
+            if (!best || symmetry > best.symmetry + 1e-6) {
+                best = { points: rotated, bounds, angle, symmetry };
+            }
+        });
+        return best;
+    }
+
     function collectGeometry(root) {
         const meshes = [];
         const bones = [];
@@ -382,26 +462,29 @@
     }
 
     function scoreHumanoid(metrics) {
-        const width = Math.max(1e-8, metrics.bounds.maxX - metrics.bounds.minX);
-        const height = Math.max(1e-8, metrics.bounds.maxY - metrics.bounds.minY);
-        const depth = Math.max(1e-8, metrics.bounds.maxZ - metrics.bounds.minZ);
+        const frame = yawNormalizedFrame(metrics.samplePoints, metrics.bounds);
+        const scoringBounds = frame.bounds;
+        const scoringPoints = frame.points;
+        const width = Math.max(1e-8, scoringBounds.maxX - scoringBounds.minX);
+        const height = Math.max(1e-8, scoringBounds.maxY - scoringBounds.minY);
+        const depth = Math.max(1e-8, scoringBounds.maxZ - scoringBounds.minZ);
         const horizontal = Math.max(width, depth);
         const verticalRatio = height / horizontal;
         const scaleScore = height >= 0.7 && height <= 2.8 ? 1 : (height >= 0.25 && height <= 4.5 ? 0.45 : 0.1);
-        const profile = profileWidths(metrics.samplePoints, metrics.bounds);
+        const profile = profileWidths(scoringPoints, scoringBounds);
         const uprightCoreRatio = coreVerticalRatio(profile, height);
         const ratioScore = clamp01((uprightCoreRatio - 1.1) / 1.3);
         const orientationScore = clamp01((uprightCoreRatio - 1.1) / 1.1);
-        const symmetry = symmetryScore(metrics.samplePoints, metrics.bounds);
-        const floorScore = floorContactScore(metrics.samplePoints, metrics.bounds);
+        const symmetry = frame.symmetry;
+        const floorScore = floorContactScore(scoringPoints, scoringBounds);
         const maxWidth = Math.max(1e-8, width);
         const headWidth = maxProfileWidth(profile, 0.84, 1.0);
         const shoulderWidth = maxProfileWidth(profile, 0.56, 0.82);
         const headNarrowing = clamp01((0.82 - headWidth / maxWidth) / 0.48);
         const upperBodyWidth = clamp01((shoulderWidth / maxWidth - 0.35) / 0.40);
-        const legGap = lowerBodyGapScore(metrics.samplePoints, metrics.bounds);
-        const upperBodyCenter = upperBodyCenterScore(metrics.samplePoints, metrics.bounds);
-        const radialCrossSection = radialCrossSectionScore(metrics.samplePoints, metrics.bounds);
+        const legGap = lowerBodyGapScore(scoringPoints, scoringBounds);
+        const upperBodyCenter = upperBodyCenterScore(scoringPoints, scoringBounds);
+        const radialCrossSection = radialCrossSectionScore(scoringPoints, scoringBounds);
         const confidence = clamp01(
             ratioScore * 0.22 +
             symmetry * 0.18 +
@@ -424,6 +507,7 @@
             upperBodyCenter,
             radialCrossSection,
             uprightCoreRatio,
+            yawNormalizationDegrees: frame.angle * 180 / Math.PI,
             confidence
         };
     }
@@ -496,6 +580,7 @@
             core_vertical_ratio: round(scores.uprightCoreRatio, 4),
             lower_body_separation_score: round(scores.legGap, 4),
             upper_body_center_score: round(scores.upperBodyCenter, 4),
+            yaw_normalization_degrees: round(scores.yawNormalizationDegrees, 2),
             vertical_ratio: round(scores.verticalRatio, 4),
             height: round(height, 5),
             width: round(width, 5),
