@@ -152,6 +152,15 @@
      * Save the original pose (bind pose) of every bone so it can be reset later.
      * Also save boneInverse to ensure the skinning rest pose is correct.
      */
+    function captureOriginalTransform(bone) {
+        return {
+            px: bone.position.x, py: bone.position.y, pz: bone.position.z,
+            rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
+            order: bone.rotation.order || "XYZ",
+            sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
+        };
+    }
+
     function saveOriginalTransforms(bones, object3D) {
         var cached = object3D ? originalTransformsByRoot.get(object3D) : null;
         if (cached) {
@@ -159,12 +168,7 @@
         } else {
             originalTransforms = {};
             bones.forEach(function (bone) {
-                originalTransforms[bone.uuid] = {
-                    px: bone.position.x, py: bone.position.y, pz: bone.position.z,
-                    rx: bone.rotation.x, ry: bone.rotation.y, rz: bone.rotation.z,
-                    order: bone.rotation.order || "XYZ",
-                    sx: bone.scale.x,    sy: bone.scale.y,    sz: bone.scale.z
-                };
+                originalTransforms[bone.uuid] = captureOriginalTransform(bone);
             });
             if (object3D) originalTransformsByRoot.set(object3D, originalTransforms);
         }
@@ -172,6 +176,23 @@
         skinnedMeshes.forEach(function (mesh) {
             if (mesh.skeleton) mesh.skeleton.update();
         });
+    }
+
+    function refreshOriginalTransforms(bones, object3D) {
+        if (!object3D) return;
+        var cached = originalTransformsByRoot.get(object3D) || {};
+        var present = {};
+        object3D.traverse(function (object) {
+            if (object.isBone) present[object.uuid] = true;
+        });
+        Object.keys(cached).forEach(function (uuid) {
+            if (!present[uuid]) delete cached[uuid];
+        });
+        bones.forEach(function (bone) {
+            cached[bone.uuid] = captureOriginalTransform(bone);
+        });
+        originalTransformsByRoot.set(object3D, cached);
+        if (currentModel === object3D) originalTransforms = cached;
     }
 
     // ============================================================
@@ -1615,6 +1636,10 @@
         }
 
         window.addEventListener("poser3d:active-item-changed", syncActiveItem);
+        window.addEventListener("poser3d:autorig-rig-changed", function (event) {
+            if (typeof activeItem === "undefined" || event.detail?.item !== activeItem || !activeItem?.root) return;
+            processModelForSkeleton(activeItem.root);
+        });
         window.addEventListener("poser3d:object-lock-changed", function () {
             if (typeof activeItem === "undefined") return;
             if (!activeItem || !activeItem.root || activeObjectIsLocked()) {
@@ -4597,6 +4622,7 @@
         getBuiltinPoseNames: function () { return Object.keys(BUILTIN_POSES); },
         applyBuiltinPose: applyBuiltinPose,
         applyEstimatedPose: applyEstimatedPose,
+        refreshOriginalTransforms: refreshOriginalTransforms,
         captureBoneSnapshot: function () {
             return skeletonBones.map(function (bone) {
                 return {
@@ -4638,6 +4664,7 @@
             if (btn) btn.setAttribute("aria-pressed", String(wantOpen && Boolean(panel && panel.classList.contains("active"))));
             return Boolean(panel && panel.classList.contains("active") && !panel.classList.contains("plp-user-hidden"));
         },
+        selectBone: selectBoneByName,
         getSelectedBoneName: function () { return selectedBone ? selectedBone.name : null; },
         getSelectedBoneNames: function () { return selectedBonesGroup.map(function (bone) { return bone.name; }); },
         getPoseMetadata: getPoseMetadata,

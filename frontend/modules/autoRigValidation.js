@@ -187,7 +187,7 @@
         };
     }
 
-    function validate(item) {
+    function validate(item, options = {}) {
         const meshes = skinnedMeshes(item?.root);
         const meshReports = meshes.map(inspectMeshWeights);
         const totals = meshReports.reduce((sum, report) => {
@@ -200,18 +200,20 @@
             return sum;
         }, { vertex_count: 0, unweighted_count: 0, nan_count: 0, max_weight_error: 0, max_influences: 0, max_bind_error: 0 });
 
-        const probeSlots = [
+        const defaultProbeSlots = [
             "LeftArm", "LeftForeArm", "LeftHand",
             "RightArm", "RightForeArm", "RightHand",
             "LeftUpLeg", "LeftLeg", "LeftFoot",
             "RightUpLeg", "RightLeg", "RightFoot"
         ];
+        const probeSlots = Array.isArray(options.probeSlots) && options.probeSlots.length ? options.probeSlots : defaultProbeSlots;
+        const requireCanonical = options.requireCanonical !== false;
         const rootPositionBefore = item?.root?.position?.clone?.() || null;
         const rootQuaternionBefore = item?.root?.quaternion?.clone?.() || null;
         const probes = probeSlots.map((slot) => probeBend(item.root, meshes, slot)).filter(Boolean);
         const floorDelta = item?.root && rootPositionBefore ? item.root.position.distanceTo(rootPositionBefore) : 0;
         const rotationDelta = item?.root && rootQuaternionBefore ? item.root.quaternion.angleTo(rootQuaternionBefore) : 0;
-        const coverage = item?.humanoidRig?.summary?.() || null;
+        const coverage = requireCanonical ? (item?.humanoidRig?.summary?.() || null) : null;
         const issues = [];
         if (!meshes.length) issues.push("no_generated_skinned_meshes");
         if (totals.unweighted_count) issues.push("unweighted_vertices");
@@ -222,7 +224,7 @@
         probes.forEach((probe) => {
             if (!probe.moved) issues.push(`probe_no_motion_${probe.slot}`);
         });
-        if (coverage?.missing_required?.length) issues.push("canonical_required_slots_missing");
+        if (requireCanonical && coverage?.missing_required?.length) issues.push("canonical_required_slots_missing");
         if (floorDelta > 1e-7 || rotationDelta > 1e-7) issues.push("probe_floor_transform_changed");
         return {
             schema: "poser3d-autorig-validation/v1",

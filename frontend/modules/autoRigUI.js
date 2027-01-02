@@ -15,6 +15,7 @@
     let lockNoticeEl = null;
     let estimateBtn = null;
     let adjustBtn = null;
+    let freeformBtn = null;
     let inspectionEl = null;
     let inspectBoneSelect = null;
     let inspectModeSelect = null;
@@ -47,6 +48,7 @@
                 <div class="autorig-actions">
                     <button id="btn-autorig-estimate" type="button" class="dock-btn dock-btn--accent">Estimate skeleton preview</button>
                     <button id="btn-autorig-adjust" type="button" class="dock-btn">Adjust bind joints</button>
+                    <button id="btn-autorig-freeform" type="button" class="dock-btn">Create custom chain rig</button>
                 </div>
                 <div id="autorig-inspection" class="autorig-inspection" hidden>
                     <div class="autorig-section-label">Weight inspection</div>
@@ -73,6 +75,7 @@
         lockNoticeEl = document.getElementById("autorig-lock-notice");
         estimateBtn = document.getElementById("btn-autorig-estimate");
         adjustBtn = document.getElementById("btn-autorig-adjust");
+        freeformBtn = document.getElementById("btn-autorig-freeform");
         inspectionEl = document.getElementById("autorig-inspection");
         inspectBoneSelect = document.getElementById("autorig-inspect-bone");
         inspectModeSelect = document.getElementById("autorig-inspect-mode");
@@ -115,10 +118,19 @@
             const preview = window.Poser3DAutoRigPreview?.startFromState?.(item, {
                 ...payload.skeleton,
                 normalization: payload.orientation?.normalization || null,
-                finger_status: payload.finger_status || null
+                finger_status: payload.finger_status || null,
+                rig_type: payload.rig_type || "humanoid",
+                template_id: payload.template_id || null,
+                corrective_profile: payload.corrective_profile || null
             });
             if (preview) close();
             else if (typeof showStatus === "function") showStatus("Could not edit the generated bind skeleton", "error");
+        });
+        freeformBtn?.addEventListener("click", () => {
+            const item = activeTarget();
+            const editor = window.Poser3DFreeformRigEditor?.start?.(item);
+            if (editor) close();
+            else if (typeof showStatus === "function") showStatus("Could not start custom chain rigging for this mesh", "error");
         });
         estimateBtn?.addEventListener("click", () => {
             const item = activeTarget();
@@ -152,15 +164,19 @@
         if (item.autoRig) return true;
         if (item.catalogAssetId || item.catalogKind || item.primitiveType) return false;
         if (!report.mesh_count && !report.vertex_count) return false;
-        return report.rig_state === "unrigged_humanoid_candidate" || report.rig_state === "unrigged_unknown";
+        return ["unrigged_humanoid_candidate", "unrigged_unknown", "static_prop"].includes(report.rig_state);
     }
 
     function stateSummary(state, item) {
         if (item?.autoRig) {
             const validation = item.autoRig.validation;
+            const custom = item.autoRig.rig_type === "nonhumanoid";
+            const prefix = custom ?
+                "This asset has a generated custom chain rig. Its NR bones intentionally stay outside the canonical humanoid rig." :
+                "This asset has a generated Poser3D auto-rig.";
             return validation?.passed ?
-                "This asset has a generated Poser3D auto-rig. Validation passed and the rig is saved with the workflow." :
-                "This asset has a generated Poser3D auto-rig. Review the validation warnings below.";
+                `${prefix} Validation passed and the rig is saved with the workflow.` :
+                `${prefix} Review the validation warnings below.`;
         }
         if (state === "unrigged_humanoid_candidate") {
             return "This unrigged mesh has enough humanoid shape evidence for the planned skeleton-estimation workflow.";
@@ -169,12 +185,12 @@
             return "This asset already has skinning, but the canonical rig is incomplete. Use bone mapping before considering re-rigging.";
         }
         if (state === "static_prop") {
-            return "This mesh looks like a static prop. Props normally use object transforms, attachments, and constraints rather than a body rig.";
+            return "This mesh looks like a static prop. Props normally use object transforms, attachments, and constraints; create a custom chain rig only if articulation is intentional.";
         }
         if (state === "unsupported") {
             return "This asset does not currently have the mesh/skin structure required for automatic rigging.";
         }
-        return "This mesh is unrigged, but the geometry does not yet provide enough evidence for automatic humanoid rigging.";
+        return "This mesh is unrigged, but the geometry does not yet provide enough evidence for automatic humanoid rigging. You can still create a custom chain rig manually.";
     }
 
     function metricRow(label, value) {
@@ -200,7 +216,9 @@
         if (!item) return;
         const analysis = analysisFor(item) || window.Poser3DAutoRigAnalysis?.inspect?.(item.root, { boneMap: item.boneMap || {} }) || {};
         const report = item.assetReport || {};
-        const state = analysis.rig_state || report.rig_state || "unrigged_unknown";
+        const state = item.autoRig ?
+            (item.autoRig.rig_type === "nonhumanoid" ? "generated_custom_rig" : "generated_humanoid_rig") :
+            (analysis.rig_state || report.rig_state || "unrigged_unknown");
         titleEl.textContent = `Auto-rig readiness — ${item.name}`;
         statusBadgeEl.textContent = state.replace(/_/g, " ");
         statusBadgeEl.dataset.status = state;
@@ -209,6 +227,7 @@
         lockNoticeEl.hidden = item.locked !== true;
         if (estimateBtn) estimateBtn.hidden = state !== "unrigged_humanoid_candidate" || Boolean(item.autoRig);
         if (adjustBtn) adjustBtn.hidden = !item.autoRig || item.locked === true;
+        if (freeformBtn) freeformBtn.hidden = Boolean(item.autoRig) || item.locked === true;
         if (inspectionEl) {
             inspectionEl.hidden = !item.autoRig;
             if (item.autoRig && inspectBoneSelect) {
@@ -242,7 +261,10 @@
         }
 
         reasonsEl.replaceChildren();
-        (Array.isArray(analysis.classification_reasons) ? analysis.classification_reasons : ["No analysis reasons are available."]).forEach((reason) => {
+        const reasons = item.autoRig?.rig_type === "nonhumanoid" ?
+            ["Generated custom NR chains intentionally skip canonical humanoid slots."] :
+            (Array.isArray(analysis.classification_reasons) ? analysis.classification_reasons : ["No analysis reasons are available."]);
+        reasons.forEach((reason) => {
             const li = document.createElement("li");
             li.textContent = reason;
             reasonsEl.appendChild(li);

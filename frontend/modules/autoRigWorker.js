@@ -193,7 +193,7 @@
         return { skinIndices, skinWeights };
     }
 
-    function smoothWeights(mesh, skinIndices, skinWeights, boneCount, segments = [], bodyHeight = 1.7) {
+    function smoothWeights(mesh, skinIndices, skinWeights, boneCount, segments = [], bodyHeight = 1.7, correctiveProfile = "humanoid") {
         const vertexCount = Math.floor(mesh.positions.length / 3);
         if (!mesh.indices || mesh.indices.length < 3) return { skinIndices, skinWeights };
         const degrees = new Uint16Array(vertexCount);
@@ -237,157 +237,160 @@
             }
         }
 
-        const segmentBySlot = Object.create(null);
-        segments.forEach((segment) => {
-            segmentBySlot[segment.slot] = segment;
-        });
-        const hips = segmentBySlot.Hips?.start || [0, bodyHeight * 0.5, 0];
-        const neck = segmentBySlot.Neck?.start || null;
-        const shoulders = [segmentBySlot.LeftShoulder?.start, segmentBySlot.RightShoulder?.start].filter(Boolean);
-        const toePairs = [
-            [segmentBySlot.LeftFoot, segmentBySlot.LeftToeBase],
-            [segmentBySlot.RightFoot, segmentBySlot.RightToeBase]
-        ].filter((pair) => pair[0] && pair[1]);
-        let forwardX = 0;
-        let forwardZ = 0;
-        toePairs.forEach(([foot, toe]) => {
-            forwardX += toe.start[0] - foot.start[0];
-            forwardZ += toe.start[2] - foot.start[2];
-        });
-        const forwardLength = Math.hypot(forwardX, forwardZ);
-        if (forwardLength > 1e-8) {
-            forwardX /= forwardLength;
-            forwardZ /= forwardLength;
-        }
-
-        let lateralX = 1;
-        let lateralZ = 0;
-        const lateralPair = shoulders.length === 2 ? shoulders : [segmentBySlot.LeftUpLeg?.start, segmentBySlot.RightUpLeg?.start].filter(Boolean);
-        if (lateralPair.length === 2) {
-            const dx = lateralPair[1][0] - lateralPair[0][0];
-            const dz = lateralPair[1][2] - lateralPair[0][2];
-            const length = Math.hypot(dx, dz);
-            if (length > 1e-8) {
-                lateralX = dx / length;
-                lateralZ = dz / length;
-            }
-        }
-        if (forwardLength <= 1e-8) {
-            forwardX = lateralZ;
-            forwardZ = -lateralX;
-        }
-        const lateralOffset = (x, z, center) => (x - center[0]) * lateralX + (z - center[2]) * lateralZ;
-        const forwardOffset = (x, z, center) => (x - center[0]) * forwardX + (z - center[2]) * forwardZ;
-
         const regional = new Uint8Array(vertexCount);
-        for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-            const x = mesh.positions[vertex * 3];
-            const y = mesh.positions[vertex * 3 + 1];
-            const z = mesh.positions[vertex * 3 + 2];
-            const neckRegion = neck && Math.abs(y - neck[1]) < bodyHeight * 0.045 &&
-                Math.abs(lateralOffset(x, z, neck)) < bodyHeight * 0.095 && Math.abs(forwardOffset(x, z, neck)) < bodyHeight * 0.095;
-            const shoulderRegion = shoulders.some((shoulder) =>
-                Math.hypot(x - shoulder[0], y - shoulder[1], z - shoulder[2]) < bodyHeight * 0.105
-            );
-            const crotchRegion = Math.abs(y - hips[1]) < bodyHeight * 0.085 &&
-                Math.abs(lateralOffset(x, z, hips)) < bodyHeight * 0.085 && Math.abs(forwardOffset(x, z, hips)) < bodyHeight * 0.11;
-            if (neckRegion || shoulderRegion || crotchRegion) regional[vertex] = 1;
-        }
-        if (regional.some((value) => value)) {
-            const corrected = new Float32Array(smooth);
-            for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-                if (!regional[vertex]) continue;
-                for (let bone = 0; bone < boneCount; bone += 1) {
-                    corrected[vertex * boneCount + bone] = smooth[vertex * boneCount + bone] * 0.58;
-                }
-            }
-            for (let index = 0; index + 2 < indices.length; index += 3) {
-                const tri = [indices[index], indices[index + 1], indices[index + 2]];
-                for (let edge = 0; edge < 3; edge += 1) {
-                    const a = tri[edge];
-                    const b = tri[(edge + 1) % 3];
-                    if (a >= vertexCount || b >= vertexCount) continue;
-                    if (regional[a] && degrees[a]) {
-                        const scale = 0.42 / degrees[a];
-                        for (let bone = 0; bone < boneCount; bone += 1) corrected[a * boneCount + bone] += smooth[b * boneCount + bone] * scale;
-                    }
-                    if (regional[b] && degrees[b]) {
-                        const scale = 0.42 / degrees[b];
-                        for (let bone = 0; bone < boneCount; bone += 1) corrected[b * boneCount + bone] += smooth[a * boneCount + bone] * scale;
-                    }
-                }
-            }
-            smooth.set(corrected);
-        }
-
         let contralateralVertexCount = 0;
-        const lateralBones = segments
-            .filter((segment) => /^(Left|Right)(Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)/.test(segment.slot || ""))
-            .map((segment) => {
-                const sideSign = segment.slot.startsWith("Left") ? -1 : 1;
-                const geometricSign = Math.sign(lateralOffset(segment.start[0], segment.start[2], hips)) || sideSign;
-                return { boneIndex: segment.boneIndex, sideSign: geometricSign };
-            });
-        if (lateralBones.length) {
-            for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-                const dx = lateralOffset(mesh.positions[vertex * 3], mesh.positions[vertex * 3 + 2], hips);
-                let touched = false;
-                lateralBones.forEach((bone) => {
-                    if (dx * bone.sideSign >= -bodyHeight * 0.004) return;
-                    const offset = vertex * boneCount + bone.boneIndex;
-                    if (smooth[offset] <= 1e-8) return;
-                    const fade = Math.max(0, Math.min(1, Math.abs(dx) / (bodyHeight * 0.045)));
-                    smooth[offset] *= 0.10 + 0.90 * fade;
-                    touched = true;
-                });
-                if (touched) contralateralVertexCount += 1;
-            }
-        }
-
         let appendageVertexCount = 0;
         let faceVertexCount = 0;
-        const head = segmentBySlot.Head?.start || null;
-        const headBone = segmentBySlot.Head?.boneIndex;
-        const neckBone = segmentBySlot.Neck?.boneIndex;
-        const handSegments = [segmentBySlot.LeftHand, segmentBySlot.RightHand].filter(Boolean);
-        const handsBelowNeck = neck && handSegments.length === 2 && handSegments.every((segment) => segment.start[1] < neck[1] - bodyHeight * 0.025);
-        if ((handsBelowNeck || (head && forwardLength > bodyHeight * 0.018)) && headBone != null && neckBone != null) {
-            const limbBones = segments
-                .filter((segment) => /^(Left|Right)(Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)/.test(segment.slot || ""))
-                .map((segment) => segment.boneIndex);
+        if (correctiveProfile === "humanoid") {
+            const segmentBySlot = Object.create(null);
+            segments.forEach((segment) => {
+                segmentBySlot[segment.slot] = segment;
+            });
+            const hips = segmentBySlot.Hips?.start || [0, bodyHeight * 0.5, 0];
+            const neck = segmentBySlot.Neck?.start || null;
+            const shoulders = [segmentBySlot.LeftShoulder?.start, segmentBySlot.RightShoulder?.start].filter(Boolean);
+            const toePairs = [
+                [segmentBySlot.LeftFoot, segmentBySlot.LeftToeBase],
+                [segmentBySlot.RightFoot, segmentBySlot.RightToeBase]
+            ].filter((pair) => pair[0] && pair[1]);
+            let forwardX = 0;
+            let forwardZ = 0;
+            toePairs.forEach(([foot, toe]) => {
+                forwardX += toe.start[0] - foot.start[0];
+                forwardZ += toe.start[2] - foot.start[2];
+            });
+            const forwardLength = Math.hypot(forwardX, forwardZ);
+            if (forwardLength > 1e-8) {
+                forwardX /= forwardLength;
+                forwardZ /= forwardLength;
+            }
+
+            let lateralX = 1;
+            let lateralZ = 0;
+            const lateralPair = shoulders.length === 2 ? shoulders : [segmentBySlot.LeftUpLeg?.start, segmentBySlot.RightUpLeg?.start].filter(Boolean);
+            if (lateralPair.length === 2) {
+                const dx = lateralPair[1][0] - lateralPair[0][0];
+                const dz = lateralPair[1][2] - lateralPair[0][2];
+                const length = Math.hypot(dx, dz);
+                if (length > 1e-8) {
+                    lateralX = dx / length;
+                    lateralZ = dz / length;
+                }
+            }
+            if (forwardLength <= 1e-8) {
+                forwardX = lateralZ;
+                forwardZ = -lateralX;
+            }
+            const lateralOffset = (x, z, center) => (x - center[0]) * lateralX + (z - center[2]) * lateralZ;
+            const forwardOffset = (x, z, center) => (x - center[0]) * forwardX + (z - center[2]) * forwardZ;
+
             for (let vertex = 0; vertex < vertexCount; vertex += 1) {
                 const x = mesh.positions[vertex * 3];
                 const y = mesh.positions[vertex * 3 + 1];
                 const z = mesh.positions[vertex * 3 + 2];
-                const denseOffset = vertex * boneCount;
-                if (handsBelowNeck && y > neck[1] - bodyHeight * 0.008) {
-                    let limbWeight = 0;
-                    limbBones.forEach((bone) => {
-                        limbWeight += smooth[denseOffset + bone];
-                        smooth[denseOffset + bone] *= 0.06;
-                    });
-                    if (limbWeight > 0.01) appendageVertexCount += 1;
+                const neckRegion = neck && Math.abs(y - neck[1]) < bodyHeight * 0.045 &&
+                    Math.abs(lateralOffset(x, z, neck)) < bodyHeight * 0.095 && Math.abs(forwardOffset(x, z, neck)) < bodyHeight * 0.095;
+                const shoulderRegion = shoulders.some((shoulder) =>
+                    Math.hypot(x - shoulder[0], y - shoulder[1], z - shoulder[2]) < bodyHeight * 0.105
+                );
+                const crotchRegion = Math.abs(y - hips[1]) < bodyHeight * 0.085 &&
+                    Math.abs(lateralOffset(x, z, hips)) < bodyHeight * 0.085 && Math.abs(forwardOffset(x, z, hips)) < bodyHeight * 0.11;
+                if (neckRegion || shoulderRegion || crotchRegion) regional[vertex] = 1;
+            }
+            if (regional.some((value) => value)) {
+                const corrected = new Float32Array(smooth);
+                for (let vertex = 0; vertex < vertexCount; vertex += 1) {
+                    if (!regional[vertex]) continue;
+                    for (let bone = 0; bone < boneCount; bone += 1) {
+                        corrected[vertex * boneCount + bone] = smooth[vertex * boneCount + bone] * 0.58;
+                    }
                 }
-                if (head && forwardLength > bodyHeight * 0.018) {
-                    const dx = x - head[0];
-                    const dy = y - head[1];
-                    const dz = z - head[2];
-                    const forwardOffset = dx * forwardX + dz * forwardZ;
-                    const lateralX = dx - forwardX * forwardOffset;
-                    const lateralZ = dz - forwardZ * forwardOffset;
-                    const lateralDistance = Math.hypot(lateralX, lateralZ);
-                    const faceRegion = dy > -bodyHeight * 0.055 && dy < bodyHeight * 0.085 &&
-                        forwardOffset > bodyHeight * 0.012 && forwardOffset < bodyHeight * 0.095 &&
-                        lateralDistance < bodyHeight * 0.075;
-                    const anchorWeight = smooth[denseOffset + headBone] + smooth[denseOffset + neckBone];
-                    if (faceRegion && anchorWeight > 0.01) {
-                        for (let bone = 0; bone < boneCount; bone += 1) {
-                            if (bone !== headBone && bone !== neckBone) smooth[denseOffset + bone] *= 0.08;
+                for (let index = 0; index + 2 < indices.length; index += 3) {
+                    const tri = [indices[index], indices[index + 1], indices[index + 2]];
+                    for (let edge = 0; edge < 3; edge += 1) {
+                        const a = tri[edge];
+                        const b = tri[(edge + 1) % 3];
+                        if (a >= vertexCount || b >= vertexCount) continue;
+                        if (regional[a] && degrees[a]) {
+                            const scale = 0.42 / degrees[a];
+                            for (let bone = 0; bone < boneCount; bone += 1) corrected[a * boneCount + bone] += smooth[b * boneCount + bone] * scale;
                         }
-                        faceVertexCount += 1;
+                        if (regional[b] && degrees[b]) {
+                            const scale = 0.42 / degrees[b];
+                            for (let bone = 0; bone < boneCount; bone += 1) corrected[b * boneCount + bone] += smooth[a * boneCount + bone] * scale;
+                        }
+                    }
+                }
+                smooth.set(corrected);
+            }
+
+            const lateralBones = segments
+                .filter((segment) => /^(Left|Right)(Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)/.test(segment.slot || ""))
+                .map((segment) => {
+                    const sideSign = segment.slot.startsWith("Left") ? -1 : 1;
+                    const geometricSign = Math.sign(lateralOffset(segment.start[0], segment.start[2], hips)) || sideSign;
+                    return { boneIndex: segment.boneIndex, sideSign: geometricSign };
+                });
+            if (lateralBones.length) {
+                for (let vertex = 0; vertex < vertexCount; vertex += 1) {
+                    const dx = lateralOffset(mesh.positions[vertex * 3], mesh.positions[vertex * 3 + 2], hips);
+                    let touched = false;
+                    lateralBones.forEach((bone) => {
+                        if (dx * bone.sideSign >= -bodyHeight * 0.004) return;
+                        const offset = vertex * boneCount + bone.boneIndex;
+                        if (smooth[offset] <= 1e-8) return;
+                        const fade = Math.max(0, Math.min(1, Math.abs(dx) / (bodyHeight * 0.045)));
+                        smooth[offset] *= 0.10 + 0.90 * fade;
+                        touched = true;
+                    });
+                    if (touched) contralateralVertexCount += 1;
+                }
+            }
+
+            const head = segmentBySlot.Head?.start || null;
+            const headBone = segmentBySlot.Head?.boneIndex;
+            const neckBone = segmentBySlot.Neck?.boneIndex;
+            const handSegments = [segmentBySlot.LeftHand, segmentBySlot.RightHand].filter(Boolean);
+            const handsBelowNeck = neck && handSegments.length === 2 && handSegments.every((segment) => segment.start[1] < neck[1] - bodyHeight * 0.025);
+            if ((handsBelowNeck || (head && forwardLength > bodyHeight * 0.018)) && headBone != null && neckBone != null) {
+                const limbBones = segments
+                    .filter((segment) => /^(Left|Right)(Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)/.test(segment.slot || ""))
+                    .map((segment) => segment.boneIndex);
+                for (let vertex = 0; vertex < vertexCount; vertex += 1) {
+                    const x = mesh.positions[vertex * 3];
+                    const y = mesh.positions[vertex * 3 + 1];
+                    const z = mesh.positions[vertex * 3 + 2];
+                    const denseOffset = vertex * boneCount;
+                    if (handsBelowNeck && y > neck[1] - bodyHeight * 0.008) {
+                        let limbWeight = 0;
+                        limbBones.forEach((bone) => {
+                            limbWeight += smooth[denseOffset + bone];
+                            smooth[denseOffset + bone] *= 0.06;
+                        });
+                        if (limbWeight > 0.01) appendageVertexCount += 1;
+                    }
+                    if (head && forwardLength > bodyHeight * 0.018) {
+                        const dx = x - head[0];
+                        const dy = y - head[1];
+                        const dz = z - head[2];
+                        const forwardOffset = dx * forwardX + dz * forwardZ;
+                        const lateralX = dx - forwardX * forwardOffset;
+                        const lateralZ = dz - forwardZ * forwardOffset;
+                        const lateralDistance = Math.hypot(lateralX, lateralZ);
+                        const faceRegion = dy > -bodyHeight * 0.055 && dy < bodyHeight * 0.085 &&
+                            forwardOffset > bodyHeight * 0.012 && forwardOffset < bodyHeight * 0.095 &&
+                            lateralDistance < bodyHeight * 0.075;
+                        const anchorWeight = smooth[denseOffset + headBone] + smooth[denseOffset + neckBone];
+                        if (faceRegion && anchorWeight > 0.01) {
+                            for (let bone = 0; bone < boneCount; bone += 1) {
+                                if (bone !== headBone && bone !== neckBone) smooth[denseOffset + bone] *= 0.08;
+                            }
+                            faceVertexCount += 1;
+                        }
                     }
                 }
             }
+
         }
 
         const outIndices = new Uint8Array(vertexCount * 4);
@@ -456,7 +459,7 @@
         return result;
     }
 
-    function compute(mesh, segments, boneCount, bodyHeight) {
+    function compute(mesh, segments, boneCount, bodyHeight, correctiveProfile = "humanoid") {
         const vertexCount = Math.floor(mesh.positions.length / 3);
         const analysis = componentAnalysis(mesh, bodyHeight);
         let rigidComponentCount = 0;
@@ -468,7 +471,7 @@
         });
         if (rigidVertexCount === vertexCount && rigidComponentCount === 1) {
             const rigid = rigidWeights(mesh, segments, boneCount);
-            const smoothed = smoothWeights(mesh, rigid.skinIndices, rigid.skinWeights, boneCount, segments, bodyHeight);
+            const smoothed = smoothWeights(mesh, rigid.skinIndices, rigid.skinWeights, boneCount, segments, bodyHeight, correctiveProfile);
             smoothed.rigid = true;
             return smoothed;
         }
@@ -488,7 +491,7 @@
                 });
             });
         }
-        const smoothed = smoothWeights(mesh, initial.skinIndices, initial.skinWeights, boneCount, segments, bodyHeight);
+        const smoothed = smoothWeights(mesh, initial.skinIndices, initial.skinWeights, boneCount, segments, bodyHeight, correctiveProfile);
         smoothed.rigid = rigidVertexCount === vertexCount;
         smoothed.rigidComponentCount = rigidComponentCount;
         return smoothed;
@@ -500,7 +503,7 @@
             const results = job.meshes.map((mesh) => {
                 const bodyHeight = Number(job.bodyHeight) || 1.7;
                 mesh.targetMask = computeTargetVertexMask(mesh, job.segments, job.target, bodyHeight);
-                let weights = compute(mesh, job.segments, job.boneCount, bodyHeight);
+                let weights = compute(mesh, job.segments, job.boneCount, bodyHeight, job.correctiveProfile || "humanoid");
                 weights = applyTargetedExistingWeights(mesh, weights);
                 return {
                     key: mesh.key,

@@ -3752,3 +3752,34 @@ input[type="text"]::placeholder {
 #autorig-modal.inspection-active .autorig-actions {
     display: none;
 }
+
+
+.freeform-rig-panel {
+    border-left-color: #63d6ff;
+}
+
+.freeform-rig-panel .autorig-preview-control {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0;
+    font-size: 12px;
+}
+
+.freeform-rig-panel select,
+.freeform-rig-panel input {
+    background: #141923;
+    color: #edf2f8;
+    border: 1px solid #344052;
+    border-radius: 5px;
+    padding: 5px 6px;
+}
+
+.freeform-rig-panel .dock-btn.active {
+    border-color: #63d6ff;
+    color: #9fe8ff;
+}
+
+.freeform-rig-panel {
+    bottom: 136px;
+    max-height: calc(100vh - 150px);
+}

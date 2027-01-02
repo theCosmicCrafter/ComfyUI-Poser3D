@@ -261,6 +261,7 @@
             yawSteps: options.yawSteps
         });
         if (!estimate) return null;
+        window.Poser3DFreeformRigEditor?.stop?.();
         stop();
         current = {
             item,
@@ -302,12 +303,17 @@
             schema: "poser3d-autorig-estimate/v1",
             joints,
             parent: { ...(skeletonState.parent || {}) },
+            bone_slots: skeletonState.bone_slots?.slice?.() || null,
+            rig_type: skeletonState.rig_type || "humanoid",
+            template_id: skeletonState.template_id || null,
+            corrective_profile: skeletonState.corrective_profile || null,
             confidence: 1,
             complete: true,
             normalization: skeletonState.normalization || null,
             finger_status: skeletonState.finger_status || null,
             warnings: []
         };
+        window.Poser3DFreeformRigEditor?.stop?.();
         stop();
         current = {
             item,
@@ -362,6 +368,10 @@
             complete: current.estimate.complete,
             normalization: current.estimate.normalization,
             parent: { ...(current.estimate.parent || {}) },
+            bone_slots: current.estimate.bone_slots?.slice?.() || null,
+            rig_type: current.estimate.rig_type || "humanoid",
+            template_id: current.estimate.template_id || null,
+            corrective_profile: current.estimate.corrective_profile || null,
             finger_status: current.estimate.finger_status || null,
             orientation: { ...current.options },
             warnings: current.estimate.warnings.slice()
