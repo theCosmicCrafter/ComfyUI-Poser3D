@@ -65,7 +65,7 @@ def main():
             addCylinder(root, 'neck', 0.045, 0.14, [0, 1.48, 0], 8);
             addSphere(root, 'head', 0.12, [0, 1.64, 0.01], [0.9, 1.08, 0.92]);
             [-1, 1].forEach((sign) => {
-                const side = sign < 0 ? 'left' : 'right';
+                const side = sign > 0 ? 'left' : 'right';
                 addLimb(root, `upper_arm_${side}`, 0.042, [sign * 0.18, 1.35, 0], [sign * 0.46, 1.35, 0], 8);
                 addLimb(root, `forearm_${side}`, 0.038, [sign * 0.46, 1.35, 0], [sign * 0.68, 1.35, 0], 8);
                 addSphere(root, `palm_${side}`, 0.052, [sign * 0.72, 1.35, 0], [1.3, 0.65, 1.15]);
