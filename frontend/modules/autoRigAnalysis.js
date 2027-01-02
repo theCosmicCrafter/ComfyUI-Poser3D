@@ -64,18 +64,16 @@
         const tolerance = Math.max(1e-7, maxDimension * 1e-6);
         const representatives = new Array(count);
 
-        if (!index) {
-            const byKey = new Map();
-            for (let vertex = 0; vertex < count; vertex += 1) {
-                const key = [
-                    Math.round(position.getX(vertex) / tolerance),
-                    Math.round(position.getY(vertex) / tolerance),
-                    Math.round(position.getZ(vertex) / tolerance)
-                ].join(",");
-                const existing = byKey.get(key);
-                representatives[vertex] = existing === undefined ? vertex : existing;
-                if (existing === undefined) byKey.set(key, vertex);
-            }
+        const byKey = new Map();
+        for (let vertex = 0; vertex < count; vertex += 1) {
+            const key = [
+                Math.round(position.getX(vertex) / tolerance),
+                Math.round(position.getY(vertex) / tolerance),
+                Math.round(position.getZ(vertex) / tolerance)
+            ].join(",");
+            const existing = byKey.get(key);
+            representatives[vertex] = existing === undefined ? vertex : existing;
+            if (existing === undefined) byKey.set(key, vertex);
         }
 
         const triangleCount = geometryTriangleCount(geometry);
@@ -86,9 +84,10 @@
             const rawA = index ? index.getX(base) : base;
             const rawB = index ? index.getX(base + 1) : base + 1;
             const rawC = index ? index.getX(base + 2) : base + 2;
-            const a = index ? rawA : representatives[rawA];
-            const b = index ? rawB : representatives[rawB];
-            const c = index ? rawC : representatives[rawC];
+            if (rawA >= count || rawB >= count || rawC >= count) continue;
+            const a = representatives[rawA];
+            const b = representatives[rawB];
+            const c = representatives[rawC];
             if (a >= count || b >= count || c >= count) continue;
             referenced[a] = 1;
             referenced[b] = 1;
@@ -99,9 +98,8 @@
 
         const roots = new Set();
         for (let vertex = 0; vertex < count; vertex += 1) {
-            if (!referenced[vertex] && index) continue;
-            const representative = index ? vertex : representatives[vertex];
-            if (referenced[representative] || index) roots.add(unionFind.find(representative));
+            const representative = representatives[vertex];
+            if (referenced[representative]) roots.add(unionFind.find(representative));
         }
         if (!roots.size && count) return { count: 1, exact: true };
         return { count: roots.size, exact: true };
