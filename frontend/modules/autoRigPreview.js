@@ -167,6 +167,7 @@
         lines.name = "autorig_skeleton_preview_lines";
         lines.userData.poser3dAutoRigPreview = true;
         lines.userData.poser3dEnvironment = true;
+        lines.raycast = () => {};
         lines.renderOrder = 998;
         group.add(lines);
         item.root.add(group);

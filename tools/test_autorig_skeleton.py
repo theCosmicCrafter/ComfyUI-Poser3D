@@ -203,6 +203,17 @@ def main():
                 x: rect.left + (point.x + 1) * 0.5 * rect.width,
                 y: rect.top + (1 - point.y) * 0.5 * rect.height
             };
+            const previewGroup = item.root.getObjectByName(`${item.name}_autorig_preview`);
+            const lines = previewGroup.getObjectByName('autorig_skeleton_preview_lines');
+            const hips = new THREE.Vector3().fromArray(out.preview_state_before.joints.Hips.position);
+            const neck = new THREE.Vector3().fromArray(out.preview_state_before.joints.Neck.position);
+            const spineMidpoint = hips.lerp(neck, 0.5);
+            item.root.localToWorld(spineMidpoint);
+            spineMidpoint.project(camera);
+            const lineRaycaster = new THREE.Raycaster();
+            lineRaycaster.params.Line.threshold = 0.2;
+            lineRaycaster.setFromCamera(new THREE.Vector2(spineMidpoint.x, spineMidpoint.y), camera);
+            out.preview_line_hits = lineRaycaster.intersectObject(lines, false).length;
             return JSON.parse(JSON.stringify(out));
         }""")
 
@@ -319,6 +330,7 @@ def main():
         before = result["preview_state_before"]
         assert len(before["joints"]) >= 22, before
         assert before["normalization"]["forwardSign"] == 1, before
+        assert result["preview_line_hits"] == 0, result["preview_line_hits"]
 
         page.select_option("#autorig-forward-select", "-1")
         page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.forwardSign === -1", timeout=5000)
