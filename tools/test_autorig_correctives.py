@@ -236,6 +236,41 @@ def main():
         assert inspection["colorRemoved"] is True, inspection
         assert inspection["modalOverflow"] <= 1, inspection
 
+        interleaved = page.evaluate("""() => {
+            const item = window.__autoRigCorrectiveItem;
+            const mesh = (() => {
+                let found = null;
+                item.root.traverse((object) => { if (!found && object.isSkinnedMesh) found = object; });
+                return found;
+            })();
+            const geometry = mesh.geometry;
+            const originalPosition = geometry.getAttribute('position');
+            const count = originalPosition.count;
+            const interleavedBuffer = new THREE.InterleavedBuffer(new Float32Array(count * 6), 6);
+            for (let vertex = 0; vertex < count; vertex += 1) {
+                interleavedBuffer.array[vertex * 6] = originalPosition.getX(vertex);
+                interleavedBuffer.array[vertex * 6 + 1] = originalPosition.getY(vertex);
+                interleavedBuffer.array[vertex * 6 + 2] = originalPosition.getZ(vertex);
+                interleavedBuffer.array[vertex * 6 + 3] = 0.25;
+                interleavedBuffer.array[vertex * 6 + 4] = 0.5;
+                interleavedBuffer.array[vertex * 6 + 5] = 0.75;
+            }
+            const interleavedPosition = new THREE.InterleavedBufferAttribute(interleavedBuffer, 3, 0);
+            const interleavedColor = new THREE.InterleavedBufferAttribute(interleavedBuffer, 3, 3);
+            geometry.setAttribute('position', interleavedPosition);
+            geometry.setAttribute('color', interleavedColor);
+            const before = Array.from(interleavedBuffer.array.slice(0, 18));
+            window.Poser3DAutoRigInspect.enable(item, 'heatmap', 'RightForeArm');
+            window.Poser3DAutoRigInspect.disable();
+            const after = Array.from(interleavedBuffer.array.slice(0, 18));
+            const colorRestored = geometry.getAttribute('color') === interleavedColor;
+            geometry.setAttribute('position', originalPosition);
+            geometry.deleteAttribute('color');
+            return { before, after, colorRestored };
+        }""")
+        assert interleaved["after"] == interleaved["before"], interleaved
+        assert interleaved["colorRestored"] is True, interleaved
+
         before_rebind = page.evaluate("""() => {
             const item = window.__autoRigCorrectiveItem;
             item.humanoidRig?.applyRestPose?.();

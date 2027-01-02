@@ -57,16 +57,13 @@
         const boneIndexByName = new Map();
         active.meshes[0]?.skeleton?.bones?.forEach((bone, index) => boneIndexByName.set(bone.name, index));
         const selectedIndex = boneIndexByName.get(active.boneName);
-        active.meshes.forEach((mesh) => {
+        active.records.forEach((record) => {
+            const mesh = record.mesh;
             const position = mesh.geometry.getAttribute("position");
             const skinIndices = mesh.geometry.getAttribute("skinIndex");
             const skinWeights = mesh.geometry.getAttribute("skinWeight");
             if (!position || !skinIndices || !skinWeights) return;
-            let colors = mesh.geometry.getAttribute("color");
-            if (!colors || colors.count !== position.count) {
-                colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
-                mesh.geometry.setAttribute("color", colors);
-            }
+            const colors = record.inspectionColor;
             for (let vertex = 0; vertex < position.count; vertex += 1) {
                 let total = 0;
                 let influences = 0;
@@ -108,16 +105,19 @@
         disable();
         const meshes = skinnedMeshes(item);
         if (!meshes.length) return false;
-        const records = meshes.map((mesh) => ({
-            mesh,
-            geometry: mesh.geometry,
-            material: mesh.material,
-            originalColor: (() => {
-                const color = mesh.geometry.getAttribute("color");
-                return color ? new THREE.BufferAttribute(color.array.slice(), color.itemSize, color.normalized) : null;
-            })()
-        }));
+        const records = meshes.map((mesh) => {
+            const position = mesh.geometry.getAttribute("position");
+            const inspectionColor = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+            return {
+                mesh,
+                geometry: mesh.geometry,
+                material: mesh.material,
+                originalColor: mesh.geometry.getAttribute("color") || null,
+                inspectionColor
+            };
+        });
         records.forEach((record) => {
+            record.geometry.setAttribute("color", record.inspectionColor);
             record.mesh.material = material();
         });
         active = {
