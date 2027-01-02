@@ -1,5 +1,7 @@
 """End-to-end editor process scenarios driven by real assets and real host contracts."""
 
+import json
+import urllib.request
 from pathlib import Path
 
 from ..scenario_api import scenario
@@ -311,4 +313,107 @@ def editor_surface_controls(ctx):
         passes = bundle.get("passes") if isinstance(bundle, dict) else {}
         ctx.check(all(isinstance(passes.get(name), str) for name in ["depth", "normal"]), "Control sweep capture failed", passKeys=list(passes))
     ctx.screenshot("editor_surface")
+    ctx.assert_console_clean()
+
+
+def http_json(url, *, method="GET", payload=None, data=None, headers=None, timeout=10):
+    body = data
+    request_headers = dict(headers or {})
+    if payload is not None:
+        body = json.dumps(payload).encode("utf-8")
+        request_headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=body, headers=request_headers, method=method)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8") or "{}")
+
+
+def multipart_file_body(field_name: str, file_name: str, payload: bytes):
+    boundary = "----poser3d-realworld-boundary"
+    head = (
+        f"--{boundary}\r\n"
+        f"Content-Disposition: form-data; name=\"{field_name}\"; filename=\"{file_name}\"\r\n"
+        "Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8")
+    tail = f"\r\n--{boundary}--\r\n".encode("utf-8")
+    return head + payload + tail, f"multipart/form-data; boundary={boundary}"
+
+
+@scenario(
+    "rw.process.host_control_pack_contract",
+    title="Exercise upload/status/clear host endpoints, a real browser control-pack send, and packaged workflow contracts",
+    profiles=["core", "full"],
+    assets=["yedp_fingered_rig"],
+    features=["host.status_endpoints", "control_pack.backend_contract", "workflow.templates", "control_passes.capture"],
+    timeout_seconds=240,
+)
+def host_control_pack_contract(ctx):
+    ctx.open_editor(query="realworld=1&node_id=rw-host-contract")
+    ctx.import_asset("yedp_fingered_rig")
+
+    with ctx.step("upload_status_and_clear_real_glb"):
+        asset_path = ctx.asset_file("yedp_fingered_rig")
+        body, content_type = multipart_file_body("file", asset_path.name, asset_path.read_bytes())
+        upload = http_json(
+            ctx.base_url + "/Poser3D/UploadGLB",
+            method="POST",
+            data=body,
+            headers={"Content-Type": content_type},
+            timeout=20,
+        )
+        ctx.check(upload.get("status") == "success" and str(upload.get("url", "")).endswith(".glb"), "Real GLB upload endpoint failed", upload=upload)
+        uploaded_status = http_json(ctx.base_url + "/Poser3D/GLBStatus", timeout=10)
+        ctx.check(uploaded_status.get("exists") is True and uploaded_status.get("format") == "glb", "Uploaded GLB status missing", status=uploaded_status)
+        cleared = http_json(ctx.base_url + "/Poser3D/ClearGLB", method="POST", payload={}, timeout=10)
+        after_clear = http_json(ctx.base_url + "/Poser3D/GLBStatus", timeout=10)
+        ctx.check(cleared.get("status") == "success" and after_clear.get("exists") is False, "ClearGLB endpoint did not clear uploaded state", cleared=cleared, after_clear=after_clear)
+        ctx.record_metric("host_upload_status_clear", {"upload": upload, "uploaded_status": uploaded_status, "after_clear": after_clear})
+
+    with ctx.step("browser_control_pack_send_and_node_status"):
+        before = http_json(ctx.base_url + "/Poser3D/Status?node_id=rw-host-contract", timeout=10)
+        send_report = ctx.page.evaluate("() => sendMemoryToNode()")
+        ctx.check(send_report.get("validation", {}).get("valid") is True, "Browser send report rejected the real rig scene", send_report=send_report)
+        status = http_json(ctx.base_url + "/Poser3D/Status?node_id=rw-host-contract", timeout=10)
+        required_passes = {"shaded_mesh", "openpose", "depth", "normal", "label_id", "line_art"}
+        ctx.check(status.get("has_pose") is True and status.get("control_pack_available") is True, "Node status did not record the browser control-pack send", status=status)
+        ctx.check(required_passes.issubset(set(status.get("passes") or [])), "Node status control-pack pass list incomplete", status=status)
+        ctx.check(status.get("people_count") >= 1 and status.get("object_count") >= 1, "Node status did not summarize the real rig correctly", status=status)
+        ctx.record_metric("host_control_pack_status", {"before": before, "send_report": send_report, "status": status})
+
+    with ctx.step("packaged_workflows_match_real_control_pack_contract"):
+        repo_root = Path(__file__).resolve().parents[3]
+        template_dir = repo_root / "example_workflows"
+        templates = sorted(template_dir.glob("*.json"))
+        ctx.check(len(templates) >= 10, "Workflow template package is unexpectedly small", count=len(templates))
+        expected_prefix = [
+            "shaded_mesh_image",
+            "openpose_image",
+            "depth_image",
+            "normal_image",
+            "color_id_image",
+            "object_masks",
+            "alpha_mask",
+            "pose_keypoints_json",
+            "control_pack_json",
+        ]
+        expander_count = 0
+        poser_node_count = 0
+        errors = []
+        for path in templates:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            nodes = data.get("nodes") or []
+            poser_node_count += sum(1 for node in nodes if node.get("type") == "Poser3D")
+            for node in nodes:
+                if node.get("type") != "Poser3DControlPackExpander":
+                    continue
+                expander_count += 1
+                names = [str(output.get("name") or "").split(" (", 1)[0] for output in node.get("outputs") or []]
+                valid_prefix = names[:9] == expected_prefix and len(names) in {9, 10, 11}
+                valid_appends = len(names) < 10 or names[9] == "line_art_image"
+                valid_appends = valid_appends and (len(names) < 11 or names[10] == "edge_control_image")
+                if not valid_prefix or not valid_appends:
+                    errors.append({"template": path.name, "outputs": names})
+        ctx.check(not errors, "Packaged ControlPackExpander output order/schema drifted from the backend contract", errors=errors)
+        ctx.check(expander_count >= 10 and poser_node_count >= 10, "Packaged workflows do not exercise the Poser3D control-pack ecosystem", expanders=expander_count, poser_nodes=poser_node_count)
+        ctx.record_metric("workflow_template_contract", {"templates": len(templates), "expanders": expander_count, "poser_nodes": poser_node_count})
+    ctx.screenshot("host_control_pack_contract")
     ctx.assert_console_clean()
