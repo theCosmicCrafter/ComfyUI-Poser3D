@@ -239,6 +239,9 @@ def main():
         before_rebind = page.evaluate("""() => {
             const item = window.__autoRigCorrectiveItem;
             item.humanoidRig?.applyRestPose?.();
+            item.root.traverse((object) => {
+                if (object.isSkinnedMesh && object.name === 'leg_left') object.name = '';
+            });
             item.root.updateMatrixWorld(true);
             window.__autoRigBeforeRebindData = item.autoRig.weight_data.data;
             const decoded = window.Poser3DAutoRigWeights.decodePackedWeights(item.autoRig.weight_data).meshes;

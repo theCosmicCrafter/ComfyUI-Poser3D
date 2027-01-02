@@ -75,7 +75,7 @@
             }
             meshes.push({
                 object,
-                key: objectPath(scanRoot, object),
+                key: object.userData.poser3dAutoRigSourceKey || objectPath(scanRoot, object),
                 vertexCount: position.count,
                 geometryHash: geometryIdentity(positions, indices),
                 positions,
