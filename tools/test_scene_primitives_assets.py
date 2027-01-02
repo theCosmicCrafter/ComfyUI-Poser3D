@@ -33,6 +33,9 @@ def main():
         })""")}
         assert all(result["controls"].values()), result["controls"]
 
+        page.evaluate("""() => {
+            document.getElementById('primitive-type')?.closest('details')?.setAttribute('open', '');
+        }""")
         for kind in ("box", "sphere", "cylinder", "plane"):
             page.select_option("#primitive-type", kind)
             page.click("#btn-add-primitive")

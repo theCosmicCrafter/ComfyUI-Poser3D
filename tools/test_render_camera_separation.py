@@ -52,6 +52,7 @@ def main():
         }""")
         assert close_vec(result["free_follow"]["editor"], result["free_follow"]["render"]), result["free_follow"]
 
+        page.click('[data-dock-tab="camera"]')
         page.click("#btn-render-camera-lock")
         result["locked_move"] = page.evaluate("""() => {
             const before = window.Poser3DCamera.renderCameraState();

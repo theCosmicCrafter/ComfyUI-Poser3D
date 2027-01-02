@@ -37,6 +37,9 @@ def main():
         assert result["surface"]["api"] == "object", result["surface"]
         assert all(v is True for k, v in result["surface"].items() if k != "api"), result["surface"]
 
+        page.evaluate("""() => {
+            document.getElementById('btn-add-primitive')?.closest('details')?.setAttribute('open', '');
+        }""")
         page.click("#btn-add-primitive")
         page.wait_for_timeout(250)
         result["setup"] = page.evaluate("""() => {
@@ -53,6 +56,9 @@ def main():
             prop.root.position.copy(handPos).add(new THREE.Vector3(0.12, 0.02, 0.03));
             prop.root.updateMatrixWorld(true);
             return { propId: String(prop.id), hostId: String(character.id), handPos: handPos.toArray(), propPos: prop.root.position.toArray() };
+        }""")
+        page.evaluate("""() => {
+            document.getElementById('constraint-object-select')?.closest('details')?.setAttribute('open', '');
         }""")
         page.select_option("#constraint-object-select", result["setup"]["propId"])
         page.select_option("#constraint-bone-select", "left_hand")

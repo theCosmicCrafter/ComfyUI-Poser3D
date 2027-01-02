@@ -82,6 +82,7 @@ def main():
             }""")
             assert restored["meshes"] >= 1, restored
             assert abs(restored["position"][0] - 1.35) < 0.001 and abs(restored["position"][2] + 0.8) < 0.001, restored
+            page.wait_for_function("window.Poser3DHistory.debugInfo().applying === false", timeout=10000)
 
             assert page.evaluate("window.Poser3DHistory.redo()") is True
             page.wait_for_timeout(500)

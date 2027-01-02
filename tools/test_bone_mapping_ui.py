@@ -30,6 +30,10 @@ def main():
         btn_visible = page.evaluate("() => document.getElementById('btn-open-bone-map')?.hidden === false")
         assert btn_visible, "Expected Map bones button to be visible for rigged character"
 
+        page.evaluate("""() => {
+            document.getElementById('btn-open-bone-map')?.closest('details')?.setAttribute('open', '');
+        }""")
+
         # Open modal
         page.click("#btn-open-bone-map")
         modal_state = page.evaluate("""() => ({

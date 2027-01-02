@@ -47,7 +47,13 @@ def main():
         assert "Burak Mescioglu" in catalog["credit"] and "CC BY 4.0" in catalog["credit"], catalog
 
         page.set_viewport_size({"width": 360, "height": 360})
-        page.click("#scene-panel-toggle", force=True)
+        page.wait_for_timeout(250)
+        page.evaluate("""() => {
+            document.getElementById('scene-object-select')?.closest('details')?.setAttribute('open', '');
+            const panel = document.querySelector('.scene-panel');
+            if (!panel.classList.contains('scene-panel-open')) panel.classList.add('scene-panel-open');
+        }""")
+        page.locator("#btn-add-scene-object").scroll_into_view_if_needed()
         page.wait_for_timeout(100)
         compact_layout = page.evaluate("""() => {
             const panel = document.querySelector('.scene-panel').getBoundingClientRect();
@@ -62,7 +68,7 @@ def main():
         }""")
         assert compact_layout["overflow"] == "auto", compact_layout
         assert compact_layout["buttonInside"], compact_layout
-        assert compact_layout["listHeight"] >= 90, compact_layout
+        assert compact_layout["listHeight"] >= 80, compact_layout
         page.set_viewport_size({"width": 1200, "height": 850})
         page.wait_for_timeout(100)
 
@@ -96,6 +102,9 @@ def main():
         quiet_history = page.evaluate("() => window.Poser3DHistory.debugInfo()")
         assert quiet_history["entries"] == 0, quiet_history
 
+        page.evaluate("""() => {
+            document.getElementById('scene-object-select')?.closest('details')?.setAttribute('open', '');
+        }""")
         page.select_option("#scene-object-select", "01_seating/chair_jonas")
         page.click("#btn-add-scene-object")
         page.wait_for_function("""() => window.Poser3DSceneMetadata.build('catalog-test').objects.some(

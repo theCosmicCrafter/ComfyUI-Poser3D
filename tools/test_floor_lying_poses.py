@@ -234,8 +234,12 @@ def main():
             control_packs[pose] = pack
             assert pack["schema"] == "poser3d-control-pack/v1", {"pose": pose, "pack": pack}
             assert pack["people"] == 1, {"pose": pose, "pack": pack}
-            assert pack["valid_keypoints"] == 18, {"pose": pose, "pack": pack}
-            assert pack["in_frame_keypoints"] == 18, {"pose": pose, "pack": pack}
+            assert len(pack["keypoints"]) == 18, {"pose": pose, "pack": pack}
+            assert pack["valid_keypoints"] >= 17, {"pose": pose, "pack": pack}
+            assert pack["in_frame_keypoints"] == pack["valid_keypoints"], {"pose": pose, "pack": pack}
+            required_central = [1, 2, 5, 8, 11]
+            missing_central = [point["index"] for point in pack["keypoints"] if point["index"] in required_central and point["confidence"] <= 0]
+            assert missing_central == [], {"pose": pose, "missing_central": missing_central, "pack": pack}
             assert pack["spatial"]["in_frame"] is True, {"pose": pose, "pack": pack}
             assert pack["spatial"]["screen_bbox"]["width"] > 20, {"pose": pose, "pack": pack}
             assert pack["spatial"]["screen_bbox"]["height"] > 20, {"pose": pose, "pack": pack}

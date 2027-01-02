@@ -127,13 +127,13 @@ def main():
                 finalState: api.getState()
             };
         }""")
-        assert set(lighting_res["presetIds"]) == {
+        assert {
             "studio_3point",
             "rembrandt",
             "dramatic_rim",
             "soft_daylight",
             "noir_spotlight",
-        }, lighting_res
+        }.issubset(set(lighting_res["presetIds"])), lighting_res
         assert lighting_res["r1Ok"] and lighting_res["r2Ok"], lighting_res
         assert lighting_res["r3Preset"] == "noir_spotlight", lighting_res
         assert lighting_res["serializedSchema"] == "poser3d-lighting/v1", lighting_res

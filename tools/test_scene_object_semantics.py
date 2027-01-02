@@ -51,6 +51,9 @@ def main():
         assert result["initial"]["semanticTag"] == "character", result["initial"]
         assert result["initial"]["locked"] is False, result["initial"]
 
+        page.evaluate("""() => {
+            document.getElementById('object-tag-input')?.closest('details')?.setAttribute('open', '');
+        }""")
         page.fill("#object-tag-input", "hero")
         page.fill("#object-role-input", "lead")
         page.fill("#object-description-input", "primary foreground figure")

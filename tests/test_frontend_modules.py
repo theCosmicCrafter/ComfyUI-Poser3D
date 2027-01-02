@@ -351,7 +351,7 @@ class FrontendModulesTests(unittest.TestCase):
         self.assertIn('id="btn-drop-floor"', html)
         self.assertIn('id="stage-preset-select"', html)
         self.assertIn('id="btn-light-gizmo"', html)
-        self.assertIn('src="modules/studioTools.js?v=0.6.4"', html)
+        self.assertRegex(html, r'src="modules/studioTools\.js\?v=[^"]+"')
 
     def test_popout_window_sync_and_notes_wired(self):
         html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")

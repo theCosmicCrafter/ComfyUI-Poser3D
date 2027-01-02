@@ -48,6 +48,7 @@ def main():
             item.root.position.set(2.5, item.root.position.y, -2.0);
             item.root.updateMatrixWorld(true);
         }""")
+        page.click('[data-dock-tab="camera"]')
         page.click("#btn-frame-selected")
         page.wait_for_timeout(200)
         result["frame_selected"] = page.evaluate("""() => {
@@ -101,6 +102,7 @@ def main():
             return metadata.background.present === true;
         }""", timeout=10000)
         page.wait_for_timeout(300)
+        page.click('[data-dock-tab="backdrop"]')
         page.click("#btn-fit-bg-resolution")
         page.wait_for_timeout(150)
         result["fit_background"] = page.evaluate("""() => ({
