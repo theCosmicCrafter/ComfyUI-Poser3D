@@ -17,7 +17,7 @@ from tools.realworld_validation.failure_analysis import failure_fingerprint, nor
 from tools.realworld_validation.harness_server import realworld_server
 from tools.realworld_validation.repair_loop import classify_report
 from tools.realworld_validation.reporting import write_html_report
-from tools.realworld_validation.runner import load_builtin_scenarios, passed_synthetic_files, required_assets, select_scenarios
+from tools.realworld_validation.runner import decode_timeout_output, load_builtin_scenarios, passed_synthetic_files, required_assets, select_scenarios
 from tools.realworld_validation.scenario_api import SCENARIOS
 from tools.run_frontend_tests import DEFAULT_TESTS
 
@@ -287,6 +287,11 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         asset_failures = classify_report(preflight)
         self.assertEqual(asset_failures[0]["failure_class"], "asset_missing")
         self.assertEqual(asset_failures[0]["asset_ids"], ["fox"])
+
+    def test_timeout_output_accepts_bytes_and_text(self):
+        self.assertEqual(decode_timeout_output(b"partial\xff"), "partial�")
+        self.assertEqual(decode_timeout_output("text"), "text")
+        self.assertEqual(decode_timeout_output(None), "")
 
     def test_shell_entry_points_parse(self):
         for name in ["stage_realworld_validation.sh", "run_realworld_validation.sh", "repair_realworld_validation.sh"]:

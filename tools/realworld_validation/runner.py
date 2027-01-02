@@ -382,6 +382,12 @@ def passed_synthetic_files(baseline: dict) -> set[str]:
     return passed
 
 
+def decode_timeout_output(value) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value or ""
+
+
 def run_unit_baseline(run_dir: Path, logger: RunLogger) -> dict:
     output_path = run_dir / "unit_baseline.log"
     unit_files = sorted({name for feature in FEATURES for name in feature.unit_tests})
@@ -403,7 +409,7 @@ def run_unit_baseline(run_dir: Path, logger: RunLogger) -> dict:
                 output = (proc.stdout or "") + (proc.stderr or "")
                 returncode = proc.returncode
             except subprocess.TimeoutExpired as exc:
-                output = (exc.stdout or "") + (exc.stderr or "") + "\nTIMEOUT after 180s\n"
+                output = decode_timeout_output(exc.stdout) + decode_timeout_output(exc.stderr) + "\nTIMEOUT after 180s\n"
                 returncode = -1
             out.write(output)
             if not output.endswith("\n"):
