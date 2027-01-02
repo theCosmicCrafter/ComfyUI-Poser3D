@@ -323,7 +323,7 @@
         if (!data) return payload;
         const key = `${data.length}:${hashPayloadText(data)}`;
         payload.weight_data.cache_key = key;
-        payloadCache.set(key, cloneJson(payload));
+        payloadCache.set(key, cloneJson(payload.weight_data));
         return payload;
     }
 
@@ -331,8 +331,12 @@
         if (!payload) return null;
         if (payload.weight_data?.data) return payload;
         const key = payload.weight_data?.cache_key;
-        const cached = key ? payloadCache.get(key) : null;
-        return cached ? cloneJson(cached) : null;
+        const cachedWeights = key ? payloadCache.get(key) : null;
+        if (!cachedWeights) return null;
+        const copy = cloneJson(payload);
+        copy.weight_data = cloneJson(cachedWeights);
+        copy.weight_data.cache_key = key;
+        return copy;
     }
 
     function historyPayload(payload) {

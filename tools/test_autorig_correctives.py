@@ -350,6 +350,24 @@ def main():
         assert undo_redo["redone"]["dataMatchesAfter"] is True, undo_redo
         assert abs(undo_redo["redone"]["boneY"] - rebound["boneY"]) < 1e-6, undo_redo
 
+        cache_isolation = page.evaluate("""() => {
+            const makePayload = (headX) => ({
+                schema: 'poser3d-autorig/v1',
+                skeleton: { joints: { Head: { position: [headX, 1.6, 0] } }, parent: {}, bone_slots: ['Head'] },
+                weight_data: { encoding: 'test', data: 'same-weight-bytes' }
+            });
+            const first = makePayload(0);
+            const second = makePayload(0.2);
+            const firstHistory = window.Poser3DAutoRigBinding.historyPayload(first);
+            window.Poser3DAutoRigBinding.cachePayload(second);
+            const resolvedFirst = window.Poser3DAutoRigBinding.resolvePayload(firstHistory);
+            return {
+                firstHeadX: resolvedFirst?.skeleton?.joints?.Head?.position?.[0],
+                hasWeights: resolvedFirst?.weight_data?.data === 'same-weight-bytes'
+            };
+        }""")
+        assert cache_isolation == {"firstHeadX": 0, "hasWeights": True}, cache_isolation
+
         stale_rebind = page.evaluate("""async () => {
             const item = window.__autoRigCorrectiveItem;
             const payload = JSON.parse(JSON.stringify(item.autoRig));
