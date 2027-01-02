@@ -381,8 +381,7 @@
       "size_bytes": 3194848,
       "kind": "rigged_animated_complex_character",
       "profiles": [
-        "extended",
-        "stress"
+        "extended"
       ],
       "tags": [
         "real-world",
