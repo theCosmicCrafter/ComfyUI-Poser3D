@@ -71,6 +71,7 @@ def git_state() -> dict:
         "head": safe(["rev-parse", "HEAD"]),
         "branch": safe(["branch", "--show-current"]),
         "staged_files": sorted(filter(None, safe(["diff", "--cached", "--name-only"]).splitlines())),
+        "staged_index": safe(["diff", "--cached", "--raw", "--full-index", "--no-renames"]),
         "deleted_files": sorted(line[3:] for line in safe(["status", "--porcelain=v1"]).splitlines() if len(line) > 3 and (line.startswith("D ") or line.startswith(" D"))),
     }
 
@@ -80,7 +81,7 @@ def assert_git_safe(before: dict, after: dict, *, allow_deletions: bool = False)
         raise GitSafetyError(f"Repair changed HEAD from {before['head']} to {after['head']}")
     if before["branch"] != after["branch"]:
         raise GitSafetyError(f"Repair changed branch from {before['branch'] or 'detached'} to {after['branch'] or 'detached'}")
-    if before["staged_files"] != after["staged_files"]:
+    if before["staged_files"] != after["staged_files"] or before["staged_index"] != after["staged_index"]:
         raise GitSafetyError("Repair changed the git index/staged files")
     new_deletions = sorted(set(after["deleted_files"]) - set(before["deleted_files"]))
     if new_deletions and not allow_deletions:
