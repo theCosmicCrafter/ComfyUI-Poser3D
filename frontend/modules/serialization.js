@@ -85,6 +85,7 @@ function objectMetadata() {
             asset_report: item.assetReport || undefined,
             animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
             bone_map: item.boneMap && Object.keys(item.boneMap).length ? { ...item.boneMap } : undefined,
+            auto_rig: window.Poser3DAutoRigBinding?.serialize?.(item) || undefined,
             morph_target_weights: morphTargetState?.weights,
             morph_target_mesh_weights: morphTargetState?.mesh_weights,
             proportions,
@@ -432,7 +433,8 @@ function ensureWorkflowAssets(sceneData) {
                     true,
                     objectState.root_name || objectName,
                     assetId,
-                    asset.file_name || null
+                    asset.file_name || null,
+                    { restoreObjectId: objectState.object_id }
                 );
             }, () => {
                 if (restoreGen === workflowAssetRestoreGeneration) {
@@ -465,7 +467,7 @@ function ensureWorkflowAssets(sceneData) {
                     return;
                 }
                 pendingAssetLoads.delete(assetId);
-                insertGLTFIntoScene(loadedModel, asset.name || objectState.name || "Model", false, asset.name || objectState.name || "Model", assetId, asset.file_name || null);
+                insertGLTFIntoScene(loadedModel, asset.name || objectState.name || "Model", false, asset.name || objectState.name || "Model", assetId, asset.file_name || null, { restoreObjectId: objectState.object_id });
             }, (error) => {
                 if (restoreGen === workflowAssetRestoreGeneration) {
                     pendingAssetLoads.delete(assetId);
@@ -735,6 +737,7 @@ function restoreSceneState(sceneData) {
     }
 
     restoreBackgroundState(sceneData);
+    window.Poser3DAutoRigBinding?.prepareSceneRestore?.(sceneData);
 
     if (!ensureWorkflowAssets(sceneData)) return false;
     const catalogObjectsReady = ensureCatalogObjectsForScene(sceneData);
@@ -773,6 +776,11 @@ function restoreSceneState(sceneData) {
             }
             if (!morphWeightsRestored) {
                 window.Poser3DMorphTargets?.reset?.(item, { markDirty: false });
+            }
+            if (objectState.auto_rig && typeof objectState.auto_rig === "object") {
+                window.Poser3DAutoRigBinding?.restore?.(item, objectState.auto_rig);
+            } else if (item.autoRig) {
+                window.Poser3DAutoRigBinding?.unbind?.(item);
             }
             refreshItemAssetReport(item);
             if (objectState.proportions && typeof objectState.proportions === "object") {
@@ -859,6 +867,7 @@ function restoreSceneState(sceneData) {
     else controls.update();
     syncRenderCameraState();
     window.SkeletonRig?.updateFrame?.();
+    window.SkeletonRig?.refreshControlPanel?.();
     return true;
 }
 
