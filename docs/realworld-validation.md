@@ -146,12 +146,14 @@ The coverage matrix is in `tools/realworld_validation/coverage.py` and is emitte
 
 Evidence levels:
 
-- `strong`: covered by a real-world scenario and synthetic/unit evidence
-- `realworld-only`: covered by this harness
-- `synthetic-only`: covered by the existing deterministic frontend/unit suite
+- `strong`: covered by a real-world scenario that passed in this execution plus synthetic/unit evidence
+- `realworld-only`: covered by this harness in this execution, without fast regression evidence
+- `synthetic-only`: covered by the existing deterministic frontend/unit suite, but no real-world scenario for the feature passed in this execution
 - `uncovered`: no executable evidence; this must be fixed before merging feature work
 
-The runner executes the existing synthetic frontend suite first by default, so synthetic-only rows are still tested as part of a full harness run.
+`realworld_scenarios` lists only scenarios that passed in the current run. `declared_realworld_scenarios` preserves the broader registry mapping for auditability. Registry-only scenarios must not make a row strong unless they actually passed in the execution being audited.
+
+The runner executes the existing synthetic frontend suite first by default, so synthetic-only rows are still tested as part of a full harness run. For the complete audit profile, run `--profiles full,userlocal` on a machine that has the private local fixture overlay; that combined selection is what exercises every real-world feature row in one report.
 
 When adding a feature:
 
@@ -186,11 +188,11 @@ Each run creates:
 
 ```text
 artifacts/realworld_validation/<run-id>/
-  events.jsonl          # structured append-only event log
+  events.jsonl          # structured append-only event log, including every passed/failed assertion
   preflight.json
   coverage.json
   report.json           # machine summary used by repair recursion
-  report.html           # human-readable report
+  report.html           # human-readable report with per-scenario assertion counts
   synthetic_baseline.log
   scenarios/<scenario>/
     worker_config.json

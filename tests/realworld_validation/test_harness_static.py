@@ -12,6 +12,7 @@ from tools.realworld_validation.coverage import FEATURES, coverage_matrix, cover
 from tools.realworld_validation.failure_analysis import failure_fingerprint, normalize_message
 from tools.realworld_validation.harness_server import realworld_server
 from tools.realworld_validation.repair_loop import classify_report
+from tools.realworld_validation.reporting import write_html_report
 from tools.realworld_validation.runner import load_builtin_scenarios, required_assets, select_scenarios
 from tools.realworld_validation.scenario_api import SCENARIOS
 from tools.run_frontend_tests import DEFAULT_TESTS
@@ -90,6 +91,38 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         self.assertEqual(summary["total_features"], len(FEATURES))
         self.assertEqual(summary["coverage_ratio"], 1.0)
         self.assertEqual([row for row in rows if row["status"] == "uncovered"], [])
+
+    def test_coverage_matrix_scopes_realworld_evidence_to_passed_scenarios(self):
+        rows = coverage_matrix(DEFAULT_TESTS, {"rw.userlocal.sam3d_mhr_detection"})
+        by_key = {row["key"]: row for row in rows}
+        self.assertEqual(by_key["rigging.mhr_detection"]["realworld_scenarios"], ["rw.userlocal.sam3d_mhr_detection"])
+        self.assertEqual(by_key["rigging.mhr_detection"]["status"], "strong")
+        self.assertEqual(by_key["posing.photo_pose"]["realworld_scenarios"], [])
+        self.assertEqual(by_key["posing.photo_pose"]["status"], "synthetic-only")
+        self.assertIn("rw.userlocal.photo_pose_real_estimator", by_key["posing.photo_pose"]["declared_realworld_scenarios"])
+
+    def test_html_report_surfaces_assertion_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_html_report(Path(tmp), {
+                "run_id": "unit-report",
+                "status": "passed",
+                "summary": {"total": 1, "passed": 1, "assertions": 7},
+                "baseline": {"status": "passed"},
+                "git": {"branch": "unit", "commit": "abcdef1234567890", "dirty": False},
+                "coverage": {"summary": {"covered_features": 1, "total_features": 1}, "features": []},
+                "scenario_results": [{"scenario_id": "rw.unit", "status": "passed", "duration_seconds": 1, "assertion_count": 7, "artifact_dir": str(Path(tmp) / "scenarios" / "rw.unit")}],
+            })
+            html = path.read_text(encoding="utf-8")
+            self.assertIn("<th>Assertions</th>", html)
+            self.assertIn("<td>7</td>", html)
+            self.assertIn("<strong>Assertions</strong><br>7", html)
+            self.assertIn("unit@abcdef123456 (clean)", html)
+
+    def test_editor_open_uses_application_readiness_not_network_idle(self):
+        source = (REPO_ROOT / "tools" / "realworld_validation" / "scenario_api.py").read_text(encoding="utf-8")
+        self.assertNotIn('wait_for_load_state("networkidle"', source)
+        self.assertIn("window.Poser3DRenderLoop", source)
+        self.assertIn("bodyLoadsPending === 0", source)
 
     def test_failure_fingerprint_is_stable_across_paths_and_run_ids(self):
         first = failure_fingerprint("rw.x", "product_assertion", "bad /home/ubuntu/repos/a/run 20270101T000000Z-deadbeef failed")

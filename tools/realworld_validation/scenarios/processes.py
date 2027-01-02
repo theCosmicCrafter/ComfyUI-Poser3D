@@ -375,6 +375,7 @@ def host_control_pack_contract(ctx):
         status = http_json(ctx.base_url + "/Poser3D/Status?node_id=rw-host-contract", timeout=10)
         required_passes = {"shaded_mesh", "openpose", "depth", "normal", "label_id", "line_art"}
         ctx.check(status.get("has_pose") is True and status.get("control_pack_available") is True, "Node status did not record the browser control-pack send", status=status)
+        ctx.check(status.get("sent_at") == send_report.get("sent_at"), "Node status was stale and did not come from the explicit browser send", sent_at=status.get("sent_at"), send_report_sent_at=send_report.get("sent_at"))
         ctx.check(required_passes.issubset(set(status.get("passes") or [])), "Node status control-pack pass list incomplete", status=status)
         ctx.check(status.get("people_count") >= 1 and status.get("object_count") >= 1, "Node status did not summarize the real rig correctly", status=status)
         ctx.record_metric("host_control_pack_status", {"before": before, "send_report": send_report, "status": status})

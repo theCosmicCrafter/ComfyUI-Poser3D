@@ -117,6 +117,7 @@ class ScenarioContext:
         self.console_messages: list[dict] = []
         self.page_errors: list[str] = []
         self.metrics: dict[str, Any] = {}
+        self.assertion_count = 0
 
     def emit(self, event: str, step: str | None = None, **data):
         return self.logger.event(event, scenario=self.scenario_id, step=step, **data)
@@ -134,8 +135,11 @@ class ScenarioContext:
             self.emit("step_finish", step=name, elapsed_seconds=round(time.monotonic() - started, 6))
 
     def check(self, condition: bool, message: str, **details):
-        if not condition:
-            self.emit("assertion_failed", **details)
+        self.assertion_count += 1
+        if condition:
+            self.emit("assertion_passed", message=message)
+        else:
+            self.emit("assertion_failed", message=message, **details)
         check(condition, message, **details)
 
     def expect_equal(self, actual, expected, label: str):
@@ -156,7 +160,8 @@ class ScenarioContext:
         if self.server_state is not None and hasattr(self.server_state, "clear_uploaded_model"):
             self.server_state.clear_uploaded_model()
         self.page.goto(f"{self.base_url}/poser3d_ui/index.html?{query}", timeout=90000)
-        self.page.wait_for_load_state("networkidle", timeout=90000)
+        # Auto-sync/status polling can keep network activity alive indefinitely;
+        # the explicit application readiness waits below are authoritative.
         if self.page.locator("#btn-quickstart-close").count():
             self.page.click("#btn-quickstart-close", force=True)
         self.page.wait_for_function("typeof sceneRegistry !== 'undefined' && window.Poser3DRenderLoop", timeout=20000)

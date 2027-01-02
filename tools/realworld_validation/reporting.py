@@ -40,6 +40,7 @@ def write_html_report(run_dir: Path, report: dict[str, Any]) -> Path:
             f"<td class='{_status_class(str(result.get('status', '')))}'>{html.escape(str(result.get('status', '')))}</td>"
             f"<td>{html.escape(str(result.get('failure_class') or '—'))}</td>"
             f"<td>{float(result.get('duration_seconds') or 0):.2f}s</td>"
+            f"<td>{int(result.get('assertion_count') or 0)}</td>"
             f"<td>{html.escape(str((result.get('error') or {}).get('message') or result.get('failure_summary') or ''))}</td>"
             f"<td><a href='{html.escape(artifact_link)}'>artifacts</a></td>"
             "</tr>"
@@ -61,6 +62,10 @@ def write_html_report(run_dir: Path, report: dict[str, Any]) -> Path:
         )
 
     summary = report.get("summary", {})
+    git_info = report.get("git") or {}
+    git_text = "unknown"
+    if git_info.get("commit"):
+        git_text = f"{git_info.get('branch') or 'detached'}@{str(git_info.get('commit'))[:12]}" + (" (dirty)" if git_info.get("dirty") else " (clean)")
     html_text = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -83,14 +88,16 @@ code {{ color: #c9d7e4; }}
 <body>
 <h1>Poser3D real-world validation report</h1>
 <p>Run <code>{html.escape(str(report.get('run_id', 'unknown')))}</code> generated {html.escape(utc_now())}.</p>
+<p>Code provenance: <code>{html.escape(git_text)}</code>.</p>
 <div class="summary">
 <div><strong>Status</strong><br>{html.escape(str(report.get('status', 'unknown')))}</div>
 <div><strong>Scenarios</strong><br>{int(summary.get('passed', 0))} passed / {int(summary.get('total', 0))} total</div>
+<div><strong>Assertions</strong><br>{int(summary.get('assertions', 0))}</div>
 <div><strong>Baseline</strong><br>{html.escape(str((report.get('baseline') or {}).get('status', 'not-run')))}</div>
 <div><strong>Coverage</strong><br>{html.escape(str((report.get('coverage', {}).get('summary') or {}).get('covered_features', 0)))}/{html.escape(str((report.get('coverage', {}).get('summary') or {}).get('total_features', 0)))} features</div>
 </div>
 <h2>Scenario results</h2>
-<table><thead><tr><th>Scenario</th><th>Status</th><th>Failure class</th><th>Duration</th><th>Failure</th><th>Artifacts</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
+<table><thead><tr><th>Scenario</th><th>Status</th><th>Failure class</th><th>Duration</th><th>Assertions</th><th>Failure</th><th>Artifacts</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
 <h2>Feature coverage</h2>
 <table><thead><tr><th>Feature</th><th>Title</th><th>Status</th><th>Evidence</th></tr></thead><tbody>{''.join(coverage_rows)}</tbody></table>
 <p>Structured events: <a href="events.jsonl">events.jsonl</a>; machine report: <a href="report.json">report.json</a>.</p>

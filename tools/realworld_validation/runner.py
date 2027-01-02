@@ -43,6 +43,20 @@ def parse_csv(value: str | None) -> list[str]:
     return [part.strip() for part in str(value or "").split(",") if part.strip()]
 
 
+def git_provenance() -> dict[str, Any]:
+    def run(args: list[str]) -> str:
+        proc = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, timeout=5)
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+
+    dirty_files = [line for line in run(["status", "--porcelain"]).splitlines() if line.strip()]
+    return {
+        "commit": run(["rev-parse", "HEAD"]),
+        "branch": run(["branch", "--show-current"]),
+        "dirty": bool(dirty_files),
+        "dirty_files": dirty_files[:50],
+    }
+
+
 def select_scenarios(profiles: list[str], explicit: list[str]) -> tuple[list[dict], list[str]]:
     registry = load_builtin_scenarios()
     warnings = []
@@ -218,6 +232,7 @@ def scenario_worker(config_path: Path) -> int:
             "failure_class": None,
             "metrics": ctx.metrics,
             "console_errors": ctx.console_errors(),
+            "assertion_count": ctx.assertion_count,
         })
         logger.event("scenario_passed", scenario=scenario_id, elapsed_seconds=round(time.perf_counter() - started, 6))
     except BaseException as exc:  # worker must serialize every failure, including keyboard/interrupt-adjacent browser errors
@@ -234,6 +249,7 @@ def scenario_worker(config_path: Path) -> int:
             "failure_summary": error["message"][:500],
             "metrics": ctx.metrics if "ctx" in locals() else {},
             "console_errors": ctx.console_errors() if "ctx" in locals() else [],
+            "assertion_count": ctx.assertion_count if "ctx" in locals() else 0,
         })
         try:
             logger.exception("scenario_failed", exc, scenario=scenario_id, failure_class=failure_class)
@@ -357,12 +373,14 @@ def execute_run(args) -> int:
     try:
         pre = preflight(selected, cache_root, fetch=args.fetch, execute=True)
         artifacts.write_json("preflight.json", pre)
+        provenance = git_provenance()
         if not pre["ok"]:
             logger.event("preflight_failed", level="error", preflight=pre)
             report = {
                 "schema": "poser3d-realworld-report/v1",
                 "run_id": logger.run_id,
                 "status": "preflight_failed",
+                "git": provenance,
                 "preflight": pre,
                 "summary": {"total": len(selected), "passed": 0, "failed": 0, "errors": 0},
                 "scenario_results": [],
@@ -461,7 +479,8 @@ def execute_run(args) -> int:
             from tools.run_frontend_tests import DEFAULT_TESTS
         except Exception:
             DEFAULT_TESTS = []
-        matrix = coverage_matrix(DEFAULT_TESTS)
+        passed_scenario_ids = {result["scenario_id"] for result in results if result["status"] == "passed"}
+        matrix = coverage_matrix(DEFAULT_TESTS, passed_scenario_ids)
         coverage = write_coverage_json(matrix, run_dir / "coverage.json")
         passed = sum(1 for result in results if result["status"] == "passed")
         failed = sum(1 for result in results if result["status"] == "failed")
@@ -473,9 +492,10 @@ def execute_run(args) -> int:
             "status": overall,
             "created_at": time.time(),
             "profiles": profiles,
+            "git": provenance,
             "preflight": pre,
             "baseline": baseline,
-            "summary": {"total": len(results), "passed": passed, "failed": failed, "errors": errors},
+            "summary": {"total": len(results), "passed": passed, "failed": failed, "errors": errors, "assertions": sum(int(result.get("assertion_count") or 0) for result in results)},
             "scenario_results": results,
             "coverage": coverage,
             "coverage_summary": coverage_summary(matrix),
