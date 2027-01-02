@@ -415,6 +415,7 @@
             { ...(state.parent || {}) } :
             { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
         const boneSlots = stateBoneSlots(state);
+        if (boneSlots.length > 256) throw new Error(`Auto-rig generation supports at most 256 bones; received ${boneSlots.length}.`);
         const height = Math.max(Number(state.normalization?.height) || 1.7, 0.01);
         const segments = window.Poser3DAutoRigWeights.buildSegments(state.joints, parent, height, boneSlots);
         const job = {
@@ -514,6 +515,7 @@
             { ...(state.parent || {}) } :
             { ...(window.Poser3DAutoRigSkeleton?.parent?.() || {}), ...(state.parent || {}) };
         const boneSlots = stateBoneSlots(state, previousPayload.skeleton?.bone_slots || []);
+        if (boneSlots.length > 256) throw new Error(`Auto-rig generation supports at most 256 bones; received ${boneSlots.length}.`);
         const changed = new Set((changedSlots || []).filter((slot) => state.joints[slot]));
         if (!changed.size) return { item, payload: item.autoRig, validation: item.autoRig.validation, targeted: true, updatedVertices: 0 };
         const targetSlots = new Set();

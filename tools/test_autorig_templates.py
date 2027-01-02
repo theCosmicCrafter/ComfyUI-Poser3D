@@ -280,6 +280,34 @@ def main():
         assert manual["bones"] == ["NRCustomRoot", "NRCustom1", "NRCustom2"], manual
         assert manual["correctiveProfile"] == "generic", manual
 
+        bone_limit = page.evaluate("""async () => {
+            const root = new THREE.Group();
+            root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.1, 0.1, 2, 1, 1), new THREE.MeshStandardMaterial()));
+            root.updateMatrixWorld(true);
+            const item = insertGLTFIntoScene({ scene: root, animations: [] }, 'Bone limit bar', false, 'bone_limit_bar', null, 'bone_limit_bar.glb', { markDirty: false });
+            const joints = {};
+            const parent = {};
+            const slots = [];
+            for (let index = 0; index < 257; index += 1) {
+                const slot = index ? `NRLimit${index}` : 'NRLimitRoot';
+                slots.push(slot);
+                joints[slot] = { position: [index * 0.001, 0.05, 0], confidence: 1 };
+                if (index) parent[slot] = slots[index - 1];
+            }
+            try {
+                await window.Poser3DAutoRigBinding.generate(item, {
+                    schema: 'poser3d-autorig-freeform/v1', rig_type: 'nonhumanoid', joints, parent, bone_slots: slots,
+                    normalization: { height: 1 }, corrective_profile: 'generic'
+                });
+                return { rejected: false };
+            } catch (error) {
+                return { rejected: true, message: error.message, rigged: Boolean(item.autoRig) };
+            }
+        }""")
+        assert bone_limit["rejected"] is True, bone_limit
+        assert "at most 256 bones" in bone_limit["message"], bone_limit
+        assert bone_limit["rigged"] is False, bone_limit
+
         winged_template = page.evaluate("""() => {
             const root = new THREE.Group();
             const material = new THREE.MeshStandardMaterial({ color: 0x777777 });
