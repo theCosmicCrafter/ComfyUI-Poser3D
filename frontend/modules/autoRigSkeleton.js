@@ -155,8 +155,8 @@
         const yaw = baseYaw + yawSteps * Math.PI * 0.5;
         const cos = Math.cos(yaw);
         const sin = Math.sin(yaw);
-        const mirror = options.mirrorX ? -1 : 1;
         const forwardSign = options.forwardSign === -1 ? -1 : 1;
+        const mirror = (options.mirrorX ? -1 : 1) * forwardSign;
 
         const points = sourcePoints.map((point) => {
             const dx = point.x - centerX;
@@ -195,14 +195,14 @@
         }
 
         const lower = inBand(0.05, 0.28);
-        const leftLower = lower.filter((point) => point.x < -orientedWidth * 0.018);
-        const rightLower = lower.filter((point) => point.x > orientedWidth * 0.018);
+        const leftLower = lower.filter((point) => point.x > orientedWidth * 0.018);
+        const rightLower = lower.filter((point) => point.x < -orientedWidth * 0.018);
         const defaultLegX = orientedWidth * 0.105;
-        const leftLegX = median(leftLower.map((point) => point.x), -defaultLegX);
-        const rightLegX = median(rightLower.map((point) => point.x), defaultLegX);
+        const leftLegX = median(leftLower.map((point) => point.x), defaultLegX);
+        const rightLegX = median(rightLower.map((point) => point.x), -defaultLegX);
         const footLevel = inBand(0.0, 0.13);
-        const leftFootLevel = footLevel.filter((point) => point.x < 0);
-        const rightFootLevel = footLevel.filter((point) => point.x > 0);
+        const leftFootLevel = footLevel.filter((point) => point.x > 0);
+        const rightFootLevel = footLevel.filter((point) => point.x < 0);
         const leftAnkleX = median(leftFootLevel.map((point) => point.x), leftLegX);
         const rightAnkleX = median(rightFootLevel.map((point) => point.x), rightLegX);
         const legEvidence = Math.min(leftLower.length, rightLower.length) / Math.max(1, Math.max(leftLower.length, rightLower.length));
@@ -236,8 +236,8 @@
             return mask;
         }
 
-        const leftLegColumnMask = legColumnMask(-1);
-        const rightLegColumnMask = legColumnMask(1);
+        const leftLegColumnMask = legColumnMask(1);
+        const rightLegColumnMask = legColumnMask(-1);
 
         function sideFoot(legX, otherLegX) {
             const reach = orientedHeight * 0.10;
@@ -292,7 +292,7 @@
         function armChain(sideName, sign) {
             const upperLow = yAt(0.30);
             const upperHigh = yAt(0.86);
-            const legColumns = sign < 0 ? leftLegColumnMask : rightLegColumnMask;
+            const legColumns = sign > 0 ? leftLegColumnMask : rightLegColumnMask;
             const isLegColumn = (point) => legColumns.has(legColumnKey(point.x, point.z));
             const allLateral = points.filter((point) =>
                 point.y >= upperLow && point.y <= upperHigh &&
@@ -365,11 +365,11 @@
             };
         }
 
-        const leftArm = armChain("Left", -1);
-        const rightArm = armChain("Right", 1);
+        const leftArm = armChain("Left", 1);
+        const rightArm = armChain("Right", -1);
         const spineZ = zCenter;
-        const leftHipX = -orientedHeight * 0.055;
-        const rightHipX = orientedHeight * 0.055;
+        const leftHipX = orientedHeight * 0.055;
+        const rightHipX = -orientedHeight * 0.055;
         const leftKneeX = (leftHipX + leftAnkleX) * 0.5;
         const rightKneeX = (rightHipX + rightAnkleX) * 0.5;
         const jointPositions = {

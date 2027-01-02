@@ -210,55 +210,65 @@ def main():
                 assert estimate["joints"][slot]["confidence"] >= 0.35, {"pose": pose_key, "slot": slot, "joint": estimate["joints"][slot]}
             assert abs(estimate["joints"]["Hips"]["normalized"][1] - 0.515) < 0.04, estimate["joints"]["Hips"]
             assert abs(estimate["joints"]["Head"]["normalized"][1] - 0.93) < 0.04, estimate["joints"]["Head"]
-            assert estimate["joints"]["LeftHand"]["normalized"][0] < -0.12, estimate["joints"]["LeftHand"]
-            assert estimate["joints"]["RightHand"]["normalized"][0] > 0.12, estimate["joints"]["RightHand"]
+            assert estimate["joints"]["LeftHand"]["normalized"][0] > 0.12, estimate["joints"]["LeftHand"]
+            assert estimate["joints"]["RightHand"]["normalized"][0] < -0.12, estimate["joints"]["RightHand"]
         assert abs(result["apose"]["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.07, result["apose"]["joints"]["RightHand"]
         for pose_key in ["tpose", "apose"]:
-            assert abs(result[pose_key]["joints"]["RightUpLeg"]["position"][0] - 0.105) < 0.04, result[pose_key]["joints"]["RightUpLeg"]
-            assert abs(result[pose_key]["joints"]["LeftUpLeg"]["position"][0] + 0.105) < 0.04, result[pose_key]["joints"]["LeftUpLeg"]
+            joints = result[pose_key]["joints"]
+            lateral_x = joints["RightShoulder"]["normalized"][0] - joints["LeftShoulder"]["normalized"][0]
+            toe_forward = joints["RightToeBase"]["normalized"][2] - joints["RightFoot"]["normalized"][2]
+            assert lateral_x * toe_forward < 0, {
+                "pose": pose_key,
+                "lateral_x": lateral_x,
+                "toe_forward": toe_forward,
+                "joints": joints,
+            }
+        for pose_key in ["tpose", "apose"]:
+            assert abs(result[pose_key]["joints"]["RightUpLeg"]["position"][0] + 0.105) < 0.04, result[pose_key]["joints"]["RightUpLeg"]
+            assert abs(result[pose_key]["joints"]["LeftUpLeg"]["position"][0] - 0.105) < 0.04, result[pose_key]["joints"]["LeftUpLeg"]
 
         wide_tpose = result["wide_tpose"]
         assert wide_tpose["complete"] is True, wide_tpose
         assert abs(wide_tpose["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, wide_tpose["joints"]["RightHand"]
-        assert wide_tpose["joints"]["RightHand"]["normalized"][0] > 0.3, wide_tpose["joints"]["RightHand"]
+        assert wide_tpose["joints"]["RightHand"]["normalized"][0] < -0.3, wide_tpose["joints"]["RightHand"]
 
         lowpoly_tpose = result["lowpoly_tpose"]
         assert lowpoly_tpose["complete"] is True, lowpoly_tpose
-        assert abs(lowpoly_tpose["joints"]["RightUpLeg"]["position"][0] - 0.105) < 0.04, lowpoly_tpose["joints"]["RightUpLeg"]
-        assert abs(lowpoly_tpose["joints"]["LeftUpLeg"]["position"][0] + 0.105) < 0.04, lowpoly_tpose["joints"]["LeftUpLeg"]
+        assert abs(lowpoly_tpose["joints"]["RightUpLeg"]["position"][0] + 0.105) < 0.04, lowpoly_tpose["joints"]["RightUpLeg"]
+        assert abs(lowpoly_tpose["joints"]["LeftUpLeg"]["position"][0] - 0.105) < 0.04, lowpoly_tpose["joints"]["LeftUpLeg"]
 
         lowpoly_wide = result["lowpoly_wide_tpose"]
         assert abs(lowpoly_wide["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, lowpoly_wide["joints"]["RightHand"]
-        assert abs(lowpoly_wide["joints"]["RightHand"]["position"][0] - 0.80) < 0.09, lowpoly_wide["joints"]["RightHand"]
+        assert abs(lowpoly_wide["joints"]["RightHand"]["position"][0] + 0.80) < 0.09, lowpoly_wide["joints"]["RightHand"]
 
         slanted_wide = result["slanted_wide_tpose"]
         assert abs(slanted_wide["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, slanted_wide["joints"]["RightHand"]
-        assert abs(slanted_wide["joints"]["RightHand"]["position"][0] - 0.80) < 0.09, slanted_wide["joints"]["RightHand"]
+        assert abs(slanted_wide["joints"]["RightHand"]["position"][0] + 0.80) < 0.09, slanted_wide["joints"]["RightHand"]
         assert slanted_wide["joints"]["RightHand"]["confidence"] > 0.35, slanted_wide["joints"]["RightHand"]
-        assert abs(slanted_wide["joints"]["RightUpLeg"]["position"][0] - 0.096) < 0.025, slanted_wide["joints"]["RightUpLeg"]
-        assert abs(slanted_wide["joints"]["RightLeg"]["position"][0] - 0.173) < 0.04, slanted_wide["joints"]["RightLeg"]
-        assert abs(slanted_wide["joints"]["RightFoot"]["position"][0] - 0.25) < 0.04, slanted_wide["joints"]["RightFoot"]
+        assert abs(slanted_wide["joints"]["RightUpLeg"]["position"][0] + 0.096) < 0.025, slanted_wide["joints"]["RightUpLeg"]
+        assert abs(slanted_wide["joints"]["RightLeg"]["position"][0] + 0.173) < 0.04, slanted_wide["joints"]["RightLeg"]
+        assert abs(slanted_wide["joints"]["RightFoot"]["position"][0] + 0.25) < 0.04, slanted_wide["joints"]["RightFoot"]
 
         bent_legs = result["bent_legs_tpose"]
         assert abs(bent_legs["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, bent_legs["joints"]["RightHand"]
-        assert abs(bent_legs["joints"]["RightHand"]["position"][0] - 0.80) < 0.09, bent_legs["joints"]["RightHand"]
+        assert abs(bent_legs["joints"]["RightHand"]["position"][0] + 0.80) < 0.09, bent_legs["joints"]["RightHand"]
         assert bent_legs["joints"]["RightHand"]["confidence"] > 0.35, bent_legs["joints"]["RightHand"]
 
         staggered = result["staggered_feet"]
-        assert -0.03 < staggered["joints"]["RightToeBase"]["position"][2] < 0.075, staggered["joints"]["RightToeBase"]
-        assert staggered["joints"]["LeftToeBase"]["position"][2] > 0.16, staggered["joints"]["LeftToeBase"]
+        assert -0.03 < staggered["joints"]["LeftToeBase"]["position"][2] < 0.075, staggered["joints"]["LeftToeBase"]
+        assert staggered["joints"]["RightToeBase"]["position"][2] > 0.16, staggered["joints"]["RightToeBase"]
 
         wide_apose = result["wide_apose"]
         bent = result["bent_inward_apose"]
         assert abs(bent["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent["joints"]["RightHand"]
-        assert abs(bent["joints"]["RightHand"]["position"][0] - 0.32) < 0.09, bent["joints"]["RightHand"]
+        assert abs(bent["joints"]["RightHand"]["position"][0] + 0.32) < 0.09, bent["joints"]["RightHand"]
 
         assert result["dense_arms_error"] is None, result["dense_arms_error"]
         assert result["dense_arms"]["complete"] is True, result["dense_arms"]
 
         bent_down = result["bent_down_arms"]
         assert abs(bent_down["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent_down["joints"]["RightHand"]
-        assert abs(bent_down["joints"]["RightHand"]["position"][0] - 0.68) < 0.09, bent_down["joints"]["RightHand"]
+        assert abs(bent_down["joints"]["RightHand"]["position"][0] + 0.68) < 0.09, bent_down["joints"]["RightHand"]
         assert bent_down["joints"]["RightHand"]["confidence"] > 0.35, bent_down["joints"]["RightHand"]
 
         assert wide_apose["joints"]["RightHand"]["confidence"] <= 0.301, wide_apose["joints"]["RightHand"]
