@@ -247,7 +247,8 @@
       "kind": "unrigged_mechanical_prop",
       "profiles": [
         "core",
-        "full"
+        "full",
+        "stress"
       ],
       "tags": [
         "real-world",
@@ -279,7 +280,8 @@
       "size_bytes": 8961340,
       "kind": "unrigged_high_density_prop",
       "profiles": [
-        "stress"
+        "stress",
+        "full"
       ],
       "tags": [
         "real-world",
@@ -313,7 +315,8 @@
       "kind": "unrigged_human_shaped_clothing",
       "profiles": [
         "stress",
-        "adversarial"
+        "adversarial",
+        "full"
       ],
       "tags": [
         "real-world",
