@@ -318,13 +318,28 @@ def main():
             bone.quaternion.copy(original);
             item.root.updateMatrixWorld(true);
             window.Poser3DHistory.commit();
-            return { commitWithBend, metadataMaxDelta, bendInvalidated, appliedReplacement, preservedReplacement };
+
+            window.Poser3DAutoRigInspect.enable(item, 'heatmap', 'RightForeArm');
+            window.Poser3DAutoRigInspect.toggleBend();
+            const bentAgain = bone.quaternion.angleTo(original) > 0.05;
+            const spine = item.root.getObjectByName('Spine');
+            window.applyBonePose(item.root, [{
+                name: 'Spine',
+                position: spine.position.toArray(),
+                quaternion: spine.quaternion.toArray(),
+                scale: spine.scale.toArray()
+            }]);
+            const omittedRestored = bone.quaternion.angleTo(original) < 1e-6;
+            window.Poser3DAutoRigInspect.disable();
+            return { commitWithBend, metadataMaxDelta, bendInvalidated, appliedReplacement, preservedReplacement, bentAgain, omittedRestored };
         }""")
         assert bend_capture["commitWithBend"] is False, bend_capture
         assert bend_capture["metadataMaxDelta"] < 0.001, bend_capture
         assert bend_capture["bendInvalidated"] is True, bend_capture
         assert bend_capture["appliedReplacement"] is True, bend_capture
         assert bend_capture["preservedReplacement"] is True, bend_capture
+        assert bend_capture["bentAgain"] is True, bend_capture
+        assert bend_capture["omittedRestored"] is True, bend_capture
 
         before_rebind = page.evaluate("""() => {
             const item = window.__autoRigCorrectiveItem;

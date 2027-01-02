@@ -155,7 +155,9 @@
     }
 
     function externalPoseApplied(root) {
-        if (active?.bend && objectInRoot(active.bend.bone, root)) active.bend = null;
+        if (!active?.bend || !objectInRoot(active.bend.bone, root)) return;
+        active.bend.bone.quaternion.copy(active.bend.quaternion);
+        active.bend = null;
     }
 
     function authoritativeQuaternion(bone) {
