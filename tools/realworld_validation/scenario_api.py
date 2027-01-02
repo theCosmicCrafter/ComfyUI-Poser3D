@@ -159,7 +159,12 @@ class ScenarioContext:
     def open_editor(self, *, keep_builtin: bool = False, query: str = "realworld=1", viewport_reset: bool = False):
         if self.server_state is not None and hasattr(self.server_state, "clear_uploaded_model"):
             self.server_state.clear_uploaded_model()
-        self.page.goto(f"{self.base_url}/poser3d_ui/index.html?{query}", timeout=90000)
+        with self.page.expect_response("**/Poser3D/GLBStatus*", timeout=30000) as startup_response_info:
+            self.page.goto(f"{self.base_url}/poser3d_ui/index.html?{query}", timeout=90000)
+        startup_response_info.value.finished()
+        # Let the status promise select the startup path before observing load counters;
+        # those counters are zero until loadBodyVariant begins.
+        self.page.evaluate("() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
         # Auto-sync/status polling can keep network activity alive indefinitely;
         # the explicit application readiness waits below are authoritative.
         if self.page.locator("#btn-quickstart-close").count():
