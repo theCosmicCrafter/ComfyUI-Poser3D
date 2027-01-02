@@ -250,6 +250,16 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         self.assertEqual(failures[0]["failure_class"], "runner_crashed")
         self.assertTrue(failures[0]["fingerprint"])
 
+    def test_repair_classification_includes_unit_baseline_failures(self):
+        failures = classify_report({
+            "status": "failed",
+            "unit_baseline": {"status": "failed", "tests": [{"name": "test_pose_control.py", "status": "failed"}]},
+            "scenario_results": [],
+        })
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["failure_class"], "unit_regression_failure")
+        self.assertIn("test_pose_control.py", failures[0]["message"])
+
     def test_repair_classification_preserves_fingerprints_and_asset_ids(self):
         report = {
             "status": "failed",

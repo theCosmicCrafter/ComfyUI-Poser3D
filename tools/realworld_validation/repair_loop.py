@@ -205,6 +205,17 @@ def classify_report(report: dict[str, Any]) -> list[dict[str, Any]]:
             "fingerprint": result_fingerprint({"scenario_id": "baseline.synthetic_frontend", "failure_class": "synthetic_regression_failure", "error": {"message": message}, "status": "failed"}),
         })
 
+    unit_baseline = report.get("unit_baseline") or {}
+    if unit_baseline.get("status") == "failed":
+        failed_names = sorted(entry.get("name") or "unknown" for entry in unit_baseline.get("tests") or [] if entry.get("status") == "failed")
+        message = "Unit baseline failed: " + (", ".join(failed_names) if failed_names else "see unit_baseline.log")
+        failures.append({
+            "scenario_id": "baseline.unit_tests",
+            "failure_class": "unit_regression_failure",
+            "message": message,
+            "fingerprint": result_fingerprint({"scenario_id": "baseline.unit_tests", "failure_class": "unit_regression_failure", "error": {"message": message}, "status": "failed"}),
+        })
+
     for result in report.get("scenario_results") or []:
         if result.get("status") == "passed":
             continue
