@@ -224,8 +224,10 @@ function applyHistoryState(state, direction = null) {
 
 function undoHistory() {
     if (historyApplying) return false;
+    const hadPendingCommit = Boolean(historyTimer);
     clearTimeout(historyTimer);
-    commitHistory();
+    historyTimer = null;
+    if (hadPendingCommit) commitHistory();
     if (!historyPast.length || !historyCurrent) return false;
     const previous = historyPast.pop();
     if (!previous) return false;
@@ -239,8 +241,10 @@ function undoHistory() {
 function redoHistory() {
     if (historyApplying) return false;
     if (!historyFuture.length || !historyCurrent) return false;
+    const hadPendingCommit = Boolean(historyTimer);
     clearTimeout(historyTimer);
-    commitHistory();
+    historyTimer = null;
+    if (hadPendingCommit) commitHistory();
     const next = historyFuture.pop();
     if (!next) return false;
     historyPast.push(historyCurrent);

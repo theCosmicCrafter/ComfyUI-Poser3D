@@ -883,7 +883,9 @@ function restoreSceneState(sceneData) {
 let workflowRestoreInProgress = false;
 let activeRestoreTimer = null;
 let activeReconcileTimer = null;
-window.Poser3DIsRestoring = function () { return workflowRestoreInProgress; };
+window.Poser3DIsRestoring = function () {
+    return workflowRestoreInProgress || window.Poser3DHistory?.debugInfo?.().applying === true;
+};
 
 function beginSceneRestore(sceneData, options = {}) {
     invalidatePendingWorkflowAssetLoads();

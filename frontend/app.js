@@ -2045,12 +2045,12 @@ async function flushSyncForQueue() {
     }
 }
 
-function markSceneDirty() {
+function markSceneDirty(options = {}) {
     sceneDirtySinceLastSync = true;
     if (typeof window.Poser3DRequestRender === "function") {
         window.Poser3DRequestRender("scene-change");
     }
-    scheduleHistoryCommit();
+    if (options.history !== false) scheduleHistoryCommit();
     if (!autoSyncEnabled) return;
     clearTimeout(autoSyncTimer);
     autoSyncTimer = setTimeout(autoSyncScene, 250);

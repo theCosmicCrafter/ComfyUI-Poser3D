@@ -115,7 +115,7 @@ fetch("/Poser3D/GLBStatus", { cache: "no-store" })
 
 controls.addEventListener("change", () => requestPoser3DRender("orbit-camera"));
 controls.addEventListener("end", markSceneDirty);
-setTimeout(markSceneDirty, 1200);
+setTimeout(() => markSceneDirty({ history: false }), 1200);
 
 // User input wakes the loop even when a control changes only camera or lens
 // state. Canvas pointer motion covers gizmo/orbit drags; document input and
