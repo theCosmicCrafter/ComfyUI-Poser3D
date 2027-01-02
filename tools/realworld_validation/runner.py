@@ -169,52 +169,54 @@ def scenario_worker(config_path: Path) -> int:
     }
     browser = None
     context = None
+    playwright_driver = None
     video_path = None
     trace_path = result_path.parent / "trace.zip"
     try:
         from playwright.sync_api import sync_playwright
 
         logger.event("scenario_start", scenario=scenario_id, title=spec["title"])
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=not config.get("headed"), args=["--disable-gpu"])
-            context_args = {
-                "viewport": {"width": int(config.get("viewport_width") or 1100), "height": int(config.get("viewport_height") or 800)},
-                "ignore_https_errors": True,
-            }
-            if config.get("video") in {"always", "on-failure"}:
-                context_args["record_video_dir"] = str(result_path.parent / "video")
-                context_args["record_video_size"] = {"width": 1100, "height": 800}
-            context = browser.new_context(**context_args)
-            if config.get("trace") in {"always", "on-failure"}:
-                context.tracing.start(screenshots=True, snapshots=True, sources=True)
-            page = context.new_page()
-            ctx = ScenarioContext(
-                scenario_id=scenario_id,
-                page=page,
-                base_url=config["base_url"],
-                server_state=ServerStateClient(config["base_url"]),
-                assets=assets,
-                cache_root=Path(config["cache_root"]),
-                logger=logger,
-                artifacts=artifacts,
-                config=config,
-            )
-            page.on("console", lambda message: ctx.console_messages.append({"type": message.type, "text": message.text, "location": message.location}))
-            page.on("pageerror", lambda error: ctx.page_errors.append(str(error)))
-            page.on("dialog", lambda dialog: dialog.accept())
-            try:
-                spec["func"](ctx)
-            except ScenarioAssertion:
-                raise
-            except ScenarioInfraError:
-                raise
-            result.update({
-                "status": "passed",
-                "failure_class": None,
-                "metrics": ctx.metrics,
-                "console_errors": ctx.console_errors(),
-            })
-            logger.event("scenario_passed", scenario=scenario_id, elapsed_seconds=round(time.perf_counter() - started, 6))
+        playwright_driver = sync_playwright().start()
+        p = playwright_driver
+        browser = p.chromium.launch(headless=not config.get("headed"), args=["--disable-gpu"])
+        context_args = {
+            "viewport": {"width": int(config.get("viewport_width") or 1100), "height": int(config.get("viewport_height") or 800)},
+            "ignore_https_errors": True,
+        }
+        if config.get("video") in {"always", "on-failure"}:
+            context_args["record_video_dir"] = str(result_path.parent / "video")
+            context_args["record_video_size"] = {"width": int(config.get("viewport_width") or 1100), "height": int(config.get("viewport_height") or 800)}
+        context = browser.new_context(**context_args)
+        if config.get("trace") in {"always", "on-failure"}:
+            context.tracing.start(screenshots=True, snapshots=True, sources=True)
+        page = context.new_page()
+        ctx = ScenarioContext(
+            scenario_id=scenario_id,
+            page=page,
+            base_url=config["base_url"],
+            server_state=ServerStateClient(config["base_url"]),
+            assets=assets,
+            cache_root=Path(config["cache_root"]),
+            logger=logger,
+            artifacts=artifacts,
+            config=config,
+        )
+        page.on("console", lambda message: ctx.console_messages.append({"type": message.type, "text": message.text, "location": message.location}))
+        page.on("pageerror", lambda error: ctx.page_errors.append(str(error)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        try:
+            spec["func"](ctx)
+        except ScenarioAssertion:
+            raise
+        except ScenarioInfraError:
+            raise
+        result.update({
+            "status": "passed",
+            "failure_class": None,
+            "metrics": ctx.metrics,
+            "console_errors": ctx.console_errors(),
+        })
+        logger.event("scenario_passed", scenario=scenario_id, elapsed_seconds=round(time.perf_counter() - started, 6))
     except BaseException as exc:  # worker must serialize every failure, including keyboard/interrupt-adjacent browser errors
         failure_class = classify_worker_exception(exc)
         error = {
@@ -227,6 +229,8 @@ def scenario_worker(config_path: Path) -> int:
             "failure_class": failure_class,
             "error": error,
             "failure_summary": error["message"][:500],
+            "metrics": ctx.metrics if "ctx" in locals() else {},
+            "console_errors": ctx.console_errors() if "ctx" in locals() else [],
         })
         try:
             logger.exception("scenario_failed", exc, scenario=scenario_id, failure_class=failure_class)
@@ -255,6 +259,11 @@ def scenario_worker(config_path: Path) -> int:
         if browser is not None:
             try:
                 browser.close()
+            except Exception:
+                pass
+        if playwright_driver is not None:
+            try:
+                playwright_driver.stop()
             except Exception:
                 pass
         if video_path is not None:
