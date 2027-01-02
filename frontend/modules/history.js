@@ -26,7 +26,7 @@ function captureExactBonePose(root) {
             name: object.name || object.uuid,
             parent: object.parent && object.parent.isBone ? (object.parent.name || object.parent.uuid) : null,
             position: exactVectorState(object.position),
-            quaternion: exactQuaternionState(object.quaternion),
+            quaternion: exactQuaternionState(window.Poser3DAutoRigInspect?.authoritativeQuaternion?.(object) || object.quaternion),
             scale: exactVectorState(object.scale)
         });
     });

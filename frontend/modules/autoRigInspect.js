@@ -145,6 +145,23 @@
         recolor();
     }
 
+    function objectInRoot(object, root) {
+        let current = object;
+        while (current) {
+            if (current === root) return true;
+            current = current.parent;
+        }
+        return false;
+    }
+
+    function externalPoseApplied(root) {
+        if (active?.bend && objectInRoot(active.bend.bone, root)) active.bend = null;
+    }
+
+    function authoritativeQuaternion(bone) {
+        return active?.bend?.bone === bone ? active.bend.quaternion : bone?.quaternion;
+    }
+
     function toggleBend() {
         if (!active) return false;
         if (active.bend) {
@@ -172,6 +189,8 @@
         setMode,
         setBone,
         toggleBend,
+        externalPoseApplied,
+        authoritativeQuaternion,
         active: () => active
     };
 })();

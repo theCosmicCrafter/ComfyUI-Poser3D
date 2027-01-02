@@ -937,7 +937,7 @@ function captureBonePose(root) {
             name: object.name || object.uuid,
             parent: object.parent && object.parent.isBone ? (object.parent.name || object.parent.uuid) : null,
             position: vectorMetadata(object.position),
-            quaternion: quaternionMetadata(object.quaternion),
+            quaternion: quaternionMetadata(window.Poser3DAutoRigInspect?.authoritativeQuaternion?.(object) || object.quaternion),
             scale: vectorMetadata(object.scale)
         });
     });
@@ -946,6 +946,7 @@ function captureBonePose(root) {
 
 function applyBonePose(root, bones) {
     if (!root || !Array.isArray(bones)) return 0;
+    window.Poser3DAutoRigInspect?.externalPoseApplied?.(root);
     const byName = new Map();
     root.traverse((object) => {
         if (object.isBone) byName.set(object.name || object.uuid, object);

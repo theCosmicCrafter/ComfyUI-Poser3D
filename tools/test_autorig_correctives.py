@@ -281,6 +281,41 @@ def main():
         }""")
         assert material_mode_inspection["inactive"] is True, material_mode_inspection
 
+        bend_capture = page.evaluate("""() => {
+            const item = window.__autoRigCorrectiveItem;
+            const bone = item.root.getObjectByName('RightForeArm');
+            const original = bone.quaternion.clone();
+            window.Poser3DHistory.commit();
+            window.Poser3DAutoRigInspect.enable(item, 'heatmap', 'RightForeArm');
+            window.Poser3DAutoRigInspect.toggleBend();
+            const commitWithBend = window.Poser3DHistory.commit();
+            const metadata = window.Poser3DSceneMetadata.build('inspection-bend-probe', { includePortableAssets: false });
+            const objectState = metadata.objects.find((entry) => String(entry.object_id) === String(item.id));
+            const boneState = objectState.bone_pose.find((entry) => entry.name === 'RightForeArm');
+            const originalArray = original.toArray();
+            const metadataMaxDelta = Math.max(...boneState.quaternion.map((value, index) => Math.abs(value - originalArray[index])));
+            const replacement = original.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.23));
+            applyBonePose(item.root, [{
+                name: 'RightForeArm',
+                position: bone.position.toArray(),
+                quaternion: replacement.toArray(),
+                scale: bone.scale.toArray()
+            }]);
+            const bendInvalidated = !window.Poser3DAutoRigInspect.active()?.bend;
+            const appliedReplacement = bone.quaternion.angleTo(replacement) < 1e-6;
+            window.Poser3DAutoRigInspect.disable();
+            const preservedReplacement = bone.quaternion.angleTo(replacement) < 1e-6;
+            bone.quaternion.copy(original);
+            item.root.updateMatrixWorld(true);
+            window.Poser3DHistory.commit();
+            return { commitWithBend, metadataMaxDelta, bendInvalidated, appliedReplacement, preservedReplacement };
+        }""")
+        assert bend_capture["commitWithBend"] is False, bend_capture
+        assert bend_capture["metadataMaxDelta"] < 0.001, bend_capture
+        assert bend_capture["bendInvalidated"] is True, bend_capture
+        assert bend_capture["appliedReplacement"] is True, bend_capture
+        assert bend_capture["preservedReplacement"] is True, bend_capture
+
         before_rebind = page.evaluate("""() => {
             const item = window.__autoRigCorrectiveItem;
             item.humanoidRig?.applyRestPose?.();
