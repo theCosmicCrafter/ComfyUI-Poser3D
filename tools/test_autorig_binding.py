@@ -467,6 +467,8 @@ def main():
                 warnings: []
             };
             await window.Poser3DAutoRigBinding.generate(item, state);
+            const controlBundle = window.Poser3DCamera.captureControlBundle({ width: 96, height: 96, passes: ['openpose', 'depth', 'line_art'] });
+            const controlPassLengths = Object.fromEntries(Object.entries(controlBundle.passes || {}).map(([name, value]) => [name, value.length]));
             const metadata = window.Poser3DSceneMetadata.build('binding-workflow-reload', { includePortableAssets: true });
             const objectState = metadata.objects.find((entry) => entry.object_id === String(item.id));
             const assetId = item.assetId;
@@ -486,10 +488,11 @@ def main():
             window.__autoRigWorkflowBuildRestore = () => {
                 window.Poser3DHumanoidRig.build = originalBuild;
             };
-            return { assetId, objectId: item.id, embedded: Boolean(metadata.assets?.[assetId]?.data_url), hadAutoRig: objectState?.auto_rig?.schema === 'poser3d-autorig/v1' };
+            return { assetId, objectId: item.id, embedded: Boolean(metadata.assets?.[assetId]?.data_url), hadAutoRig: objectState?.auto_rig?.schema === 'poser3d-autorig/v1', controlPassLengths };
         }""")
         assert workflow_reload["embedded"] is True, workflow_reload
         assert workflow_reload["hadAutoRig"] is True, workflow_reload
+        assert all(workflow_reload["controlPassLengths"].get(name, 0) > 500 for name in ["openpose", "depth", "line_art"]), workflow_reload
         page.wait_for_function("""(assetId) => {
             const item = sceneRegistry.find((entry) => entry.assetId === assetId);
             return item?.autoRig?.schema === 'poser3d-autorig/v1';
