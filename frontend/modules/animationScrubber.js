@@ -229,6 +229,30 @@
         };
     }
 
+    function serializeItemState(item) {
+        const clips = itemClips(item);
+        if (!item?.root || !clips.length) return undefined;
+        const state = mixerStates.get(item.root);
+        return {
+            clip_index: state?.clipIndex || 0,
+            time: +(state?.time || 0).toFixed(4),
+            playing: Boolean(state?.playing)
+        };
+    }
+
+    function restoreItemState(item, state, options = {}) {
+        const clips = itemClips(item);
+        if (!item?.root || !clips.length || !state || typeof state !== "object") return false;
+        const mixerState = getOrCreateState(item);
+        mixerState.playing = false;
+        mixerState.time = 0;
+        activateClip(item, mixerState, state.clip_index || 0);
+        const applied = applyPoseTime(item, mixerState, state.time || 0, { ...options, markDirty: false });
+        if (state.playing === true && options.restorePlaying === true) mixerState.playing = true;
+        refreshUI();
+        return Boolean(applied);
+    }
+
     function tick(dt) {
         if (!Number.isFinite(dt) || dt <= 0 || typeof sceneRegistry === "undefined") return 0;
         let updatedActive = false;
@@ -295,6 +319,8 @@
         pauseAll,
         isPlaying,
         getState,
+        serializeItemState,
+        restoreItemState,
         tick,
         refreshUI
     };
