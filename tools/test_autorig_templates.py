@@ -383,7 +383,27 @@ def main():
         assert interaction["count"] >= 5, interaction
         assert interaction["slots"][0] == "NRCustomRoot", interaction
         assert interaction["parent"]["NRCustom1"] == "NRCustomRoot", interaction
-        page.evaluate("window.Poser3DFreeformRigEditor.stop()")
+        editor_transition = page.evaluate("""() => {
+            const item = window.__interactionChainBar;
+            window.Poser3DFreeformRigEditor.start(item, { template: 'blank' });
+            const joints = {
+                Hips: { position: [0, 0.08, 0], confidence: 1 },
+                Spine: { position: [0.2, 0.08, 0], confidence: 1 }
+            };
+            window.Poser3DAutoRigPreview.startFromState(item, {
+                joints,
+                parent: { Spine: 'Hips' },
+                bone_slots: ['Hips', 'Spine'],
+                normalization: { height: 1 }
+            });
+            return {
+                freeformActive: Boolean(window.Poser3DFreeformRigEditor.active()),
+                humanoidPreviewActive: Boolean(window.Poser3DAutoRigPreview.active())
+            };
+        }""")
+        assert editor_transition["freeformActive"] is False, editor_transition
+        assert editor_transition["humanoidPreviewActive"] is True, editor_transition
+        page.evaluate("window.Poser3DAutoRigPreview.stop()")
         assert page.evaluate("Boolean(window.__interactionChainBar.autoRig)") is False
 
         cube = page.evaluate("""() => {

@@ -261,6 +261,7 @@
             yawSteps: options.yawSteps
         });
         if (!estimate) return null;
+        window.Poser3DFreeformRigEditor?.stop?.();
         stop();
         current = {
             item,
@@ -312,6 +313,7 @@
             finger_status: skeletonState.finger_status || null,
             warnings: []
         };
+        window.Poser3DFreeformRigEditor?.stop?.();
         stop();
         current = {
             item,
