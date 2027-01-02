@@ -152,6 +152,9 @@ def duck_and_brainstem_rigged(ctx):
             ctx.check(elapsed < 60, f"{asset_id} import exceeded the hard performance ceiling", seconds=elapsed)
             ctx.check(summary["exists"] is True and summary["meshes"] > 0, f"{asset_id} did not import geometry", summary=summary)
             ctx.check(summary["rigState"] != "unrigged_humanoid_candidate", f"{asset_id} was misclassified as an unrigged humanoid", summary=summary)
+        if asset_id == "brainstem":
+            ctx.check(summary["skinnedMeshes"] >= 1, "BrainStem fixture lost its skinned mesh during import", summary=summary)
+            ctx.check(summary["animations"] >= 1, "BrainStem fixture lost its animation clips during import", summary=summary)
         with ctx.step(f"scrub_{asset_id}_animation"):
             if summary["animations"]:
                 seek = ctx.evaluate_item(
