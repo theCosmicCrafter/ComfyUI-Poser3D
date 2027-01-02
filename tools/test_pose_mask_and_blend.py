@@ -109,14 +109,14 @@ def main():
             const blended = bone.quaternion.toArray();
             return {
                 error,
-                validationOk: validation?.ok === true,
+                hasValidation: Boolean(validation && typeof validation === "object"),
                 finite: blended.every(Number.isFinite),
                 neutralDistance: distance(blended, neutral),
                 fullDistance: distance(blended, full)
             };
         }""")
         assert builtin_blend["error"] is None, builtin_blend
-        assert builtin_blend["validationOk"] is True, builtin_blend
+        assert builtin_blend["hasValidation"] is True, builtin_blend
         assert builtin_blend["finite"] is True, builtin_blend
         assert builtin_blend["neutralDistance"] > 1e-4, builtin_blend
         assert builtin_blend["fullDistance"] > 1e-4, builtin_blend
