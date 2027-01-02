@@ -216,7 +216,10 @@ def scene_objects_constraints_workflow(ctx):
                 window.Poser3DObjects.setMetadataField(prop, 'role', 'held object');
                 window.Poser3DObjects.setLocked(prop, true, { markDirty: true });
                 const metadata = window.Poser3DSceneMetadata.build('realworld-node', { includePortableAssets: true });
+                window.Poser3DObjects.setMetadataField(prop, 'semanticTag', 'invalidated');
+                window.Poser3DObjects.setMetadataField(prop, 'role', 'invalidated');
                 window.Poser3DObjects.setLocked(prop, false, { markDirty: false });
+                window.Poser3DConstraints.clear({ markDirty: false, silent: true });
                 const accepted = restoreSceneState(metadata);
                 const restoredProp = sceneRegistry.find((entry) => String(entry.id) === String(prop.id));
                 return {
