@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -282,28 +283,50 @@ def run_external_repair(command: str, *, iteration: int, report_path: Path, fail
     })
     started = time.perf_counter()
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             command,
             shell=True,
             cwd=REPO_ROOT,
             env=env,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout,
+            start_new_session=True,
         )
+        timed_out = False
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                stdout, stderr = proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                stdout, stderr = proc.communicate()
         after = git_state()
         assert_git_safe(before, after, allow_deletions=allow_deletions)
         detail = {
             "returncode": proc.returncode,
             "duration_seconds": round(time.perf_counter() - started, 6),
-            "stdout_tail": proc.stdout[-4000:],
-            "stderr_tail": proc.stderr[-4000:],
+            "stdout_tail": (stdout or "")[-4000:],
+            "stderr_tail": (stderr or "")[-4000:],
         }
-        status = "success" if proc.returncode == 0 else "failed"
+        if timed_out:
+            detail["timeout_seconds"] = timeout
+        status = "success" if proc.returncode == 0 and not timed_out else "failed"
         return RepairAction(iteration, "semantic_repair_command", status, json.dumps(detail, sort_keys=True), sorted({f["fingerprint"] for f in failures}))
     except GitSafetyError:
         raise
     except Exception as exc:
+        after = git_state()
+        assert_git_safe(before, after, allow_deletions=allow_deletions)
         return RepairAction(iteration, "semantic_repair_command", "failed", str(exc), sorted({f["fingerprint"] for f in failures}))
 
 
