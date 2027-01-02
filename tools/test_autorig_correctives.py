@@ -121,7 +121,7 @@ def main():
                 const world = new THREE.Vector3();
                 for (let vertex = 0; vertex < positions.count; vertex += 1) {
                     world.fromBufferAttribute(positions, vertex).applyMatrix4(rightLeg.matrixWorld).applyMatrix4(inverseRoot);
-                    if (world.x < 0.12 || world.y > 0.72) continue;
+                    if (world.x > -0.12 || world.y > 0.72) continue;
                     let weight = 0;
                     for (let influence = 0; influence < 4; influence += 1) {
                         if (leftBones.includes(indices.array[vertex * 4 + influence])) weight += weights.array[vertex * 4 + influence];
