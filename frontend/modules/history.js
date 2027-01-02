@@ -202,7 +202,7 @@ function applyHistoryState(state, direction = null) {
             console.warn("3D Poser history restore timed out waiting for asynchronous scene assets.");
         }
         updateHistoryButtons();
-        markSceneDirty();
+        markSceneDirty({ history: false });
         historyApplying = false;
     };
 
