@@ -105,7 +105,7 @@ def cesium_ui_upload_animation(ctx):
 )
 def riggedfigure_animation_restore(ctx):
     ctx.open_editor()
-    ctx.import_asset("rigged_figure")
+    ctx.import_asset("rigged_figure", ui_upload=True)
     summary = ctx.item_summary("rigged_figure")
     ctx.check(summary["skinnedMeshes"] >= 1, "RiggedFigure skinning missing", summary=summary)
     ctx.check(summary["animations"] >= 1, "RiggedFigure animation missing", summary=summary)
@@ -118,12 +118,20 @@ def riggedfigure_animation_restore(ctx):
         ctx.check(bool(metadata.get("objects")), "Scene metadata has no objects")
         ctx.check(any(obj.get("animation_clip_count", 0) >= 1 for obj in metadata["objects"]), "Animation clip count missing from metadata")
     with ctx.step("undo_redo_animation_state"):
-        before = ctx.page.evaluate("() => JSON.stringify(window.Poser3DAnimation.getState())")
+        object_id = ctx.evaluate_item("rigged_figure", "item.id")
+        state_args = {"objectId": object_id}
+        before = ctx.page.evaluate("(args) => JSON.stringify(window.Poser3DAnimation.getState(args))", state_args)
         ctx.page.click("#btn-undo")
-        ctx.page.wait_for_timeout(150)
+        ctx.page.wait_for_function("() => window.Poser3DHistory.debugInfo().applying === false", timeout=15000)
+        removed = ctx.page.evaluate("(objectId) => !sceneRegistry.some((item) => String(item.id) === String(objectId))", object_id)
+        ctx.check(removed is True, "Undo did not remove the uploaded RiggedFigure object", objectId=object_id)
         ctx.page.click("#btn-redo")
-        ctx.page.wait_for_timeout(150)
-        after = ctx.page.evaluate("() => JSON.stringify(window.Poser3DAnimation.getState())")
+        ctx.page.wait_for_function(
+            "(objectId) => window.Poser3DHistory.debugInfo().applying === false && sceneRegistry.some((item) => String(item.id) === String(objectId) && (item.animationClips || []).length > 0)",
+            arg=object_id,
+            timeout=20000,
+        )
+        after = ctx.page.evaluate("(args) => JSON.stringify(window.Poser3DAnimation.getState(args))", state_args)
         ctx.check(after == before, "Undo/redo did not restore animation state", before=before, after=after)
     ctx.screenshot("riggedfigure_animation")
     ctx.assert_console_clean()
@@ -154,15 +162,16 @@ def morph_primitives_controls(ctx):
                 const applied = window.Poser3DMorphTargets.serializeState(item)?.weights?.[names[0]];
                 const exactState = window.Poser3DMorphTargets.serializeState(item);
                 const exactApplied = window.Poser3DMorphTargets.applyExact(item, exactState?.mesh_weights || [], { markDirty: false });
+                const initial = state?.weights?.[names[0]] ?? 0;
                 window.Poser3DMorphTargets.reset(item, { markDirty: true });
                 const reset = window.Poser3DMorphTargets.serializeState(item)?.weights?.[names[0]];
-                return { ok: true, name: names[0], applied, exactApplied, reset, targetCount: names.length };
+                return { ok: true, name: names[0], initial, applied, exactApplied, reset, targetCount: names.length };
             }"""
         )
         ctx.check(morph.get("ok") is True, "Morph state unavailable", morph=morph)
         ctx.check(abs((morph.get("applied") or 0) - 0.73) < 0.002, "Morph weight did not apply exactly", morph=morph)
         ctx.check(morph.get("exactApplied") is True, "Exact mesh morph state did not apply", morph=morph)
-        ctx.check(abs((morph.get("reset") or 0)) < 0.002, "Morph reset did not restore zero", morph=morph)
+        ctx.check(abs((morph.get("reset") or 0) - (morph.get("initial") or 0)) < 0.002, "Morph reset did not restore the imported rest weight", morph=morph)
     metadata = ctx.page.evaluate("() => window.Poser3DSceneMetadata.build('realworld-node', { includePortableAssets: true })")
     ctx.check(any(obj.get("morph_target_weights") is not None or obj.get("morph_target_mesh_weights") is not None for obj in metadata.get("objects", [])), "Morph state absent from workflow metadata")
     ctx.screenshot("morph_primitives")

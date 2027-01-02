@@ -16,7 +16,13 @@ def open_humanoid_estimate(ctx, key: str):
         })""",
     )
     ctx.check(report["rigState"] == "unrigged_humanoid_candidate", "Derived real humanoid mesh was not classified as an unrigged humanoid candidate", report=report)
+    ctx.page.evaluate("""() => {
+        document.querySelectorAll('details.scene-accordion').forEach((details) => {
+            if (details.textContent.includes('Object Metadata')) details.open = true;
+        });
+    }""")
     ctx.page.wait_for_function("document.getElementById('btn-open-autorig')?.hidden === false", timeout=10000)
+    ctx.page.locator("#btn-open-autorig").scroll_into_view_if_needed()
     ctx.page.click("#btn-open-autorig")
     ctx.page.wait_for_selector("#btn-autorig-estimate", state="visible", timeout=10000)
     ctx.page.click("#btn-autorig-estimate")
