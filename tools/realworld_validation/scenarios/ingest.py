@@ -119,6 +119,10 @@ def riggedfigure_animation_restore(ctx):
         ctx.write_result_details({"metadata": metadata})
         ctx.check(bool(metadata.get("objects")), "Scene metadata has no objects")
         ctx.check(any(obj.get("animation_clip_count", 0) >= 1 for obj in metadata["objects"]), "Animation clip count missing from metadata")
+    ctx.page.evaluate("""() => {
+        window.Poser3DCamera?.flushDamping?.();
+        window.Poser3DHistory.reset();
+    }""")
     with ctx.step("undo_redo_animation_state"):
         ctx.page.evaluate("() => window.Poser3DHistory.commit()")
         ctx.page.wait_for_function("() => window.Poser3DHistory.canUndo()", timeout=10000)
