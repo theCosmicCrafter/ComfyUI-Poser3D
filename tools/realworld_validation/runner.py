@@ -341,21 +341,31 @@ def run_baseline(run_dir: Path, logger: RunLogger) -> dict:
     output_path = run_dir / "synthetic_baseline.log"
     started = time.perf_counter()
     logger.event("baseline_start")
+    timeout_seconds = 60 * 30
     with output_path.open("w", encoding="utf-8") as out:
-        proc = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "tools" / "run_frontend_tests.py")],
-            cwd=REPO_ROOT,
-            stdout=out,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=60 * 30,
-        )
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "tools" / "run_frontend_tests.py")],
+                cwd=REPO_ROOT,
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=timeout_seconds,
+            )
+            returncode = proc.returncode
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            returncode = -1
+            timed_out = True
+            out.write(f"\nTIMEOUT after {timeout_seconds}s\n")
     result = {
-        "status": "passed" if proc.returncode == 0 else "failed",
-        "returncode": proc.returncode,
+        "status": "passed" if returncode == 0 and not timed_out else "failed",
+        "returncode": returncode,
         "duration_seconds": round(time.perf_counter() - started, 6),
         "log_path": str(output_path),
     }
+    if timed_out:
+        result["timeout_seconds"] = timeout_seconds
     logger.event("baseline_finish", **result)
     return result
 
