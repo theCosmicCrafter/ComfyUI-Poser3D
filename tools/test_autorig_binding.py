@@ -82,7 +82,7 @@ def main():
             addSphere(root, 'head', 0.12, [0, 1.64, 0.01], [0.9, 1.08, 0.92]);
             addSphere(root, 'glasses', 0.035, [0, 1.66, 0.105], [1.8, 0.45, 0.7]);
             [-1, 1].forEach((sign) => {
-                const side = sign < 0 ? 'left' : 'right';
+                const side = sign > 0 ? 'left' : 'right';
                 addLimb(root, `arm_${side}`, 0.042, [sign * 0.20, 1.34, 0], [sign * 0.55, 0.73, 0], 8);
                 addSphere(root, `hand_${side}`, 0.052, [sign * 0.56, 0.70, 0], [0.8, 1.1, 0.8]);
                 addCylinder(root, `leg_${side}`, 0.064, 0.72, [sign * 0.105, 0.39, 0], 8);
