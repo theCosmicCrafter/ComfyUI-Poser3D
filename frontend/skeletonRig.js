@@ -2784,8 +2784,48 @@
     });
     BUILTIN_POSE_CATEGORIES["Floor Sit / Cross-Legged (three-quarter)"] = "Floor and seated";
 
+    const LEGACY_CANONICAL_BONE_SLOTS = {
+        hips: "Hips",
+        spine: "Spine",
+        chest: "Spine1",
+        upperchest: "Spine2",
+        neck: "Neck",
+        head: "Head",
+        shoulder_l: "LeftShoulder",
+        upperarm_l: "LeftArm",
+        forearm_l: "LeftForeArm",
+        hand_l: "LeftHand",
+        thigh_l: "LeftUpLeg",
+        shin_l: "LeftLeg",
+        foot_l: "LeftFoot",
+        toe_l: "LeftToeBase",
+        shoulder_r: "RightShoulder",
+        upperarm_r: "RightArm",
+        forearm_r: "RightForeArm",
+        hand_r: "RightHand",
+        thigh_r: "RightUpLeg",
+        shin_r: "RightLeg",
+        foot_r: "RightFoot",
+        toe_r: "RightToeBase"
+    };
+    ["left", "right"].forEach((side) => {
+        const canonicalSide = side === "left" ? "Left" : "Right";
+        ["thumb", "index", "middle", "ring", "pinky"].forEach((finger) => {
+            const canonicalFinger = finger[0].toUpperCase() + finger.slice(1);
+            for (let joint = 1; joint <= 3; joint += 1) {
+                LEGACY_CANONICAL_BONE_SLOTS[`${side}hand${finger}${joint}`] = `${canonicalSide}Hand${canonicalFinger}${joint}`;
+            }
+        });
+    });
+    Object.setPrototypeOf(LEGACY_CANONICAL_BONE_SLOTS, null);
+
     function findSkeletonBone(name) {
-        return skeletonBones.find(function (bone) { return bone.name === name; }) || null;
+        const exact = skeletonBones.find(function (bone) { return bone.name === name; });
+        if (exact) return exact;
+        const slot = LEGACY_CANONICAL_BONE_SLOTS[String(name || "").toLowerCase()];
+        const rig = typeof activeItem !== "undefined" ? activeItem?.humanoidRig : null;
+        const canonical = slot && rig?.getBone ? rig.getBone(slot) : null;
+        return canonical && skeletonBones.includes(canonical) ? canonical : null;
     }
 
     function boneWorldPosition(bone) {
@@ -3063,12 +3103,22 @@
 
     function applyManualPoseBones(preset) {
         if (!preset.bones) return;
-        skeletonBones.forEach(function (bone) {
-            var data = preset.bones[bone.name];
-            if (data) {
+        Object.keys(preset.bones).forEach(function (boneName) {
+            var data = preset.bones[boneName];
+            var bone = findSkeletonBone(boneName);
+            if (!data || !bone) return;
+            if (bone.name === boneName) {
                 bone.rotation.set(data.rx, data.ry, data.rz);
                 bone.updateMatrixWorld(true);
+                return;
             }
+            var rig = typeof activeItem !== "undefined" ? activeItem?.humanoidRig : null;
+            var slot = LEGACY_CANONICAL_BONE_SLOTS[String(boneName || "").toLowerCase()];
+            if (!rig?.adapter || !slot) return;
+            var canonical = rig.adapter.getCanonicalWorldQuaternion(slot, bone, new THREE.Quaternion());
+            var delta = new THREE.Quaternion().setFromEuler(new THREE.Euler(data.rx || 0, data.ry || 0, data.rz || 0, "XYZ"));
+            rig.adapter.setBoneFromCanonicalWorldQuaternion(slot, bone, canonical.multiply(delta));
+            bone.updateMatrixWorld(true);
         });
     }
 
@@ -3600,10 +3650,8 @@
                     var solvedPos = b.position.clone();
                     var solvedQuat = b.quaternion.clone();
                     var solvedScl = b.scale.clone();
-                    if (!useBaseSnapshot) {
-                        b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
-                        b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
-                    }
+                    b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                    b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
                     b.quaternion.copy(entry.quat).slerp(solvedQuat, blendStrength).normalize();
                 }
             });

@@ -46,6 +46,35 @@
         "left_shoulder", "left_elbow", "left_wrist", "right_hip", "right_knee", "right_ankle",
         "left_hip", "left_knee", "left_ankle"
     ];
+    const CONTROL_TO_HUMANOID_SLOT = {
+        hips: "Hips",
+        neck: "Neck",
+        head: "Head",
+        left_shoulder: "LeftArm",
+        right_shoulder: "RightArm",
+        left_elbow: "LeftForeArm",
+        right_elbow: "RightForeArm",
+        left_wrist: "LeftHand",
+        right_wrist: "RightHand",
+        left_hip: "LeftUpLeg",
+        right_hip: "RightUpLeg",
+        left_knee: "LeftLeg",
+        right_knee: "RightLeg",
+        left_ankle: "LeftFoot",
+        right_ankle: "RightFoot",
+        left_toe: "LeftToeBase",
+        right_toe: "RightToeBase"
+    };
+
+    function humanoidSlotForControlKey(canonical) {
+        const key = String(canonical || "").toLowerCase();
+        if (CONTROL_TO_HUMANOID_SLOT[key]) return CONTROL_TO_HUMANOID_SLOT[key];
+        const finger = /^(left|right)_(thumb|index|middle|ring|pinky)([123])$/.exec(key);
+        if (!finger) return null;
+        const side = finger[1] === "left" ? "Left" : "Right";
+        const fingerName = finger[2][0].toUpperCase() + finger[2].slice(1);
+        return `${side}Hand${fingerName}${finger[3]}`;
+    }
 
     function rgb(color, scale = 1) {
         return `rgb(${Math.round(color[0] * scale)},${Math.round(color[1] * scale)},${Math.round(color[2] * scale)})`;
@@ -93,7 +122,10 @@
             const key = normalizedBoneName(bone.name);
             if (!byNorm.has(key)) byNorm.set(key, bone);
         });
-        return { bones, byNorm };
+        const humanoidRig = window.Poser3DHumanoidRig;
+        const mhrRig = humanoidRig?.detectMhrRig?.(bones) || null;
+        const rigifyRig = mhrRig ? null : humanoidRig?.detectRigifyRig?.(bones) || null;
+        return { bones, byNorm, mhrRig, rigifyRig, familyRig: mhrRig || rigifyRig };
     }
 
     function findMappedBone(rig, boneMap, canonical) {
@@ -115,6 +147,12 @@
     function findBone(rig, names, boneMap = null, canonical = null) {
         const mapped = findMappedBone(rig, boneMap, canonical);
         if (mapped) return mapped;
+        const familySlot = humanoidSlotForControlKey(canonical);
+        const familyName = familySlot ? rig.familyRig?.slotToBoneName?.[familySlot] : null;
+        if (familyName) {
+            const exactNameMatch = rig.bones.find((bone) => bone.name === familyName);
+            if (exactNameMatch) return exactNameMatch;
+        }
         for (const name of names) {
             const bone = rig.byNorm.get(normalizedBoneName(name));
             if (bone) return bone;

@@ -90,6 +90,37 @@ def main():
         assert mask_check["after"]["thigh_l"] == mask_check["before"]["thigh_l"], "LeftUpLeg must stay unchanged"
         assert mask_check["after"]["hips_pos"] == mask_check["before"]["hips_pos"], "Hips offset must be skipped"
 
+        builtin_blend = page.evaluate("""() => {
+            const rig = builtInCharacters()[0].humanoidRig;
+            const bone = rig.getBone("LeftArm");
+            const distance = (a, b) => Math.sqrt(a.reduce((sum, value, index) => sum + (value - b[index]) ** 2, 0));
+            window.SkeletonRig.resetAll();
+            const neutral = bone.quaternion.toArray();
+            window.SkeletonRig.applyBuiltinPose("Walking");
+            const full = bone.quaternion.toArray();
+            window.SkeletonRig.resetAll();
+            let error = null;
+            let validation = null;
+            try {
+                validation = window.SkeletonRig.applyBuiltinPose("Walking", { strength: 0.5 });
+            } catch (err) {
+                error = String(err && err.message ? err.message : err);
+            }
+            const blended = bone.quaternion.toArray();
+            return {
+                error,
+                hasValidation: Boolean(validation && typeof validation === "object"),
+                finite: blended.every(Number.isFinite),
+                neutralDistance: distance(blended, neutral),
+                fullDistance: distance(blended, full)
+            };
+        }""")
+        assert builtin_blend["error"] is None, builtin_blend
+        assert builtin_blend["hasValidation"] is True, builtin_blend
+        assert builtin_blend["finite"] is True, builtin_blend
+        assert builtin_blend["neutralDistance"] > 1e-4, builtin_blend
+        assert builtin_blend["fullDistance"] > 1e-4, builtin_blend
+
         fav_check = page.evaluate("""() => {
             localStorage.removeItem("poser3d_favorite_poses_v1");
             const presets = window.Poser3DPosePresets;
