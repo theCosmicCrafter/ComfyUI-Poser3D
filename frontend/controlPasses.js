@@ -122,8 +122,10 @@
             const key = normalizedBoneName(bone.name);
             if (!byNorm.has(key)) byNorm.set(key, bone);
         });
-        const mhrRig = window.Poser3DHumanoidRig?.detectMhrRig?.(bones) || null;
-        return { bones, byNorm, mhrRig };
+        const humanoidRig = window.Poser3DHumanoidRig;
+        const mhrRig = humanoidRig?.detectMhrRig?.(bones) || null;
+        const rigifyRig = mhrRig ? null : humanoidRig?.detectRigifyRig?.(bones) || null;
+        return { bones, byNorm, mhrRig, rigifyRig, familyRig: mhrRig || rigifyRig };
     }
 
     function findMappedBone(rig, boneMap, canonical) {
@@ -145,10 +147,10 @@
     function findBone(rig, names, boneMap = null, canonical = null) {
         const mapped = findMappedBone(rig, boneMap, canonical);
         if (mapped) return mapped;
-        const mhrSlot = humanoidSlotForControlKey(canonical);
-        const mhrName = mhrSlot ? rig.mhrRig?.slotToBoneName?.[mhrSlot] : null;
-        if (mhrName) {
-            const exactNameMatch = rig.bones.find((bone) => bone.name === mhrName);
+        const familySlot = humanoidSlotForControlKey(canonical);
+        const familyName = familySlot ? rig.familyRig?.slotToBoneName?.[familySlot] : null;
+        if (familyName) {
+            const exactNameMatch = rig.bones.find((bone) => bone.name === familyName);
             if (exactNameMatch) return exactNameMatch;
         }
         for (const name of names) {

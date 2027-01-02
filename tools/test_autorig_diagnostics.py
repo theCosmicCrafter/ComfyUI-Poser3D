@@ -93,6 +93,7 @@ def main():
             }
             const rigify = makeRigifyFixture();
             out.rigify_validation = window.Poser3DHumanoidRig.validateRigBones(rigify.bones);
+            out.rigify_control_report = window.Poser3DControlPasses.inspectRig(rigify.root);
 
             function addCylinder(root, name, radius, height, position) {
                 const mesh = new THREE.Mesh(
@@ -211,6 +212,10 @@ def main():
         assert rigify_validation["matchedCount"] == 52, rigify_validation
         assert rigify_validation["missingRequiredBones"] == [], rigify_validation
         assert rigify_validation["slotToBoneName"]["LeftHandIndex1"] == "DEF-f_index01L_rig", rigify_validation
+        rigify_control = result["rigify_control_report"]
+        assert rigify_control["keypoint_status"] == "complete", rigify_control
+        assert rigify_control["missing_joints"] == [], rigify_control
+        assert rigify_control["missing_hand_keypoints"] == [], rigify_control
         control = result["mhr_control_report"]
         assert control["keypoint_status"] == "complete", control
         assert control["missing_joints"] == [], control
