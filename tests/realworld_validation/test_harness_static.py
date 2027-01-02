@@ -311,24 +311,25 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         self.assertIn("Unknown explicit scenario", result.stderr)
 
     def test_runner_and_repair_loop_default_to_held_stage(self):
-        runner = subprocess.run(
-            [sys.executable, "-m", "tools.realworld_validation.runner", "--profiles", "core", "--artifact-root", tempfile.mkdtemp()],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        self.assertEqual(runner.returncode, 0, runner.stderr)
-        self.assertTrue(json.loads(runner.stdout)["held"])
-        repair = subprocess.run(
-            [sys.executable, "-m", "tools.realworld_validation.repair_loop", "--profiles", "core"],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        self.assertEqual(repair.returncode, 0, repair.stderr)
-        self.assertTrue(json.loads(repair.stdout)["held"])
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = subprocess.run(
+                [sys.executable, "-m", "tools.realworld_validation.runner", "--profiles", "core", "--artifact-root", str(Path(tmp) / "runner-artifacts")],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(runner.returncode, 0, runner.stderr)
+            self.assertTrue(json.loads(runner.stdout)["held"])
+            repair = subprocess.run(
+                [sys.executable, "-m", "tools.realworld_validation.repair_loop", "--profiles", "core", "--artifact-root", str(Path(tmp) / "repair-artifacts")],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(repair.returncode, 0, repair.stderr)
+            self.assertTrue(json.loads(repair.stdout)["held"])
 
 
 if __name__ == "__main__":
