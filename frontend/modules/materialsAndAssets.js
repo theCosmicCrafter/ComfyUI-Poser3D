@@ -213,6 +213,7 @@ function applyMaterialModeToItem(item, mode) {
 }
 
 function setMaterialMode(mode, options = {}) {
+    window.Poser3DAutoRigInspect?.active?.() && window.Poser3DAutoRigInspect.disable();
     const normalized = mode === "clay" ? "clay" : "original";
     const changed = currentMaterialMode() !== normalized;
     keepOriginalMaterials = normalized === "original";

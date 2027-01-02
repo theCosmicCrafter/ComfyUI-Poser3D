@@ -26,7 +26,7 @@ function captureExactBonePose(root) {
             name: object.name || object.uuid,
             parent: object.parent && object.parent.isBone ? (object.parent.name || object.parent.uuid) : null,
             position: exactVectorState(object.position),
-            quaternion: exactQuaternionState(object.quaternion),
+            quaternion: exactQuaternionState(window.Poser3DAutoRigInspect?.authoritativeQuaternion?.(object) || object.quaternion),
             scale: exactVectorState(object.scale)
         });
     });
@@ -56,6 +56,15 @@ function captureHistoryState() {
         if (bonePose.length) entry.bone_pose = bonePose;
     });
     return cloneHistoryState(state);
+}
+
+
+function historyComparisonState(state) {
+    const copy = cloneHistoryState(state);
+    (copy.objects || []).forEach((entry) => {
+        delete entry.asset_report;
+    });
+    return copy;
 }
 
 function historyStatesEqual(a, b) {
@@ -115,6 +124,7 @@ function resetHistoryBaseline() {
     updateHistoryButtons();
 }
 
+
 function commitHistory() {
     if (historyApplying) return false;
     clearTimeout(historyTimer);
@@ -130,7 +140,7 @@ function commitHistory() {
         updateHistoryButtons();
         return false;
     }
-    if (historyStatesEqual(next, historyCurrent)) return false;
+    if (historyStatesEqual(historyComparisonState(next), historyComparisonState(historyCurrent))) return false;
     historyPast.push(historyCurrent);
     while (historyPast.length > HISTORY_LIMIT) historyPast.shift();
     historyFuture = [];

@@ -373,6 +373,13 @@
             } else {
                 wrist = new THREE.Vector3(sign * orientedWidth * 0.19, yAt(0.39), zCenter);
             }
+            // Distal evidence is fingertip-like, while the canonical Hand slot is the wrist.
+            const fingertip = wrist.clone();
+            const handDirection = fingertip.clone().sub(rootPosition);
+            const armLength = Math.max(handDirection.length(), 1e-8);
+            handDirection.normalize();
+            const handLength = Math.min(orientedHeight * 0.068, Math.max(orientedHeight * 0.028, armLength * 0.20));
+            wrist = fingertip.clone().addScaledVector(handDirection, -handLength);
             const elbow = new THREE.Vector3().lerpVectors(rootPosition, wrist, 0.52);
             elbow.x += sign * orientedWidth * 0.012;
             let confidence = clamp01(count / 42);
@@ -380,6 +387,8 @@
             if (distalUsed && (overlapRatio > 0.25 || ambiguousLowEvidence)) confidence = Math.min(confidence, 0.30);
             return {
                 confidence,
+                fingertip,
+                handLength,
                 slots: {
                     [`${sideName}Shoulder`]: shoulder,
                     [`${sideName}Arm`]: rootPosition,
@@ -391,6 +400,170 @@
 
         const leftArm = armChain("Left", 1);
         const rightArm = armChain("Right", -1);
+
+        function detectFingerChains(sideName, arm) {
+            const hand = arm.slots[`${sideName}Hand`];
+            const tip = arm.fingertip;
+            const handLength = Math.max(arm.handLength || orientedHeight * 0.06, orientedHeight * 0.025);
+            const axis = tip.clone().sub(hand);
+            const axisLength = axis.length();
+            const status = {
+                state: "mitten",
+                separated_count: 0,
+                confidence: 0,
+                reason: "insufficient_separation"
+            };
+            if (axisLength < handLength * 0.55) {
+                status.reason = "hand_direction_ambiguous";
+                return { joints: {}, status };
+            }
+            axis.normalize();
+            const reference = Math.abs(axis.z) < 0.82 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+            const across = new THREE.Vector3().crossVectors(axis, reference);
+            if (across.lengthSq() < 1e-8) across.set(1, 0, 0);
+            across.normalize();
+            const secondary = new THREE.Vector3().crossVectors(axis, across).normalize();
+            const handPoints = [];
+            points.forEach((point) => {
+                const relative = point.clone().sub(hand);
+                const along = relative.dot(axis) / handLength;
+                if (along < 0.16 || along > 1.75) return;
+                const spread = relative.dot(across);
+                const vertical = relative.dot(secondary);
+                const radial = Math.hypot(spread, vertical);
+                if (radial > handLength * 1.15) return;
+                handPoints.push({ point, along, spread, vertical });
+            });
+            if (handPoints.length < 14) {
+                status.reason = "sparse_hand_geometry";
+                return { joints: {}, status };
+            }
+
+            let meanSpread = 0;
+            let meanVertical = 0;
+            handPoints.forEach((sample) => {
+                meanSpread += sample.spread;
+                meanVertical += sample.vertical;
+            });
+            meanSpread /= handPoints.length;
+            meanVertical /= handPoints.length;
+            let xx = 0;
+            let xy = 0;
+            let yy = 0;
+            handPoints.forEach((sample) => {
+                const x = sample.spread - meanSpread;
+                const y = sample.vertical - meanVertical;
+                xx += x * x;
+                xy += x * y;
+                yy += y * y;
+            });
+            const angle = 0.5 * Math.atan2(2 * xy, xx - yy);
+            const spreadAxis = across.clone().multiplyScalar(Math.cos(angle)).addScaledVector(secondary, Math.sin(angle)).normalize();
+            const orthAxis = across.clone().multiplyScalar(-Math.sin(angle)).addScaledVector(secondary, Math.cos(angle)).normalize();
+            const distal = handPoints.filter((sample) => sample.along > 0.42).map((sample) => ({
+                ...sample,
+                projection: sample.point.clone().sub(hand).dot(spreadAxis),
+                orthogonal: sample.point.clone().sub(hand).dot(orthAxis)
+            }));
+            if (distal.length < 8) {
+                status.reason = "sparse_fingertip_geometry";
+                return { joints: {}, status };
+            }
+            const projections = distal.map((sample) => sample.projection);
+            const minProjection = Math.min(...projections);
+            const maxProjection = Math.max(...projections);
+            const span = maxProjection - minProjection;
+            if (span < handLength * 0.42) {
+                status.reason = "fused_or_mitten_hand";
+                return { joints: {}, status };
+            }
+            const binSize = Math.max(handLength * 0.07, span / 28, 1e-6);
+            const binCount = Math.ceil(span / binSize) + 1;
+            const bins = Array.from({ length: binCount }, () => []);
+            distal.forEach((sample) => {
+                const bin = Math.min(binCount - 1, Math.max(0, Math.floor((sample.projection - minProjection) / binSize)));
+                bins[bin].push(sample);
+            });
+            const groups = [];
+            let current = [];
+            let emptyRun = 0;
+            bins.forEach((bin) => {
+                if (bin.length) {
+                    current.push(...bin);
+                    emptyRun = 0;
+                } else if (current.length) {
+                    emptyRun += 1;
+                    if (emptyRun >= 1) {
+                        groups.push(current);
+                        current = [];
+                        emptyRun = 0;
+                    }
+                }
+            });
+            if (current.length) groups.push(current);
+            const clusters = groups
+                .filter((group) => group.length >= 2)
+                .map((group) => {
+                    const projection = group.reduce((sum, sample) => sum + sample.projection, 0) / group.length;
+                    const orthogonal = group.reduce((sum, sample) => sum + sample.orthogonal, 0) / group.length;
+                    const along = group.reduce((sum, sample) => sum + sample.along, 0) / group.length;
+                    return { group, projection, orthogonal, along, count: group.length };
+                })
+                .sort((a, b) => a.projection - b.projection);
+            status.separated_count = clusters.length;
+            if (clusters.length < 4) {
+                status.confidence = clamp01(clusters.length / 5 * span / Math.max(handLength, 1e-6));
+                status.reason = clusters.length ? "too_few_separated_finger_clusters" : "fused_or_mitten_hand";
+                return { joints: {}, status };
+            }
+
+            const totalSpan = Math.abs(clusters[clusters.length - 1].projection - clusters[0].projection);
+            const spacingScore = clamp01(totalSpan / Math.max(handLength * 0.72, 1e-6));
+            const countScore = clamp01(clusters.length / 5);
+            const confidence = clamp01(spacingScore * 0.58 + countScore * 0.42);
+            if (confidence < 0.55) {
+                status.confidence = confidence;
+                status.reason = "finger_spacing_low_confidence";
+                return { joints: {}, status };
+            }
+
+            const thumbCandidate = clusters.reduce((best, cluster) => {
+                if (!best) return cluster;
+                if (cluster.along < best.along - 0.10) return cluster;
+                if (Math.abs(cluster.orthogonal) > Math.abs(best.orthogonal) + handLength * 0.12) return cluster;
+                return best;
+            }, null);
+            const ordered = clusters.filter((cluster) => cluster !== thumbCandidate);
+            if (thumbCandidate && thumbCandidate.projection > (clusters[0].projection + clusters[clusters.length - 1].projection) * 0.5) ordered.reverse();
+            const fingerNames = ordered.length >= 4 ? ["Index", "Middle", "Ring", "Pinky"] : ["Index", "Middle", "Ring"];
+            const assignments = ordered.slice(0, fingerNames.length).map((cluster, index) => [fingerNames[index], cluster]);
+            if (thumbCandidate) assignments.unshift(["Thumb", thumbCandidate]);
+
+            const joints = {};
+            assignments.forEach(([finger, cluster]) => {
+                const baseAlong = Math.max(0.24, Math.min(cluster.along - 0.30, 0.52));
+                const midAlong = Math.max(baseAlong + 0.22, cluster.along - 0.12);
+                const distalAlong = Math.max(midAlong + 0.18, Math.min(cluster.along + 0.12, 1.55));
+                [baseAlong, midAlong, distalAlong].forEach((along, jointIndex) => {
+                    const taper = jointIndex === 0 ? 0.92 : jointIndex === 1 ? 1.0 : 0.96;
+                    const position = hand.clone()
+                        .addScaledVector(axis, along * handLength)
+                        .addScaledVector(spreadAxis, cluster.projection * taper)
+                        .addScaledVector(orthAxis, cluster.orthogonal * (jointIndex === 0 ? 0.88 : 0.96));
+                    joints[`${sideName}Hand${finger}${jointIndex + 1}`] = {
+                        position,
+                        confidence: clamp01(confidence * (finger === "Thumb" ? 0.86 : 1))
+                    };
+                });
+            });
+            status.state = "detected";
+            status.confidence = confidence;
+            status.reason = null;
+            return { joints, status };
+        }
+
+        const leftFingers = detectFingerChains("Left", leftArm);
+        const rightFingers = detectFingerChains("Right", rightArm);
         const spineZ = zCenter;
         const leftHipX = orientedHeight * 0.055;
         const rightHipX = -orientedHeight * 0.055;
@@ -436,6 +609,28 @@
             };
         });
 
+        const dynamicParent = { ...PARENT };
+        [
+            ["Left", leftFingers],
+            ["Right", rightFingers]
+        ].forEach(([sideName, detected]) => {
+            Object.entries(detected.joints).forEach(([slot, fingerJoint]) => {
+                const match = slot.match(new RegExp(`^${sideName}Hand(.+)([123])$`));
+                if (match) dynamicParent[slot] = match[2] === "1" ? `${sideName}Hand` : `${sideName}Hand${match[1]}${Number(match[2]) - 1}`;
+                const position = fingerJoint.position;
+                const canonicalAcross = mirror * position.x;
+                const canonicalForward = forwardSign * position.z;
+                const inverseX = cos * canonicalAcross - sin * canonicalForward;
+                const inverseZ = sin * canonicalAcross + cos * canonicalForward;
+                joints[slot] = {
+                    position: [inverseX + centerX, position.y, inverseZ + centerZ],
+                    normalized: [position.x / orientedHeight, (position.y - minY) / orientedHeight, position.z / orientedHeight],
+                    confidence: fingerJoint.confidence,
+                    estimated: true
+                };
+            });
+        });
+
         const limbConfidences = BODY_SLOTS
             .filter((slot) => slot.startsWith("Left") || slot.startsWith("Right"))
             .map((slot) => joints[slot]?.confidence ?? 0);
@@ -444,14 +639,21 @@
         const warnings = [];
         if (minimumLimbConfidence < 0.35) warnings.push("One or more limbs have weak geometric evidence; drag those preview joints manually before any future binding step.");
         if (Math.abs(yaw) > 0.08) warnings.push("Body symmetry was rotated into the estimation frame; use the orientation controls if the preview faces the wrong way.");
+        const fingerStatus = { Left: leftFingers.status, Right: rightFingers.status };
+        ["Left", "Right"].forEach((side) => {
+            if (fingerStatus[side].state !== "detected") {
+                warnings.push(`${side} hand remains a mitten rig: ${describeMittenReason(fingerStatus[side].reason)}.`);
+            }
+        });
 
         return {
             schema: "poser3d-autorig-estimate/v1",
             joints,
-            parent: { ...PARENT },
+            parent: dynamicParent,
             requiredSlots: BODY_SLOTS.slice(),
             confidence: clamp01(meanConfidence * 0.65 + minimumLimbConfidence * 0.35),
             complete: minimumLimbConfidence >= 0.35,
+            finger_status: fingerStatus,
             normalization: {
                 height,
                 width: orientedWidth,
@@ -468,9 +670,24 @@
         };
     }
 
+
+    function describeMittenReason(reason) {
+        const descriptions = {
+            insufficient_separation: "the fingers are too close together",
+            hand_direction_ambiguous: "the hand direction is uncertain",
+            sparse_hand_geometry: "there is not enough hand geometry",
+            sparse_fingertip_geometry: "the fingertips are too sparse",
+            fused_or_mitten_hand: "the fingers appear fused",
+            too_few_separated_finger_clusters: "fewer than four separated fingers were found",
+            finger_spacing_low_confidence: "the finger spacing is uncertain"
+        };
+        return descriptions[reason] || "not enough separated finger evidence";
+    }
+
     window.Poser3DAutoRigSkeleton = {
         estimate,
         parent: () => ({ ...PARENT }),
-        slots: () => BODY_SLOTS.slice()
+        slots: () => BODY_SLOTS.slice(),
+        describeMittenReason
     };
 })();

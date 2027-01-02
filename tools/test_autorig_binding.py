@@ -112,11 +112,18 @@ def main():
                 originalMeshes,
                 objectId: item.id,
                 previewStarted: Boolean(window.Poser3DAutoRigPreview.active()),
-                estimateComplete: window.Poser3DAutoRigPreview.state().complete
+                estimateComplete: window.Poser3DAutoRigPreview.state().complete,
+                adjustDisplayBeforeRig: (() => {
+                    window.Poser3DAutoRigUI.open();
+                    const display = getComputedStyle(document.getElementById('btn-autorig-adjust')).display;
+                    window.Poser3DAutoRigUI.close();
+                    return display;
+                })()
             };
         }""")
         assert setup["previewStarted"] is True, setup
         assert setup["estimateComplete"] is True, setup
+        assert setup["adjustDisplayBeforeRig"] == "none", setup
         assert len(setup["originalMeshes"]) == 13, setup
 
         panel_layout = page.evaluate("""() => {
@@ -127,9 +134,11 @@ def main():
                 const panelRect = panel.getBoundingClientRect();
                 return { id: button.id, rightOverflow: rect.right - panelRect.right, width: rect.width };
             });
-            return { horizontalOverflow: panel.scrollWidth - panel.clientWidth, buttons };
+            const rect = panel.getBoundingClientRect();
+            return { horizontalOverflow: panel.scrollWidth - panel.clientWidth, bottomOverflow: rect.bottom - window.innerHeight, buttons };
         }""")
         assert panel_layout["horizontalOverflow"] <= 1, panel_layout
+        assert panel_layout["bottomOverflow"] <= 1, panel_layout
         assert all(button["rightOverflow"] <= 1 for button in panel_layout["buttons"]), panel_layout
 
         page.click("#btn-autorig-generate")

@@ -178,6 +178,20 @@ def main():
             rotated.scale.setScalar(1.35);
             rotated.updateMatrixWorld(true);
             out.rotated_scaled = window.Poser3DAutoRigSkeleton.estimate(rotated);
+            const fingered = makeHumanoid('T', ['left_arm', 'right_arm']);
+            [-1, 1].forEach((sign) => {
+                const side = sign < 0 ? 'left' : 'right';
+                addLimb(fingered, `fingered_upper_arm_${side}`, 0.042, [sign * 0.18, 1.35, 0], [sign * 0.46, 1.35, 0], 8);
+                addLimb(fingered, `fingered_forearm_${side}`, 0.038, [sign * 0.46, 1.35, 0], [sign * 0.68, 1.35, 0], 8);
+                addSphere(fingered, `fingered_palm_${side}`, 0.052, [sign * 0.72, 1.35, 0], [1.3, 0.65, 1.15]);
+                [-0.048, -0.016, 0.016, 0.048].forEach((z, index) => {
+                    const length = [0.13, 0.155, 0.145, 0.12][index];
+                    addLimb(fingered, `finger_${side}_${index}`, 0.0075, [sign * 0.745, 1.35, z], [sign * (0.745 + length), 1.35, z], 4);
+                });
+                addLimb(fingered, `thumb_${side}`, 0.008, [sign * 0.72, 1.342, sign * 0.046], [sign * 0.81, 1.33, sign * 0.095], 4);
+            });
+            fingered.updateMatrixWorld(true);
+            out.fingered = window.Poser3DAutoRigSkeleton.estimate(fingered);
             out.missing = window.Poser3DAutoRigSkeleton.estimate(makeHumanoid('T', ['right_arm', 'right_leg']));
 
             const humanoid = makeHumanoid('A');
@@ -240,7 +254,7 @@ def main():
             assert abs(estimate["joints"]["Head"]["normalized"][1] - 0.93) < 0.04, estimate["joints"]["Head"]
             assert estimate["joints"]["LeftHand"]["normalized"][0] > 0.12, estimate["joints"]["LeftHand"]
             assert estimate["joints"]["RightHand"]["normalized"][0] < -0.12, estimate["joints"]["RightHand"]
-        assert abs(result["apose"]["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.07, result["apose"]["joints"]["RightHand"]
+        assert abs(result["apose"]["joints"]["RightHand"]["normalized"][1] - 0.455) < 0.06, result["apose"]["joints"]["RightHand"]
         for pose_key in ["tpose", "apose"]:
             joints = result[pose_key]["joints"]
             lateral_x = joints["RightShoulder"]["normalized"][0] - joints["LeftShoulder"]["normalized"][0]
@@ -255,6 +269,22 @@ def main():
             assert abs(result[pose_key]["joints"]["RightUpLeg"]["position"][0] + 0.105) < 0.04, result[pose_key]["joints"]["RightUpLeg"]
             assert abs(result[pose_key]["joints"]["LeftUpLeg"]["position"][0] - 0.105) < 0.04, result[pose_key]["joints"]["LeftUpLeg"]
 
+        fingered = result["fingered"]
+        for side in ["Left", "Right"]:
+            assert fingered["finger_status"][side]["state"] == "detected", fingered["finger_status"]
+            assert fingered["finger_status"][side]["separated_count"] == 5, fingered["finger_status"]
+            for finger in ["Thumb", "Index", "Middle", "Ring", "Pinky"]:
+                for joint in [1, 2, 3]:
+                    slot = f"{side}Hand{finger}{joint}"
+                    assert slot in fingered["joints"], slot
+                    assert fingered["joints"][slot]["confidence"] >= 0.55, fingered["joints"][slot]
+                    expected_parent = f"{side}Hand" if joint == 1 else f"{side}Hand{finger}{joint - 1}"
+                    assert fingered["parent"][slot] == expected_parent, fingered["parent"][slot]
+        assert result["tpose"]["finger_status"]["Right"]["state"] == "mitten", result["tpose"]["finger_status"]
+        assert any("mitten rig" in warning for warning in result["tpose"]["warnings"]), result["tpose"]["warnings"]
+        assert any("fewer than four separated fingers" in warning or "fingers appear fused" in warning for warning in result["tpose"]["warnings"]), result["tpose"]["warnings"]
+        assert not any("too_few_separated_finger_clusters" in warning for warning in result["tpose"]["warnings"]), result["tpose"]["warnings"]
+
         wide_tpose = result["wide_tpose"]
         assert wide_tpose["complete"] is True, wide_tpose
         assert abs(wide_tpose["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, wide_tpose["joints"]["RightHand"]
@@ -267,11 +297,11 @@ def main():
 
         lowpoly_wide = result["lowpoly_wide_tpose"]
         assert abs(lowpoly_wide["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, lowpoly_wide["joints"]["RightHand"]
-        assert abs(lowpoly_wide["joints"]["RightHand"]["position"][0] + 0.80) < 0.09, lowpoly_wide["joints"]["RightHand"]
+        assert abs(lowpoly_wide["joints"]["RightHand"]["position"][0] + 0.68) < 0.06, lowpoly_wide["joints"]["RightHand"]
 
         slanted_wide = result["slanted_wide_tpose"]
         assert abs(slanted_wide["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, slanted_wide["joints"]["RightHand"]
-        assert abs(slanted_wide["joints"]["RightHand"]["position"][0] + 0.80) < 0.09, slanted_wide["joints"]["RightHand"]
+        assert abs(slanted_wide["joints"]["RightHand"]["position"][0] + 0.68) < 0.06, slanted_wide["joints"]["RightHand"]
         assert slanted_wide["joints"]["RightHand"]["confidence"] > 0.35, slanted_wide["joints"]["RightHand"]
         assert abs(slanted_wide["joints"]["RightUpLeg"]["position"][0] + 0.096) < 0.025, slanted_wide["joints"]["RightUpLeg"]
         assert abs(slanted_wide["joints"]["RightLeg"]["position"][0] + 0.173) < 0.04, slanted_wide["joints"]["RightLeg"]
@@ -283,7 +313,7 @@ def main():
 
         bent_legs = result["bent_legs_tpose"]
         assert abs(bent_legs["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, bent_legs["joints"]["RightHand"]
-        assert abs(bent_legs["joints"]["RightHand"]["position"][0] + 0.80) < 0.09, bent_legs["joints"]["RightHand"]
+        assert abs(bent_legs["joints"]["RightHand"]["position"][0] + 0.68) < 0.06, bent_legs["joints"]["RightHand"]
         assert bent_legs["joints"]["RightHand"]["confidence"] > 0.35, bent_legs["joints"]["RightHand"]
 
         staggered = result["staggered_feet"]
@@ -292,15 +322,15 @@ def main():
 
         wide_apose = result["wide_apose"]
         bent = result["bent_inward_apose"]
-        assert abs(bent["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent["joints"]["RightHand"]
-        assert abs(bent["joints"]["RightHand"]["position"][0] + 0.32) < 0.09, bent["joints"]["RightHand"]
+        assert abs(bent["joints"]["RightHand"]["normalized"][1] - 0.455) < 0.06, bent["joints"]["RightHand"]
+        assert abs(bent["joints"]["RightHand"]["position"][0] + 0.30) < 0.06, bent["joints"]["RightHand"]
 
         assert result["dense_arms_error"] is None, result["dense_arms_error"]
         assert result["dense_arms"]["complete"] is True, result["dense_arms"]
 
         bent_down = result["bent_down_arms"]
-        assert abs(bent_down["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent_down["joints"]["RightHand"]
-        assert abs(bent_down["joints"]["RightHand"]["position"][0] + 0.68) < 0.09, bent_down["joints"]["RightHand"]
+        assert abs(bent_down["joints"]["RightHand"]["normalized"][1] - 0.455) < 0.06, bent_down["joints"]["RightHand"]
+        assert abs(bent_down["joints"]["RightHand"]["position"][0] + 0.61) < 0.06, bent_down["joints"]["RightHand"]
         assert bent_down["joints"]["RightHand"]["confidence"] > 0.35, bent_down["joints"]["RightHand"]
 
         assert wide_apose["joints"]["RightHand"]["confidence"] <= 0.301, wide_apose["joints"]["RightHand"]
