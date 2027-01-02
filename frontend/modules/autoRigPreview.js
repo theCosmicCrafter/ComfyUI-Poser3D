@@ -202,6 +202,7 @@
 
     function stop() {
         if (!current) return;
+        if (dragging) controls.enabled = true;
         clearVisuals();
         current = null;
         dragging = null;

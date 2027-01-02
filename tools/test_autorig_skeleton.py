@@ -442,6 +442,31 @@ def main():
         assert after_drag["materialColors"]["handleColor"] == clay_before["handleColor"], after_drag["materialColors"]
         assert after_drag["materialColors"]["sourceColor"] == clay_before["sourceColor"], after_drag["materialColors"]
 
+        cancel_drag_check = page.evaluate("""() => {
+            const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
+            const preview = window.Poser3DAutoRigPreview.active();
+            const point = preview.handles.get('RightHand').getWorldPosition(new THREE.Vector3()).project(camera);
+            const rect = renderer.domElement.getBoundingClientRect();
+            return {
+                x: rect.left + (point.x + 1) * 0.5 * rect.width,
+                y: rect.top + (1 - point.y) * 0.5 * rect.height,
+                itemId: item.id
+            };
+        }""")
+        page.mouse.move(cancel_drag_check["x"], cancel_drag_check["y"])
+        page.mouse.down()
+        page.mouse.move(cancel_drag_check["x"] + 8, cancel_drag_check["y"] + 8, steps=2)
+        stopped_mid_drag = page.evaluate("""() => {
+            window.Poser3DAutoRigPreview.stop();
+            return { controlsEnabled: controls.enabled };
+        }""")
+        page.mouse.up()
+        assert stopped_mid_drag["controlsEnabled"] is True, stopped_mid_drag
+        page.evaluate("""(itemId) => {
+            const item = sceneRegistry.find((entry) => String(entry.id) === String(itemId));
+            window.Poser3DAutoRigPreview.start(item, {});
+        }""", cancel_drag_check["itemId"])
+
         ground_check = page.evaluate("""() => {
             const item = sceneRegistry.find((entry) => entry.name === 'Skeleton estimate humanoid');
             const preview = window.Poser3DAutoRigPreview.active();
