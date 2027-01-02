@@ -461,6 +461,18 @@ def main():
         page.evaluate("window.Poser3DAutoRigPreview.stop()")
         assert page.evaluate("Boolean(window.__interactionChainBar.autoRig)") is False
 
+        removal_cleanup = page.evaluate("""() => {
+            const item = window.__interactionChainBar;
+            window.Poser3DFreeformRigEditor.start(item, { template: 'blank' });
+            removeRegistryItem(item);
+            return {
+                editorActive: Boolean(window.Poser3DFreeformRigEditor.active()),
+                inScene: Boolean(item.root.parent)
+            };
+        }""")
+        assert removal_cleanup["editorActive"] is False, removal_cleanup
+        assert removal_cleanup["inScene"] is False, removal_cleanup
+
         cube = page.evaluate("""() => {
             const root = new THREE.Group();
             root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
