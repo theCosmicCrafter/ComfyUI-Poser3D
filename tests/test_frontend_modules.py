@@ -71,7 +71,7 @@ class FrontendModulesTests(unittest.TestCase):
         )
         self.assertIn("window.Poser3DRequestRender = requestPoser3DRender", bootstrap)
         self.assertIn("renderFrameId = requestAnimationFrame(animate)", bootstrap)
-        self.assertRegex(app, r"function markSceneDirty\(\)\s*\{[\s\S]*?Poser3DRequestRender")
+        self.assertRegex(app, r"function markSceneDirty\(options = \{\}\)\s*\{[\s\S]*?Poser3DRequestRender")
         self.assertIn("return activeCount;", animation)
         self.assertIn("window.SkeletonRig?.updateFrame?.()", bootstrap)
         self.assertIn("updateFrame: updateSkeletonVisualization", skeleton)
