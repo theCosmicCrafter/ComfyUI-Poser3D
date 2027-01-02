@@ -364,11 +364,12 @@ def passed_synthetic_files(baseline: dict) -> set[str]:
     log_path = Path(str(baseline.get("log_path") or ""))
     if not log_path.is_file():
         return set()
-    return {
-        line.split(None, 1)[1].strip()
-        for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-        if line.startswith("PASS ") and len(line.split(None, 1)) == 2
-    }
+    passed = set()
+    for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == "PASS":
+            passed.add(parts[1])
+    return passed
 
 
 def run_unit_baseline(run_dir: Path, logger: RunLogger) -> dict:

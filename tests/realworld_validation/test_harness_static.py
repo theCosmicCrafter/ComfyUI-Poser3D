@@ -13,7 +13,7 @@ from tools.realworld_validation.failure_analysis import failure_fingerprint, nor
 from tools.realworld_validation.harness_server import realworld_server
 from tools.realworld_validation.repair_loop import classify_report
 from tools.realworld_validation.reporting import write_html_report
-from tools.realworld_validation.runner import load_builtin_scenarios, required_assets, select_scenarios
+from tools.realworld_validation.runner import load_builtin_scenarios, passed_synthetic_files, required_assets, select_scenarios
 from tools.realworld_validation.scenario_api import SCENARIOS
 from tools.run_frontend_tests import DEFAULT_TESTS
 
@@ -115,6 +115,12 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         self.assertEqual(by_key["control_pack.backend_contract"]["status"], "realworld-only")
         self.assertEqual(by_key["host.status_endpoints"]["unit_tests_passed"], ["test_host_status_widget.py"])
         self.assertIn("test_send_status.py", by_key["host.status_endpoints"]["unit_tests_declared"])
+
+    def test_passed_synthetic_files_ignore_durations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "baseline.log"
+            log.write_text("PASS test_one.py (1.2s)\nFAIL test_two.py (2.0s)\nPASS test_three.py\n", encoding="utf-8")
+            self.assertEqual(passed_synthetic_files({"log_path": str(log)}), {"test_one.py", "test_three.py"})
 
     def test_html_report_surfaces_assertion_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
