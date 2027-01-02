@@ -384,6 +384,8 @@ def main():
             const preservedPoseAngle = bone.quaternion.angleTo(posedQuat);
             item.humanoidRig?.applyRestPose?.();
             const resetPoseAngle = bone.quaternion.angleTo(posedQuat);
+            bone.quaternion.copy(posedQuat);
+            item.root.updateMatrixWorld(true);
             return {
                 boneY: bone.position.y,
                 preservedPoseAngle,
@@ -504,6 +506,84 @@ def main():
         assert stale_rebind["autoRig"] is False, stale_rebind
         assert stale_rebind["skinned"] == 0, stale_rebind
         assert stale_rebind["bones"] == 0, stale_rebind
+
+        rotation_invariance = page.evaluate("""async () => {
+            const slots = window.Poser3DAutoRigSkeleton.slots();
+            const parent = window.Poser3DAutoRigSkeleton.parent();
+            const basePositions = {
+                Hips: [0, 0.82, 0], Spine: [0, 0.98, 0], Spine1: [0, 1.13, 0], Spine2: [0, 1.28, 0], Neck: [0, 1.43, 0], Head: [0, 1.58, 0],
+                LeftShoulder: [0.14, 1.34, 0], LeftArm: [0.25, 1.33, 0], LeftForeArm: [0.48, 1.33, 0], LeftHand: [0.69, 1.33, 0],
+                RightShoulder: [-0.14, 1.34, 0], RightArm: [-0.25, 1.33, 0], RightForeArm: [-0.48, 1.33, 0], RightHand: [-0.69, 1.33, 0],
+                LeftUpLeg: [0.1, 0.78, 0], LeftLeg: [0.11, 0.45, 0], LeftFoot: [0.11, 0.12, 0.02], LeftToeBase: [0.11, 0.04, 0.15],
+                RightUpLeg: [-0.1, 0.78, 0], RightLeg: [-0.11, 0.45, 0], RightFoot: [-0.11, 0.12, 0.02], RightToeBase: [-0.11, 0.04, 0.15]
+            };
+            const rotate = (point, angle) => {
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                return [point[0] * cos + point[2] * sin, point[1], -point[0] * sin + point[2] * cos];
+            };
+            const makeJob = (angle) => {
+                const joints = {};
+                Object.entries(basePositions).forEach(([slot, point]) => {
+                    joints[slot] = { position: rotate(point, angle), confidence: 1 };
+                });
+                const segments = window.Poser3DAutoRigWeights.buildSegments(joints, parent, 1.7, slots).map((segment) => ({
+                    ...segment,
+                    start: segment.start.slice(),
+                    end: segment.end.slice()
+                }));
+                const positions = [];
+                const indices = [];
+                const xSteps = 5;
+                const zSteps = 7;
+                for (let zIndex = 0; zIndex <= zSteps; zIndex += 1) {
+                    for (let xIndex = 0; xIndex <= xSteps; xIndex += 1) {
+                        const x = -0.07 + (0.18 * xIndex) / xSteps;
+                        const z = -0.11 + (0.24 * zIndex) / zSteps;
+                        const y = 0.81 + x * 0.08 + z * 0.03;
+                        positions.push(...rotate([x, y, z], angle));
+                    }
+                }
+                for (let zIndex = 0; zIndex < zSteps; zIndex += 1) {
+                    for (let xIndex = 0; xIndex < xSteps; xIndex += 1) {
+                        const a = zIndex * (xSteps + 1) + xIndex;
+                        const b = a + 1;
+                        const c = a + xSteps + 1;
+                        const d = c + 1;
+                        indices.push(a, c, b, b, c, d);
+                    }
+                }
+                return {
+                    jobId: `rotation-probe-${angle}`,
+                    boneCount: slots.length,
+                    bodyHeight: 1.7,
+                    segments,
+                    meshes: [{ key: 'rotation-probe', positions: new Float32Array(positions), indices: new Uint32Array(indices) }]
+                };
+            };
+            const base = await window.Poser3DAutoRigWeights.generateWithWorker(makeJob(0)).promise;
+            const rotated = await window.Poser3DAutoRigWeights.generateWithWorker(makeJob(Math.PI / 2)).promise;
+            const baseMesh = base[0];
+            const rotatedMesh = rotated[0];
+            let maxWeightDelta = 0;
+            let indexDiffs = 0;
+            for (let index = 0; index < baseMesh.skinWeights.length; index += 1) {
+                maxWeightDelta = Math.max(maxWeightDelta, Math.abs(baseMesh.skinWeights[index] - rotatedMesh.skinWeights[index]));
+                if (baseMesh.skinIndices[index] !== rotatedMesh.skinIndices[index]) indexDiffs += 1;
+            }
+            return {
+                maxWeightDelta,
+                indexDiffs,
+                baseRegional: baseMesh.regionalVertexCount,
+                rotatedRegional: rotatedMesh.regionalVertexCount,
+                baseContralateral: baseMesh.contralateralVertexCount,
+                rotatedContralateral: rotatedMesh.contralateralVertexCount
+            };
+        }""")
+        assert rotation_invariance["indexDiffs"] == 0, rotation_invariance
+        assert rotation_invariance["maxWeightDelta"] < 1e-5, rotation_invariance
+        assert rotation_invariance["baseRegional"] == rotation_invariance["rotatedRegional"], rotation_invariance
+        assert rotation_invariance["baseContralateral"] == rotation_invariance["rotatedContralateral"], rotation_invariance
 
         browser.close()
         assert not errors, errors

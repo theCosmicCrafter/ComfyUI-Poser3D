@@ -244,18 +244,53 @@
         const hips = segmentBySlot.Hips?.start || [0, bodyHeight * 0.5, 0];
         const neck = segmentBySlot.Neck?.start || null;
         const shoulders = [segmentBySlot.LeftShoulder?.start, segmentBySlot.RightShoulder?.start].filter(Boolean);
+        const toePairs = [
+            [segmentBySlot.LeftFoot, segmentBySlot.LeftToeBase],
+            [segmentBySlot.RightFoot, segmentBySlot.RightToeBase]
+        ].filter((pair) => pair[0] && pair[1]);
+        let forwardX = 0;
+        let forwardZ = 0;
+        toePairs.forEach(([foot, toe]) => {
+            forwardX += toe.start[0] - foot.start[0];
+            forwardZ += toe.start[2] - foot.start[2];
+        });
+        const forwardLength = Math.hypot(forwardX, forwardZ);
+        if (forwardLength > 1e-8) {
+            forwardX /= forwardLength;
+            forwardZ /= forwardLength;
+        }
+
+        let lateralX = 1;
+        let lateralZ = 0;
+        const lateralPair = shoulders.length === 2 ? shoulders : [segmentBySlot.LeftUpLeg?.start, segmentBySlot.RightUpLeg?.start].filter(Boolean);
+        if (lateralPair.length === 2) {
+            const dx = lateralPair[1][0] - lateralPair[0][0];
+            const dz = lateralPair[1][2] - lateralPair[0][2];
+            const length = Math.hypot(dx, dz);
+            if (length > 1e-8) {
+                lateralX = dx / length;
+                lateralZ = dz / length;
+            }
+        }
+        if (forwardLength <= 1e-8) {
+            forwardX = lateralZ;
+            forwardZ = -lateralX;
+        }
+        const lateralOffset = (x, z, center) => (x - center[0]) * lateralX + (z - center[2]) * lateralZ;
+        const forwardOffset = (x, z, center) => (x - center[0]) * forwardX + (z - center[2]) * forwardZ;
+
         const regional = new Uint8Array(vertexCount);
         for (let vertex = 0; vertex < vertexCount; vertex += 1) {
             const x = mesh.positions[vertex * 3];
             const y = mesh.positions[vertex * 3 + 1];
             const z = mesh.positions[vertex * 3 + 2];
             const neckRegion = neck && Math.abs(y - neck[1]) < bodyHeight * 0.045 &&
-                Math.abs(x - neck[0]) < bodyHeight * 0.095 && Math.abs(z - neck[2]) < bodyHeight * 0.095;
+                Math.abs(lateralOffset(x, z, neck)) < bodyHeight * 0.095 && Math.abs(forwardOffset(x, z, neck)) < bodyHeight * 0.095;
             const shoulderRegion = shoulders.some((shoulder) =>
                 Math.hypot(x - shoulder[0], y - shoulder[1], z - shoulder[2]) < bodyHeight * 0.105
             );
             const crotchRegion = Math.abs(y - hips[1]) < bodyHeight * 0.085 &&
-                Math.abs(x - hips[0]) < bodyHeight * 0.085 && Math.abs(z - hips[2]) < bodyHeight * 0.11;
+                Math.abs(lateralOffset(x, z, hips)) < bodyHeight * 0.085 && Math.abs(forwardOffset(x, z, hips)) < bodyHeight * 0.11;
             if (neckRegion || shoulderRegion || crotchRegion) regional[vertex] = 1;
         }
         if (regional.some((value) => value)) {
@@ -290,12 +325,12 @@
             .filter((segment) => /^(Left|Right)(Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)/.test(segment.slot || ""))
             .map((segment) => {
                 const sideSign = segment.slot.startsWith("Left") ? -1 : 1;
-                const geometricSign = Math.sign(segment.start[0] - hips[0]) || sideSign;
+                const geometricSign = Math.sign(lateralOffset(segment.start[0], segment.start[2], hips)) || sideSign;
                 return { boneIndex: segment.boneIndex, sideSign: geometricSign };
             });
         if (lateralBones.length) {
             for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-                const dx = mesh.positions[vertex * 3] - hips[0];
+                const dx = lateralOffset(mesh.positions[vertex * 3], mesh.positions[vertex * 3 + 2], hips);
                 let touched = false;
                 lateralBones.forEach((bone) => {
                     if (dx * bone.sideSign >= -bodyHeight * 0.004) return;
@@ -316,21 +351,6 @@
         const neckBone = segmentBySlot.Neck?.boneIndex;
         const handSegments = [segmentBySlot.LeftHand, segmentBySlot.RightHand].filter(Boolean);
         const handsBelowNeck = neck && handSegments.length === 2 && handSegments.every((segment) => segment.start[1] < neck[1] - bodyHeight * 0.025);
-        const toePairs = [
-            [segmentBySlot.LeftFoot, segmentBySlot.LeftToeBase],
-            [segmentBySlot.RightFoot, segmentBySlot.RightToeBase]
-        ].filter((pair) => pair[0] && pair[1]);
-        let forwardX = 0;
-        let forwardZ = 0;
-        toePairs.forEach(([foot, toe]) => {
-            forwardX += toe.start[0] - foot.start[0];
-            forwardZ += toe.start[2] - foot.start[2];
-        });
-        const forwardLength = Math.hypot(forwardX, forwardZ);
-        if (forwardLength > 1e-8) {
-            forwardX /= forwardLength;
-            forwardZ /= forwardLength;
-        }
         if ((handsBelowNeck || (head && forwardLength > bodyHeight * 0.018)) && headBone != null && neckBone != null) {
             const limbBones = segments
                 .filter((segment) => /^(Left|Right)(Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)/.test(segment.slot || ""))
