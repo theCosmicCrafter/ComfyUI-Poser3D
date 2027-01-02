@@ -2017,7 +2017,7 @@ async function autoSyncScene() {
             autoSyncPromise = null;
             if (autoSyncQueued) {
                 autoSyncQueued = false;
-                markSceneDirty();
+                markSceneDirty({ history: false });
             }
         }
     })();
