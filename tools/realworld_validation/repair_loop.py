@@ -56,14 +56,15 @@ def utc_stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
-def git_output(args: list[str]) -> str:
-    return subprocess.check_output(["git", *args], cwd=REPO_ROOT, text=True, stderr=subprocess.DEVNULL).strip()
+def git_output(args: list[str], *, strip: bool = True) -> str:
+    output = subprocess.check_output(["git", *args], cwd=REPO_ROOT, text=True, stderr=subprocess.DEVNULL)
+    return output.strip() if strip else output
 
 
 def git_state() -> dict:
-    def safe(args):
+    def safe(args, *, strip: bool = True):
         try:
-            return git_output(args)
+            return git_output(args, strip=strip)
         except Exception:
             return ""
 
@@ -72,7 +73,7 @@ def git_state() -> dict:
         "branch": safe(["branch", "--show-current"]),
         "staged_files": sorted(filter(None, safe(["diff", "--cached", "--name-only"]).splitlines())),
         "staged_index": safe(["diff", "--cached", "--raw", "--full-index", "--no-renames"]),
-        "deleted_files": sorted(line[3:] for line in safe(["status", "--porcelain=v1"]).splitlines() if len(line) > 3 and (line.startswith("D ") or line.startswith(" D"))),
+        "deleted_files": sorted(line[3:] for line in safe(["status", "--porcelain=v1"], strip=False).splitlines() if len(line) > 3 and (line.startswith("D ") or line.startswith(" D"))),
     }
 
 
