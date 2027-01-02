@@ -111,6 +111,10 @@ def riggedfigure_animation_restore(ctx):
     summary = ctx.item_summary("rigged_figure")
     ctx.check(summary["skinnedMeshes"] >= 1, "RiggedFigure skinning missing", summary=summary)
     ctx.check(summary["animations"] >= 1, "RiggedFigure animation missing", summary=summary)
+    ctx.page.evaluate("""() => {
+        window.Poser3DCamera?.flushDamping?.();
+        window.Poser3DHistory.reset();
+    }""")
     with ctx.step("pose_at_mid_clip"):
         seek = ctx.page.evaluate("() => window.Poser3DAnimation.seek(0.35, { markDirty: true })")
         ctx.check(seek.get("ok") is True, "RiggedFigure seek failed", seek=seek)
@@ -119,10 +123,6 @@ def riggedfigure_animation_restore(ctx):
         ctx.write_result_details({"metadata": metadata})
         ctx.check(bool(metadata.get("objects")), "Scene metadata has no objects")
         ctx.check(any(obj.get("animation_clip_count", 0) >= 1 for obj in metadata["objects"]), "Animation clip count missing from metadata")
-    ctx.page.evaluate("""() => {
-        window.Poser3DCamera?.flushDamping?.();
-        window.Poser3DHistory.reset();
-    }""")
     with ctx.step("undo_redo_animation_state"):
         ctx.page.evaluate("() => window.Poser3DHistory.commit()")
         ctx.page.wait_for_function("() => window.Poser3DHistory.canUndo()", timeout=10000)
