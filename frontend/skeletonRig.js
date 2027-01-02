@@ -3650,10 +3650,8 @@
                     var solvedPos = b.position.clone();
                     var solvedQuat = b.quaternion.clone();
                     var solvedScl = b.scale.clone();
-                    if (!useBaseSnapshot) {
-                        b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
-                        b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
-                    }
+                    b.position.copy(entry.pos).lerp(solvedPos, blendStrength);
+                    b.scale.copy(entry.scl).lerp(solvedScl, blendStrength);
                     b.quaternion.copy(entry.quat).slerp(solvedQuat, blendStrength).normalize();
                 }
             });
