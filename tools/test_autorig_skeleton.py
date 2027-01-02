@@ -189,10 +189,19 @@ def main():
             out.history_before = window.Poser3DHistory.debugInfo();
             const item = insertGLTFIntoScene({ scene: humanoid, animations: [] }, 'Skeleton estimate humanoid', false, 'skeleton_estimate_humanoid', null, 'skeleton_estimate_humanoid.glb', { markDirty: false });
             out.item_id = item.id;
+            out.spatial_before_preview = window.Poser3DControlPasses.projectObjectSpatial(item, camera, 256, 256).world_bbox;
             window.Poser3DAutoRigUI.open();
             out.estimate_button_visible = document.getElementById('btn-autorig-estimate')?.hidden === false;
             document.getElementById('btn-autorig-estimate')?.click();
             out.preview_started = Boolean(window.Poser3DAutoRigPreview.active());
+            const preview = window.Poser3DAutoRigPreview.active();
+            const headHandle = preview.handles.get('Head');
+            const headOriginal = headHandle.position.clone();
+            headHandle.position.x += 3;
+            item.root.updateMatrixWorld(true);
+            out.spatial_with_displaced_helper = window.Poser3DControlPasses.projectObjectSpatial(item, camera, 256, 256).world_bbox;
+            headHandle.position.copy(headOriginal);
+            item.root.updateMatrixWorld(true);
             out.preview_state_before = window.Poser3DAutoRigPreview.state();
             out.panel_visible = document.getElementById('autorig-preview-panel')?.hidden === false;
             const point = new THREE.Vector3().fromArray(out.preview_state_before.joints.RightHand.position);
@@ -331,6 +340,10 @@ def main():
         assert len(before["joints"]) >= 22, before
         assert before["normalization"]["forwardSign"] == 1, before
         assert result["preview_line_hits"] == 0, result["preview_line_hits"]
+        assert result["spatial_with_displaced_helper"] == result["spatial_before_preview"], {
+            "before": result["spatial_before_preview"],
+            "with_helper": result["spatial_with_displaced_helper"],
+        }
 
         page.select_option("#autorig-forward-select", "-1")
         page.wait_for_function("window.Poser3DAutoRigPreview.state()?.normalization?.forwardSign === -1", timeout=5000)

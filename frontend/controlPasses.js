@@ -800,6 +800,12 @@
 
         root.traverse((mesh) => {
             if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
+            if (mesh.userData?.poser3dEnvironment || mesh.userData?.poser3dAutoRigPreview) return;
+            let visibleNode = mesh;
+            while (visibleNode && visibleNode !== root) {
+                if (visibleNode.visible === false) return;
+                visibleNode = visibleNode.parent;
+            }
             const position = mesh.geometry.attributes.position;
             if (mesh.isSkinnedMesh || meshHasMorphTargets(mesh)) {
                 const stride = Math.max(1, Math.ceil(position.count / (mesh.isSkinnedMesh ? 20000 : 3000)));
