@@ -3,4 +3,4 @@
 Importing this package registers all scenarios in dependency-free groups.
 """
 
-from . import autorig, ingest, processes, stress  # noqa: F401
+from . import autorig, ingest, processes, realassets, stress  # noqa: F401
