@@ -63,7 +63,7 @@
         if (!item?.root || !report) return false;
         if (item.catalogAssetId || item.catalogKind || item.primitiveType) return false;
         if (!report.mesh_count && !report.vertex_count) return false;
-        return report.rig_state === "unrigged_humanoid_candidate";
+        return report.rig_state === "unrigged_humanoid_candidate" || report.rig_state === "unrigged_unknown";
     }
 
     function stateSummary(state) {

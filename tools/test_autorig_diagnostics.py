@@ -166,6 +166,10 @@ def main():
             cubeRoot.updateMatrixWorld(true);
             out.cube_analysis = window.Poser3DAutoRigAnalysis.inspect(cubeRoot);
             out.cube_button_shown = window.Poser3DAutoRigUI.shouldShowButton({ root: cubeRoot, assetReport: out.cube_analysis });
+            out.unknown_button_shown = window.Poser3DAutoRigUI.shouldShowButton({
+                root: humanoid,
+                assetReport: { ...out.humanoid_analysis, rig_state: 'unrigged_unknown' }
+            });
 
             const item = insertGLTFIntoScene({ scene: humanoid, animations: [] }, 'Synthetic unrigged humanoid', false, 'synthetic_unrigged_humanoid', null, 'synthetic_humanoid.glb', { markDirty: false });
             out.imported_report = item.assetReport;
@@ -244,6 +248,7 @@ def main():
         assert cube["rig_state"] == "static_prop", cube
         assert cube["connected_component_count"] == 1, cube
         assert result["cube_button_shown"] is False, result
+        assert result["unknown_button_shown"] is True, result
         for catalog_result in catalog_results:
             assert catalog_result["rigState"] == "static_prop", catalog_result
             assert catalog_result["rawRigState"] != "unrigged_humanoid_candidate", catalog_result
