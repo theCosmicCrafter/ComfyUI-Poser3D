@@ -264,19 +264,24 @@ def editor_surface_controls(ctx):
                 const lockedDisabled = document.getElementById('btn-open-autorig')?.hidden === false ? false : true;
                 window.Poser3DObjects.setLocked(prop, false, { markDirty: false });
                 const primitive = window.Poser3DPrimitives.add('box', { markDirty: false });
+                const planBefore = document.getElementById('plan-view-toggle')?.checked === true;
                 document.getElementById('plan-view-toggle')?.click();
-                const planOn = document.getElementById('plan-view-toggle')?.checked === true;
+                const planOn = document.getElementById('plan-view-toggle')?.checked !== planBefore;
+                document.getElementById('plan-view-toggle')?.click();
+                const planRestored = document.getElementById('plan-view-toggle')?.checked === planBefore;
+                const snapBefore = document.getElementById('grid-snap-toggle')?.checked === true;
                 document.getElementById('grid-snap-toggle')?.click();
-                const snapOn = document.getElementById('grid-snap-toggle')?.checked === true;
+                const snapOn = document.getElementById('grid-snap-toggle')?.checked !== snapBefore;
+                document.getElementById('grid-snap-toggle')?.click();
+                const snapRestored = document.getElementById('grid-snap-toggle')?.checked === snapBefore;
                 window.Poser3DConstraints.setLayoutAidsVisible(true, { markDirty: false });
                 const layoutOn = window.Poser3DConstraints.layoutAidsVisible() === true;
                 window.Poser3DFraming.frameSelected();
                 window.Poser3DFraming.frameAll();
-                document.getElementById('plan-view-toggle')?.click();
-                return { lockedDisabled, primitive: Boolean(primitive), planOn, snapOn, layoutOn, objectCount: sceneRegistry.length };
+                return { lockedDisabled, primitive: Boolean(primitive), planOn, planRestored, snapOn, snapRestored, layoutOn, objectCount: sceneRegistry.length };
             }"""
         )
-        for key in ["primitive", "planOn", "snapOn", "layoutOn"]:
+        for key in ["primitive", "planOn", "planRestored", "snapOn", "snapRestored", "layoutOn"]:
             ctx.check(result[key] is True, f"Editor control {key} did not activate", result=result)
     with ctx.step("lighting_camera_material_controls"):
         visual = ctx.page.evaluate(
