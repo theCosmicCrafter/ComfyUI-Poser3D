@@ -7,7 +7,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 
-from tools.realworld_validation.asset_manager import Asset, asset_path, load_manifest, manifest_assets, verify_asset
+from tools.realworld_validation.asset_manager import Asset, DEFAULT_CACHE_ROOT, asset_path, load_manifest, manifest_assets, verify_asset
 from tools.realworld_validation.coverage import FEATURES, coverage_matrix, coverage_summary
 from tools.realworld_validation.failure_analysis import failure_fingerprint, normalize_message
 from tools.realworld_validation.harness_server import realworld_server
@@ -185,7 +185,7 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
                 self.assertEqual(finish["frame_count"], 2)
 
     def test_cached_fixture_structure_matches_manifest_expectations_when_present(self):
-        cache = Path.home() / ".cache" / "poser3d-realworld"
+        cache = DEFAULT_CACHE_ROOT
         if not cache.is_dir():
             self.skipTest("fixture cache is not staged on this machine")
         import struct
