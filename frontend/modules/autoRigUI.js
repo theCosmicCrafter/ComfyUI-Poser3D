@@ -169,6 +169,7 @@
         const show = shouldShowButton(item);
         openBtn.hidden = !show;
         if (!show && isOpen()) close();
+        else if (show && isOpen()) renderModal(item);
     }
 
     openBtn?.addEventListener("click", open);

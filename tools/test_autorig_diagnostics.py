@@ -181,6 +181,12 @@ def main():
                 out.modal_text = document.getElementById('autorig-modal')?.innerText || '';
                 window.Poser3DAutoRigUI.close();
             }
+            const second = insertGLTFIntoScene({ scene: makeHumanoid(), animations: [] }, 'Second synthetic humanoid', false, 'second_synthetic_unrigged_humanoid', null, 'second_synthetic_humanoid.glb', { markDirty: false });
+            setActiveItem(item);
+            window.Poser3DAutoRigUI.open();
+            setActiveItem(second);
+            out.selection_modal_text = document.getElementById('autorig-modal')?.innerText || '';
+            window.Poser3DAutoRigUI.close();
             return JSON.parse(JSON.stringify(out));
         }""",
             MHR_PARENTS,
@@ -265,6 +271,8 @@ def main():
         assert result["modal_open"] is True, result
         assert "Auto-rig readiness" in result["modal_text"], result["modal_text"]
         assert "humanoid shape evidence" in result["modal_text"], result["modal_text"]
+        assert "Second synthetic humanoid" in result["selection_modal_text"], result["selection_modal_text"]
+        assert "Synthetic unrigged humanoid" not in result["selection_modal_text"], result["selection_modal_text"]
 
         if errors:
             raise AssertionError("Browser console errors: " + json.dumps(errors))
