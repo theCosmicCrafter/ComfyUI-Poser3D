@@ -128,6 +128,7 @@ function resetHistoryBaseline() {
 function commitHistory() {
     if (historyApplying) return false;
     clearTimeout(historyTimer);
+    historyTimer = null;
     let next;
     try {
         next = captureHistoryState();
@@ -165,7 +166,10 @@ function endHistoryBatch() {
 function scheduleHistoryCommit() {
     if (historyApplying || historyBatchDepth > 0) return;
     clearTimeout(historyTimer);
-    historyTimer = setTimeout(commitHistory, HISTORY_COMMIT_DELAY);
+    historyTimer = setTimeout(() => {
+        historyTimer = null;
+        commitHistory();
+    }, HISTORY_COMMIT_DELAY);
 }
 
 let historyRestoreToken = 0;
@@ -198,7 +202,7 @@ function applyHistoryState(state, direction = null) {
             console.warn("3D Poser history restore timed out waiting for asynchronous scene assets.");
         }
         updateHistoryButtons();
-        markSceneDirty();
+        markSceneDirty({ history: false });
         historyApplying = false;
     };
 
@@ -224,8 +228,10 @@ function applyHistoryState(state, direction = null) {
 
 function undoHistory() {
     if (historyApplying) return false;
+    const hadPendingCommit = Boolean(historyTimer);
     clearTimeout(historyTimer);
-    commitHistory();
+    historyTimer = null;
+    if (hadPendingCommit) commitHistory();
     if (!historyPast.length || !historyCurrent) return false;
     const previous = historyPast.pop();
     if (!previous) return false;
@@ -239,8 +245,10 @@ function undoHistory() {
 function redoHistory() {
     if (historyApplying) return false;
     if (!historyFuture.length || !historyCurrent) return false;
+    const hadPendingCommit = Boolean(historyTimer);
     clearTimeout(historyTimer);
-    commitHistory();
+    historyTimer = null;
+    if (hadPendingCommit) commitHistory();
     const next = historyFuture.pop();
     if (!next) return false;
     historyPast.push(historyCurrent);

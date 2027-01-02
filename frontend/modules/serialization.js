@@ -57,6 +57,7 @@ function objectMetadata() {
         const bonePose = captureBonePose(item.root);
         const morphTargetState = window.Poser3DMorphTargets?.serializeState?.(item);
         const proportions = window.Poser3DProportions?.serialize?.(item);
+        const animationState = window.Poser3DAnimation?.serializeItemState?.(item);
         const camFacingDeg = item.isPoserCharacter
             ? (window.Poser3DFacing?.cameraYawDegrees ? window.Poser3DFacing.cameraYawDegrees(item, renderCamera) : objectYawDegrees(item))
             : null;
@@ -84,6 +85,7 @@ function objectMetadata() {
             material_mode: currentMaterialMode(),
             asset_report: item.assetReport || undefined,
             animation_clip_count: Array.isArray(item.animationClips) ? item.animationClips.length : 0,
+            animation_state: animationState,
             bone_map: item.boneMap && Object.keys(item.boneMap).length ? { ...item.boneMap } : undefined,
             auto_rig: window.Poser3DAutoRigBinding?.serialize?.(item) || undefined,
             morph_target_weights: morphTargetState?.weights,
@@ -807,6 +809,9 @@ function restoreSceneState(sceneData) {
                     if (obj.isSkinnedMesh && obj.skeleton) obj.skeleton.update();
                 });
             }
+            if (objectState.animation_state && typeof objectState.animation_state === "object") {
+                window.Poser3DAnimation?.restoreItemState?.(item, objectState.animation_state, { markDirty: false });
+            }
             if (objectState.proportions && typeof objectState.proportions === "object") {
                 if (objectState.proportion_position_base && typeof objectState.proportion_position_base === "object") {
                     item.proportionPositionBase = objectState.proportion_position_base;
@@ -878,7 +883,9 @@ function restoreSceneState(sceneData) {
 let workflowRestoreInProgress = false;
 let activeRestoreTimer = null;
 let activeReconcileTimer = null;
-window.Poser3DIsRestoring = function () { return workflowRestoreInProgress; };
+window.Poser3DIsRestoring = function () {
+    return workflowRestoreInProgress || window.Poser3DHistory?.debugInfo?.().applying === true;
+};
 
 function beginSceneRestore(sceneData, options = {}) {
     invalidatePendingWorkflowAssetLoads();

@@ -97,6 +97,24 @@ def main():
             };
         }""")
         assert all(abs(a - b) < 1e-3 for a, b in zip(undone["quat"], setup["initialQuat"])), undone
+        undone_time = page.evaluate("() => window.Poser3DAnimation.getState().time")
+        assert undone_time < 0.001, {"undone_time": undone_time, "undone": undone}
+
+        # Redo restores both the bone quaternion and exact animation clock state.
+        page.keyboard.press("Control+y")
+        page.wait_for_timeout(250)
+        redone = page.evaluate("""() => {
+            const item = builtInCharacters()[0];
+            let armBone = null;
+            item.root.traverse((obj) => { if (obj.isBone && obj.name === '""" + setup["boneName"] + """') armBone = obj; });
+            return {
+                quat: armBone.quaternion.toArray(),
+                state: window.Poser3DAnimation.getState(),
+                debug: window.Poser3DHistory.debugInfo()
+            };
+        }""")
+        assert abs(redone["state"]["time"] - 0.5) < 0.001, redone
+        assert all(abs(a - b) < 1e-3 for a, b in zip(redone["quat"], seek_res["quat"])), redone
 
         # Play continuously advances the render loop, then pause stops it
         play_res = page.evaluate("() => window.Poser3DAnimation.play()")
