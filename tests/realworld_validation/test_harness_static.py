@@ -17,7 +17,7 @@ from tools.realworld_validation.asset_manager import Asset, DEFAULT_CACHE_ROOT, 
 from tools.realworld_validation.coverage import FEATURES, coverage_matrix, coverage_summary
 from tools.realworld_validation.failure_analysis import failure_fingerprint, normalize_message
 from tools.realworld_validation.harness_server import realworld_server
-from tools.realworld_validation.repair_loop import classify_report
+from tools.realworld_validation.repair_loop import classify_report, resolve_passed_memory_entries
 from tools.realworld_validation.reporting import write_html_report
 from tools.realworld_validation.runner import decode_timeout_output, load_builtin_scenarios, passed_synthetic_files, required_assets, select_scenarios
 from tools.realworld_validation.scenario_api import SCENARIOS
@@ -318,6 +318,21 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         self.assertEqual(decode_timeout_output(b"partial\xff"), "partial�")
         self.assertEqual(decode_timeout_output("text"), "text")
         self.assertEqual(decode_timeout_output(None), "")
+
+    def test_passing_run_resolves_only_exercised_memory_entries(self):
+        memory = {"failures": {
+            "a": {"status": "quarantined", "scenario_id": "rw.one"},
+            "b": {"status": "active", "scenario_id": "rw.two"},
+        }}
+        resolve_passed_memory_entries(memory, {
+            "preflight": {"ok": True},
+            "baseline": {"status": "skipped"},
+            "unit_baseline": {"status": "skipped"},
+            "scenario_results": [{"scenario_id": "rw.one", "status": "passed"}],
+        }, "loop-test")
+        self.assertEqual(memory["failures"]["a"]["status"], "resolved")
+        self.assertEqual(memory["failures"]["a"]["resolved_in_loop"], "loop-test")
+        self.assertEqual(memory["failures"]["b"]["status"], "active")
 
     def test_shell_entry_points_parse(self):
         for name in ["stage_realworld_validation.sh", "run_realworld_validation.sh", "repair_realworld_validation.sh"]:

@@ -330,6 +330,20 @@ def run_external_repair(command: str, *, iteration: int, report_path: Path, fail
         return RepairAction(iteration, "semantic_repair_command", "failed", str(exc), sorted({f["fingerprint"] for f in failures}))
 
 
+def resolve_passed_memory_entries(memory: dict[str, Any], report: dict[str, Any], loop_id: str) -> None:
+    exercised = {str(result.get("scenario_id") or "") for result in report.get("scenario_results") or []}
+    if report.get("preflight", {}).get("ok"):
+        exercised.update({"preflight", "preflight.assets", "preflight.browser"})
+    if (report.get("baseline") or {}).get("status") in {"passed", "skipped"}:
+        exercised.add("baseline.synthetic_frontend")
+    if (report.get("unit_baseline") or {}).get("status") in {"passed", "passed_with_skips", "skipped"}:
+        exercised.add("baseline.unit_tests")
+    for entry in memory.setdefault("failures", {}).values():
+        if entry.get("status") in {"active", "quarantined"} and str(entry.get("scenario_id") or "") in exercised:
+            entry["status"] = "resolved"
+            entry["resolved_in_loop"] = loop_id
+
+
 def execute_loop(args) -> int:
     artifact_root = Path(args.artifact_root).expanduser()
     loop_id = args.loop_id or f"repair-{utc_stamp()}"
@@ -389,10 +403,7 @@ def execute_loop(args) -> int:
             if not failures and report.get("status") == "passed":
                 journal["status"] = "passed"
                 iteration_record["outcome"] = "all validations passed"
-                for entry in memory.setdefault("failures", {}).values():
-                    if entry.get("status") == "active":
-                        entry["status"] = "resolved"
-                        entry["resolved_in_loop"] = loop_id
+                resolve_passed_memory_entries(memory, report, loop_id)
                 write_journal(journal_path, journal)
                 save_memory(memory_path, memory)
                 print(json.dumps({"status": "passed", "iterations": iteration, "journal": str(journal_path), "report": str(report_path)}, indent=2))
