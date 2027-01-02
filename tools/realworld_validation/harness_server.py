@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import tempfile
 import threading
 import time
+import types
 from contextlib import contextmanager
 from functools import partial
 from http import HTTPStatus
@@ -15,7 +17,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from tools.run_frontend_tests import MockPoserHandler, MockServerState, _MockHTTPServer
 
-ASSET_URL_RE = re.compile(r"^/poser3d_assets/realworld/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+\.glb)$")
+ASSET_URL_RE = re.compile(r"^/poser3d_assets/realworld/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+\.(?:glb|gltf|fbx|obj|png|jpg|jpeg|webp))$")
 
 
 class RealWorldPoserHandler(MockPoserHandler):
@@ -145,6 +147,24 @@ class RealWorldPoserHandler(MockPoserHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
+        if path == "/Poser3D/EstimatePose":
+            data = self._json_body()
+            image_base64 = data.get("image_base64")
+            if not isinstance(image_base64, str) or not image_base64.strip():
+                self._send_json({"status": "error", "message": "Missing image_base64"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                from pose_estimator import estimate_pose_from_base64
+
+                result = estimate_pose_from_base64(image_base64)
+                self._send_json({"status": "success", **result})
+            except ValueError as exc:
+                self._send_json({"status": "error", "message": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            except (FileNotFoundError, RuntimeError) as exc:
+                self._send_json({"status": "error", "message": str(exc)}, status=HTTPStatus.SERVICE_UNAVAILABLE)
+            except Exception as exc:
+                self._send_json({"status": "error", "message": str(exc)}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+            return
         if self._handle_sequence_post(path):
             return
         super().do_POST()
@@ -194,6 +214,10 @@ def realworld_server(cache_root: Path):
     with tempfile.TemporaryDirectory(prefix="poser3d_realworld_mock_") as tmp:
         state = MockServerState(Path(tmp))
         state.sequence_sessions = {}
+        if "folder_paths" not in sys.modules:
+            folder_paths = types.ModuleType("folder_paths")
+            folder_paths.models_dir = str(Path(cache_root) / "models")
+            sys.modules["folder_paths"] = folder_paths
         handler = partial(RealWorldPoserHandler, state=state, cache_root=Path(cache_root))
         server = _MockHTTPServer(("127.0.0.1", 0), handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)

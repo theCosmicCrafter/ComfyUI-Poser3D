@@ -28,3 +28,6 @@ desktop.ini
 
 # Logs
 *.log
+
+# Local private validation fixture overlay
+tools/realworld_validation/assets.local.json

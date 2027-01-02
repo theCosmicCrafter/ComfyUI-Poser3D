@@ -21,9 +21,11 @@ from typing import Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = Path(__file__).with_name("assets.manifest.json")
+LOCAL_MANIFEST_PATH = Path(__file__).with_name("assets.local.json")
 DEFAULT_CACHE_ROOT = Path(os.environ.get("POSER3D_REALWORLD_CACHE", Path.home() / ".cache" / "poser3d-realworld"))
 CHUNK_SIZE = 1024 * 1024
 SAFE_NAME_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+FIXTURE_EXTENSIONS = {".glb", ".gltf", ".fbx", ".obj", ".png", ".jpg", ".jpeg", ".webp"}
 
 
 class AssetError(RuntimeError):
@@ -43,9 +45,13 @@ class Asset:
     license_spdx: str
     commercial_use: bool | None
     expectations: dict
+    source_type: str = "https"
+    redistribution: str = "cache-only"
 
     @classmethod
     def from_dict(cls, raw: dict) -> "Asset":
+        source = raw.get("source") or {}
+        source_type = str(source.get("type") or ("local" if source.get("local") else "https"))
         return cls(
             id=str(raw["id"]),
             file=str(raw["file"]),
@@ -54,10 +60,12 @@ class Asset:
             kind=str(raw.get("kind") or "unknown"),
             profiles=tuple(raw.get("profiles") or ()),
             tags=tuple(raw.get("tags") or ()),
-            url=str(raw.get("source", {}).get("url") or ""),
+            url=str(source.get("url") or ""),
             license_spdx=str(raw.get("license", {}).get("spdx") or "LicenseRef-Unknown"),
             commercial_use=raw.get("license", {}).get("commercial_use"),
             expectations=dict(raw.get("expectations") or {}),
+            source_type=source_type,
+            redistribution=str(raw.get("redistribution") or source.get("redistribution") or "cache-only"),
         )
 
 
@@ -69,15 +77,25 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def load_manifest(path: Path = MANIFEST_PATH) -> dict:
+def _read_manifest(path: Path) -> dict:
     try:
         data = json.loads(path.read_text())
     except Exception as exc:
         raise AssetError(f"Could not read asset manifest {path}: {exc}") from exc
     if data.get("schema") != "poser3d-realworld-assets/v1":
         raise AssetError(f"Unsupported asset manifest schema: {data.get('schema')}")
-    assets = data.get("assets")
-    if not isinstance(assets, list) or not assets:
+    if not isinstance(data.get("assets"), list):
+        raise AssetError(f"Asset manifest {path} contains no asset list")
+    return data
+
+
+def load_manifest(path: Path = MANIFEST_PATH, *, include_local: bool = True) -> dict:
+    data = _read_manifest(path)
+    assets = list(data["assets"])
+    if include_local and path == MANIFEST_PATH and LOCAL_MANIFEST_PATH.is_file():
+        local = _read_manifest(LOCAL_MANIFEST_PATH)
+        assets.extend(local["assets"])
+    if not assets:
         raise AssetError("Asset manifest contains no assets")
     ids = set()
     for raw in assets:
@@ -87,15 +105,20 @@ def load_manifest(path: Path = MANIFEST_PATH) -> dict:
         ids.add(asset.id)
         if not SAFE_NAME_RE.fullmatch(asset.id):
             raise AssetError(f"{asset.id}: unsafe asset id")
-        if not SAFE_NAME_RE.fullmatch(asset.file) or not asset.file.lower().endswith(".glb"):
-            raise AssetError(f"{asset.id}: only plainly named binary GLB fixtures are currently supported")
+        if not SAFE_NAME_RE.fullmatch(asset.file) or Path(asset.file).suffix.lower() not in FIXTURE_EXTENSIONS:
+            raise AssetError(f"{asset.id}: only plainly named GLB and image fixtures are supported")
         if len(asset.sha256) != 64 or any(c not in "0123456789abcdef" for c in asset.sha256):
             raise AssetError(f"{asset.id}: invalid sha256 pin")
-        if not asset.url.startswith("https://"):
-            raise AssetError(f"{asset.id}: source URL must be pinned HTTPS")
+        if asset.source_type == "https":
+            if not asset.url.startswith("https://"):
+                raise AssetError(f"{asset.id}: source URL must be pinned HTTPS")
+        elif asset.source_type != "local":
+            raise AssetError(f"{asset.id}: unsupported source type {asset.source_type}")
         if not asset.profiles:
             raise AssetError(f"{asset.id}: at least one profile is required")
-    return data
+    merged = dict(data)
+    merged["assets"] = assets
+    return merged
 
 
 def manifest_assets(path: Path = MANIFEST_PATH) -> list[Asset]:
@@ -136,6 +159,8 @@ def fetch_asset(asset: Asset, cache_root: Path = DEFAULT_CACHE_ROOT, force: bool
     ok, reason = verify_asset(asset, cache_root)
     if ok and not force:
         return target
+    if asset.source_type == "local":
+        raise AssetError(f"{asset.id}: local private fixture is not present in the pinned cache ({reason})")
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=asset.file + ".", suffix=".download", dir=target.parent)
     os.close(fd)

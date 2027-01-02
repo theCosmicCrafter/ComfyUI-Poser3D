@@ -154,6 +154,8 @@ def scenario_worker(config_path: Path) -> int:
             license_spdx=raw["license_spdx"],
             commercial_use=raw.get("commercial_use"),
             expectations=dict(raw.get("expectations") or {}),
+            source_type=raw.get("source_type") or "https",
+            redistribution=raw.get("redistribution") or "cache-only",
         )
         for key, raw in config["assets"].items()
     }
@@ -490,7 +492,7 @@ def execute_run(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Stage or execute Poser3D real-world validation.")
     parser.add_argument("--worker-config", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--profiles", default=DEFAULT_PROFILES, help="Comma-separated profiles: core,full,stress,adversarial,extended")
+    parser.add_argument("--profiles", default=DEFAULT_PROFILES, help="Comma-separated profiles: core,full,stress,adversarial,extended,userlocal")
     parser.add_argument("--scenarios", default="", help="Comma-separated scenario ids; overrides profile selection")
     parser.add_argument("--cache-root", type=Path, default=Path(os.environ.get("POSER3D_REALWORLD_CACHE", Path.home() / ".cache" / "poser3d-realworld")))
     parser.add_argument("--artifact-root", type=Path, default=DEFAULT_ARTIFACT_ROOT)

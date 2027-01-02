@@ -28,8 +28,11 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         self.assertIn("core", {profile for asset in assets for profile in asset.profiles})
         for asset in assets:
             self.assertEqual(len(asset.sha256), 64, asset.id)
-            self.assertTrue(asset.url.startswith("https://"), asset.id)
-            self.assertTrue(asset.file.endswith(".glb"), asset.id)
+            if asset.source_type == "https":
+                self.assertTrue(asset.url.startswith("https://"), asset.id)
+            else:
+                self.assertEqual(asset.source_type, "local", asset.id)
+            self.assertIn(Path(asset.file).suffix.lower(), {".glb", ".gltf", ".fbx", ".obj", ".png", ".jpg", ".jpeg", ".webp"}, asset.id)
 
     def test_verify_asset_exact_size_and_sha256(self):
         payload = b"poser3d-realworld-fixture"
@@ -143,7 +146,7 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
         checked = 0
         for asset in manifest_assets():
             path = asset_path(asset, cache)
-            if not path.is_file():
+            if not path.is_file() or path.suffix.lower() != ".glb":
                 continue
             doc = glb_json(path)
             expectations = asset.expectations

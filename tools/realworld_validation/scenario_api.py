@@ -255,7 +255,7 @@ class ScenarioContext:
                     return skinned.length;
                 }
                 const loaded = await new Promise((resolve, reject) => {
-                    loadModelAsset(args.url, 'glb', resolve, reject);
+                    loadModelAsset(args.url, args.extension, resolve, reject);
                 });
                 let stripped = 0;
                 if (args.stripSkinning) {
@@ -289,6 +289,7 @@ class ScenarioContext:
                 "name": f"rw_{asset_id}",
                 "key": key,
                 "stripSkinning": strip_skinning,
+                "extension": asset.file.rsplit(".", 1)[-1].lower(),
             },
         )
         self.check(result["imported"], f"Direct import failed for {asset.file}", result=result)

@@ -404,6 +404,43 @@
         "skins": 1,
         "animations_min": 1
       }
+    },
+    {
+      "id": "yedp_fingered_rig",
+      "file": "Yedp_Rig.glb",
+      "sha256": "5aadeda701643b1a910b53b4d128606efc6715528cb5c679fc6698411509e4de",
+      "size_bytes": 3240664,
+      "kind": "rigged_fingered_humanoid",
+      "profiles": [
+        "core",
+        "full",
+        "userlocal"
+      ],
+      "tags": [
+        "real-world",
+        "glb",
+        "skinned",
+        "humanoid",
+        "fingered",
+        "mixamo-style"
+      ],
+      "source": {
+        "type": "https",
+        "url": "https://raw.githubusercontent.com/yedp123/ComfyUI-Yedp-Action-Director/main/web/Yedp_Rig.glb",
+        "repository": "yedp123/ComfyUI-Yedp-Action-Director",
+        "path": "web/Yedp_Rig.glb"
+      },
+      "license": {
+        "spdx": "MIT",
+        "commercial_use": true,
+        "attribution_required": false,
+        "notes": "Bundled Yedp action-director mannequin; Mixamo-derived animation/body content may carry separate upstream terms."
+      },
+      "expectations": {
+        "skins_min": 1,
+        "humanoid_candidate": true,
+        "fingered": true
+      }
     }
   ]
 }
