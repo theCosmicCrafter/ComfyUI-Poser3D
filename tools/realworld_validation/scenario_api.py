@@ -80,6 +80,15 @@ class ServerStateClient:
     def sequence_sessions(self) -> dict:
         return self._state().get("sequence_sessions") or {}
 
+    def clear_uploaded_model(self):
+        import urllib.request
+
+        request = urllib.request.Request(f"{self.base_url}/Poser3D/ClearGLB", data=b"{}", method="POST")
+        with urllib.request.urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+        if payload.get("status") != "success":
+            raise ScenarioInfraError(f"Could not clear persisted uploaded model state: {payload}")
+
 
 class ScenarioContext:
     def __init__(
@@ -144,6 +153,8 @@ class ScenarioContext:
             return ""
 
     def open_editor(self, *, keep_builtin: bool = False, query: str = "realworld=1", viewport_reset: bool = False):
+        if self.server_state is not None and hasattr(self.server_state, "clear_uploaded_model"):
+            self.server_state.clear_uploaded_model()
         self.page.goto(f"{self.base_url}/poser3d_ui/index.html?{query}", timeout=90000)
         self.page.wait_for_load_state("networkidle", timeout=90000)
         if self.page.locator("#btn-quickstart-close").count():
