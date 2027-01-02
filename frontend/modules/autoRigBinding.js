@@ -279,10 +279,15 @@
     function refreshRigState(item) {
         if (typeof refreshItemAssetReport === "function") refreshItemAssetReport(item);
         else if (window.Poser3DHumanoidRig) item.humanoidRig = window.Poser3DHumanoidRig.build(item.root, item.boneMap || {});
+        refreshRigUi(item);
+    }
+
+    function refreshRigUi(item) {
         window.Poser3DAnimation?.refreshUI?.();
         window.Poser3DBoneMappingUI?.refreshButton?.();
         window.Poser3DAutoRigUI?.refreshButton?.();
         window.Poser3DProportions?.refresh?.(item);
+        window.Poser3DRequestRender?.("autorig-rig-state");
     }
 
     function hasGeneratedBones(item) {
@@ -542,9 +547,9 @@
         try {
             unbind(item);
             const conversion = applyRig(item, skeletonState, quantizedWeights);
-            restoreGeneratedBonePose(item, posedBones);
             refreshRigState(item);
             const validation = window.Poser3DAutoRigValidation?.validate?.(item) || null;
+            restoreGeneratedBonePose(item, posedBones);
             const payload = buildPayload(item, state, encodedWeights, conversion, validation);
             payload.finger_status = state.finger_status || previousPayload.finger_status || null;
             payload.weight_generation = {
@@ -554,7 +559,7 @@
             };
             cachePayload(payload);
             item.autoRig = payload;
-            refreshRigState(item);
+            refreshRigUi(item);
             return {
                 item,
                 payload,

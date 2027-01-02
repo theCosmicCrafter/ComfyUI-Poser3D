@@ -251,6 +251,9 @@ def main():
                 weights: Array.from(leftLegWeights.skinWeights)
             } : null;
             const bone = item.root.getObjectByName('RightForeArm');
+            bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.6));
+            item.root.updateMatrixWorld(true);
+            window.__autoRigPosedForearmQuat = bone.quaternion.toArray();
             return {
                 boneY: bone.position.y,
                 totalVertices: item.autoRig.weight_data.meshes.reduce((sum, mesh) => sum + mesh.vertex_count, 0)
@@ -287,8 +290,14 @@ def main():
                 }
             }
             const untouchedExact = Boolean(leftLegWeights && window.__autoRigBeforeLeftLegRows && untouchedDiffs === 0);
+            const posedQuat = new THREE.Quaternion().fromArray(window.__autoRigPosedForearmQuat);
+            const preservedPoseAngle = bone.quaternion.angleTo(posedQuat);
+            item.humanoidRig?.applyRestPose?.();
+            const resetPoseAngle = bone.quaternion.angleTo(posedQuat);
             return {
                 boneY: bone.position.y,
+                preservedPoseAngle,
+                resetPoseAngle,
                 weightChanged: item.autoRig.weight_data.data !== window.__autoRigBeforeRebindData,
                 untouchedExact,
                 updatedVertices: item.autoRig.weight_generation.updated_vertices,
@@ -299,6 +308,8 @@ def main():
             };
         }""")
         assert rebound["changedSlots"] == ["RightForeArm"], rebound
+        assert rebound["preservedPoseAngle"] < 1e-6, rebound
+        assert rebound["resetPoseAngle"] > 0.2, rebound
         assert rebound["boneY"] < before_rebind["boneY"] - 0.03, {"before": before_rebind, "after": rebound}
         assert rebound["weightChanged"] is True, rebound
         assert 0 < rebound["updatedVertices"] < before_rebind["totalVertices"], {"rebound": rebound, "total": before_rebind["totalVertices"]}
