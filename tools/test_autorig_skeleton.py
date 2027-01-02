@@ -111,6 +111,14 @@ def main():
             });
             slanted.updateMatrixWorld(true);
             out.slanted_wide_tpose = window.Poser3DAutoRigSkeleton.estimate(slanted);
+            const slantedMissingArm = makeHumanoid('T', ['left_arm', 'left_leg', 'right_leg']);
+            [-1, 1].forEach((sign) => {
+                const side = sign < 0 ? 'left' : 'right';
+                addLimb(slantedMissingArm, `strong_slanted_leg_${side}`, 0.064, [sign * 0.09, 0.76, 0], [sign * 0.45, 0.08, 0], 8);
+                addSphere(slantedMissingArm, `strong_slanted_foot_${side}`, 0.07, [sign * 0.45, 0.04, 0.055], [0.9, 0.35, 1.65]);
+            });
+            slantedMissingArm.updateMatrixWorld(true);
+            out.slanted_missing_arm = window.Poser3DAutoRigSkeleton.estimate(slantedMissingArm);
             const bentLegs = makeHumanoid('T', ['left_leg', 'right_leg']);
             [-1, 1].forEach((sign) => {
                 const side = sign < 0 ? 'left' : 'right';
@@ -248,6 +256,10 @@ def main():
         assert abs(slanted_wide["joints"]["RightUpLeg"]["position"][0] + 0.096) < 0.025, slanted_wide["joints"]["RightUpLeg"]
         assert abs(slanted_wide["joints"]["RightLeg"]["position"][0] + 0.173) < 0.04, slanted_wide["joints"]["RightLeg"]
         assert abs(slanted_wide["joints"]["RightFoot"]["position"][0] + 0.25) < 0.04, slanted_wide["joints"]["RightFoot"]
+
+        slanted_missing = result["slanted_missing_arm"]
+        assert slanted_missing["complete"] is False, slanted_missing
+        assert slanted_missing["joints"]["RightHand"]["confidence"] < 0.35, slanted_missing["joints"]["RightHand"]
 
         bent_legs = result["bent_legs_tpose"]
         assert abs(bent_legs["joints"]["RightHand"]["normalized"][1] - 0.76) < 0.05, bent_legs["joints"]["RightHand"]

@@ -223,9 +223,33 @@
                 rowsByBin.get(key).add(Math.floor(((point.y - minY) / orientedHeight) * 28));
                 if (point.y <= floorCutoff) floorBins.add(key);
             });
+            const rowsTouch = (a, b) => {
+                for (const row of a) {
+                    if (b.has(row) || b.has(row - 1) || b.has(row + 1)) return true;
+                }
+                return false;
+            };
+            const connected = new Set(floorBins);
+            const queue = [...floorBins];
+            while (queue.length) {
+                const key = queue.shift();
+                const [binX, binZ] = key.split("|").map(Number);
+                const rows = rowsByBin.get(key);
+                for (let xOffset = -1; xOffset <= 1; xOffset += 1) {
+                    for (let zOffset = -1; zOffset <= 1; zOffset += 1) {
+                        if (!xOffset && !zOffset) continue;
+                        const neighborKey = `${binX + xOffset}|${binZ + zOffset}`;
+                        if (connected.has(neighborKey)) continue;
+                        const neighborRows = rowsByBin.get(neighborKey);
+                        if (!neighborRows || !rowsTouch(rows, neighborRows)) continue;
+                        connected.add(neighborKey);
+                        queue.push(neighborKey);
+                    }
+                }
+            }
+
             const mask = new Set();
-            rowsByBin.forEach((rows, key) => {
-                if (rows.size < 5 || !floorBins.has(key)) return;
+            connected.forEach((key) => {
                 const [binX, binZ] = key.split("|").map(Number);
                 for (let xOffset = -1; xOffset <= 1; xOffset += 1) {
                     for (let zOffset = -1; zOffset <= 1; zOffset += 1) {
