@@ -448,6 +448,9 @@ def execute_run(args) -> int:
     selected, warnings = select_scenarios(profiles, explicit)
     cache_root = Path(args.cache_root).expanduser()
     artifact_root = Path(args.artifact_root).expanduser()
+    if args.run_id and (artifact_root / args.run_id).exists():
+        print(f"Refusing to reuse existing run directory: {artifact_root / args.run_id}", file=sys.stderr)
+        return 2
     logger = RunLogger(artifact_root, args.run_id)
     run_dir = logger.run_dir
     artifacts = ArtifactStore(run_dir)
@@ -534,6 +537,8 @@ def execute_run(args) -> int:
                 config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n")
                 stdout_path = scenario_dir / "worker_stdout.log"
                 stderr_path = scenario_dir / "worker_stderr.log"
+                result_file = scenario_dir / WORKER_RESULT
+                result_file.unlink(missing_ok=True)
                 logger.event("scenario_worker_start", scenario=scenario_id, timeout_seconds=spec["timeout_seconds"])
                 started = time.perf_counter()
                 with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open("w", encoding="utf-8") as stderr:
@@ -556,7 +561,6 @@ def execute_run(args) -> int:
                         except ProcessLookupError:
                             pass
                         returncode = proc.wait(timeout=10)
-                result_file = scenario_dir / WORKER_RESULT
                 if result_file.is_file():
                     result = json.loads(result_file.read_text())
                 else:
@@ -571,6 +575,22 @@ def execute_run(args) -> int:
                         "duration_seconds": round(time.perf_counter() - started, 6),
                         "artifact_dir": str(scenario_dir),
                     }
+                    result["failure_fingerprint"] = result_fingerprint(result)
+                if timed_out and result.get("status") == "passed":
+                    result.update({
+                        "status": "timeout",
+                        "failure_class": "worker_timeout",
+                        "error": {"type": "WorkerFailure", "message": "Worker timed out after writing a passing result", "traceback": ""},
+                        "failure_summary": "Worker timed out after writing a passing result",
+                    })
+                elif returncode != 0 and result.get("status") == "passed":
+                    result.update({
+                        "status": "error",
+                        "failure_class": "worker_crashed",
+                        "error": {"type": "WorkerFailure", "message": f"Worker exited {returncode} after writing a passing result", "traceback": ""},
+                        "failure_summary": f"Worker exited {returncode} after writing a passing result",
+                    })
+                if result["status"] != "passed":
                     result["failure_fingerprint"] = result_fingerprint(result)
                 result["worker_returncode"] = returncode
                 result["stdout_path"] = str(stdout_path)
