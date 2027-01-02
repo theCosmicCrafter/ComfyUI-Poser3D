@@ -455,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-repeated-failures", type=int, default=2)
     parser.add_argument("--fetch", action="store_true", help="Allow explicit fixture downloads/repairs")
     parser.add_argument("--allow-environment-repair", action="store_true", help="Allow deterministic browser installation repair")
-    parser.add_argument("--repair-command", default="", help="Explicit local semantic repair command; receives POSER3D_REPAIR_* environment variables")
+    parser.add_argument("--repair-command", default=os.environ.get("POSER3D_REALWORLD_REPAIR_COMMAND", ""), help="Explicit local semantic repair command; receives POSER3D_REPAIR_* environment variables")
     parser.add_argument("--repair-timeout-seconds", type=int, default=1800)
     parser.add_argument("--runner-timeout-seconds", type=int, default=4 * 60 * 60)
     parser.add_argument("--baseline", choices=["full", "off"], default="full")
