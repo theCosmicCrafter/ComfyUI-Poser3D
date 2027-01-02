@@ -272,6 +272,7 @@
             originals.push(convertMeshInPlace(source.object, weights, sharedGeometry, skeleton));
         });
         item.root.updateMatrixWorld(true);
+        window.SkeletonRig?.refreshOriginalTransforms?.(bones, item.root);
         return { originals, missing, mismatch, bones };
     }
 

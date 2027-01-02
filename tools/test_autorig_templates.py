@@ -235,6 +235,21 @@ def main():
         assert snake["multiChain"] > 0, snake
         assert snake["maxChainInfluenceSpread"] >= 1, snake
 
+        baseline_reset = page.evaluate("""async () => {
+            const item = window.__templateSerpent;
+            setActiveItem(item);
+            const state = JSON.parse(JSON.stringify(item.autoRig.skeleton));
+            state.joints.NRChain1.position[0] += 0.035;
+            await window.Poser3DAutoRigBinding.recomputeTargeted(item, state, ['NRChain1']);
+            let bone = null;
+            item.root.traverse((object) => { if (!bone && object.isBone && object.name === 'NRChain1') bone = object; });
+            const expected = bone.position.toArray();
+            bone.position.x += 0.1;
+            window.SkeletonRig.resetAll();
+            return { expected, actual: bone.position.toArray() };
+        }""")
+        assert max(abs(a - e) for a, e in zip(baseline_reset["actual"], baseline_reset["expected"])) < 1e-6, baseline_reset
+
         manual_setup = page.evaluate("""() => {
             const root = new THREE.Group();
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.12, 12, 1, 1), new THREE.MeshStandardMaterial({ color: 0x777777 }));
