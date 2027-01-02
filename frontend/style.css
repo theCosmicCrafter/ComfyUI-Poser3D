@@ -3628,3 +3628,67 @@ input[type="text"]::placeholder {
     min-height: 12px;
 }
 
+
+.autorig-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 10px;
+}
+
+.autorig-preview-panel {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    z-index: 950;
+    width: 250px;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.92);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+    color: var(--text-primary);
+    backdrop-filter: blur(8px);
+}
+
+.autorig-preview-title {
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+
+.autorig-preview-summary,
+.autorig-preview-note {
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+
+.autorig-preview-control {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    margin: 6px 0;
+}
+
+.autorig-preview-control select {
+    min-width: 72px;
+    background: rgba(255,255,255,0.06);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    padding: 3px 5px;
+}
+
+.autorig-preview-checkbox {
+    justify-content: flex-start;
+}
+
+.autorig-preview-actions {
+    display: flex;
+    gap: 6px;
+    margin: 9px 0 7px;
+}

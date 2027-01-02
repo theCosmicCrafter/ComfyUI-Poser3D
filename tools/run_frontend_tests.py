@@ -61,6 +61,7 @@ DEFAULT_TESTS = [
     "test_guides_lighting_smart_import.py",
     "test_sequence_timeline.py",
     "test_autorig_diagnostics.py",
+    "test_autorig_skeleton.py",
 ]
 
 MODEL_EXTENSIONS = (".glb", ".gltf", ".fbx", ".obj")

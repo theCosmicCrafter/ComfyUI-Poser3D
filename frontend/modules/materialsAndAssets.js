@@ -199,7 +199,7 @@ function clayMaterialValue(mesh) {
 }
 
 function applyMaterialModeToMesh(mesh, mode) {
-    if (!mesh?.isMesh) return;
+    if (!mesh?.isMesh || mesh.userData?.poser3dEnvironment) return;
     snapshotOriginalMaterial(mesh);
     if (mode === "clay") {
         mesh.material = clayMaterialValue(mesh);
