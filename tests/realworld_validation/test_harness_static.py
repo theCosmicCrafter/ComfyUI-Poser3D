@@ -6,11 +6,13 @@ import sys
 import tempfile
 import unittest
 import urllib.request
+from unittest import mock
 from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
 
+import tools.realworld_validation.asset_manager as asset_manager
 from tools.realworld_validation.asset_manager import Asset, DEFAULT_CACHE_ROOT, asset_path, load_manifest, manifest_assets, verify_asset
 from tools.realworld_validation.coverage import FEATURES, coverage_matrix, coverage_summary
 from tools.realworld_validation.failure_analysis import failure_fingerprint, normalize_message
@@ -63,6 +65,30 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
             ok, reason = verify_asset(asset, Path(tmp))
             self.assertFalse(ok)
             self.assertIn("size mismatch", reason)
+
+    def test_failed_forced_fetch_preserves_valid_cached_fixture(self):
+        payload = b"poser3d-realworld-fixture"
+        asset = Asset(
+            id="unit_fixture",
+            file="fixture.glb",
+            sha256=hashlib.sha256(payload).hexdigest(),
+            size_bytes=len(payload),
+            kind="test",
+            profiles=("core",),
+            tags=(),
+            url="https://example.invalid/fixture.glb",
+            license_spdx="CC0-1.0",
+            commercial_use=True,
+            expectations={},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = asset_path(asset, Path(tmp))
+            path.parent.mkdir(parents=True)
+            path.write_bytes(payload)
+            with mock.patch.object(asset_manager, "_download", side_effect=RuntimeError("network down")):
+                with self.assertRaises(RuntimeError):
+                    asset_manager.fetch_asset(asset, Path(tmp), force=True)
+            self.assertEqual(path.read_bytes(), payload)
 
     def test_scenario_registry_is_unique_valid_and_feature_mapped(self):
         load_builtin_scenarios()

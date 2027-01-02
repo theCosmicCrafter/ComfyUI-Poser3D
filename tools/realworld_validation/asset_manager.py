@@ -175,8 +175,6 @@ def fetch_asset(asset: Asset, cache_root: Path = DEFAULT_CACHE_ROOT, force: bool
         tmp.replace(target)
     except Exception:
         tmp.unlink(missing_ok=True)
-        if reason != "missing":
-            target.unlink(missing_ok=True)
         raise
     return target
 
