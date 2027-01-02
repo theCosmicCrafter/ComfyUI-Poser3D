@@ -333,6 +333,7 @@ def main():
 
         pointer_event("pointerdown", "start")
         pointer_event("pointerup", "start")
+        assert page.evaluate("controls.enabled") is True
         placed_count = page.evaluate("window.Poser3DFreeformRigEditor.state().bone_slots.length")
         if placed_count != 1:
             debug_hit = page.evaluate("""([point]) => {
@@ -373,6 +374,7 @@ def main():
                 }));
             }""", [point])
         pointer_event("pointerup", "end")
+        assert page.evaluate("controls.enabled") is True
         interaction = page.evaluate("""() => ({
             count: window.Poser3DFreeformRigEditor.state().bone_slots.length,
             slots: window.Poser3DFreeformRigEditor.state().bone_slots,

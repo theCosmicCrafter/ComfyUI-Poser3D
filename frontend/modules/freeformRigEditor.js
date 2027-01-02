@@ -65,6 +65,8 @@
     }
 
     function setPlacementMode(mode) {
+        if (dragging || strokeActive) controls.enabled = true;
+        dragging = null;
         placementMode = mode;
         strokeActive = false;
         ["place", "stroke"].forEach((name) => {
@@ -235,6 +237,7 @@
     function stop() {
         if (current?.item) window.Poser3DAutoRigBinding?.cancel?.(current.item);
         if (!current) return;
+        if (dragging || strokeActive) controls.enabled = true;
         clearVisuals();
         current = null;
         dragging = null;
@@ -404,9 +407,9 @@
         } else if (placementMode === "stroke") {
             strokeActive = true;
             strokePointerId = event.pointerId;
+            controls.enabled = false;
             addJoint(local);
         }
-        controls.enabled = false;
         event.preventDefault();
         event.stopImmediatePropagation();
     }
