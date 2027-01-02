@@ -45,15 +45,22 @@ EVAL_POSE_JS = """({ pose, neutralBonesJson }) => {
     const flat = Array.isArray(person.pose_keypoints_2d) ? person.pose_keypoints_2d : [];
     let validKeypoints = 0;
     let inFrameKeypoints = 0;
+    const requiredJointIndexes = [1, 2, 5, 8, 11];
+    const missingRequiredJoints = [];
+    const outOfFrameRequiredJoints = [];
     for (let i = 0; i + 2 < flat.length; i += 3) {
+        const jointIndex = i / 3;
         const x = flat[i];
         const y = flat[i + 1];
         const conf = flat[i + 2];
+        const inFrame = x >= 0 && x <= pack.width && y >= 0 && y <= pack.height;
         if (conf > 0) {
             validKeypoints += 1;
-            if (x >= 0 && x <= pack.width && y >= 0 && y <= pack.height) {
-                inFrameKeypoints += 1;
-            }
+            if (inFrame) inFrameKeypoints += 1;
+        }
+        if (requiredJointIndexes.includes(jointIndex)) {
+            if (conf <= 0) missingRequiredJoints.push(jointIndex);
+            else if (!inFrame) outOfFrameRequiredJoints.push(jointIndex);
         }
     }
     const missingPasses = [];
@@ -71,8 +78,11 @@ EVAL_POSE_JS = """({ pose, neutralBonesJson }) => {
             differedFromNeutral &&
             pack?.schema === "poser3d-control-pack/v1" &&
             people.length === 1 &&
+            flat.length === 54 &&
             validKeypoints >= 12 &&
             inFrameKeypoints === validKeypoints &&
+            missingRequiredJoints.length === 0 &&
+            outOfFrameRequiredJoints.length === 0 &&
             missingPasses.length === 0
         ),
         pose,
@@ -90,6 +100,9 @@ EVAL_POSE_JS = """({ pose, neutralBonesJson }) => {
         people_count: people.length,
         valid_keypoints: validKeypoints,
         in_frame_keypoints: inFrameKeypoints,
+        keypoint_triplets: Math.floor(flat.length / 3),
+        missing_required_joints: missingRequiredJoints,
+        out_of_frame_required_joints: outOfFrameRequiredJoints,
         missing_passes: missingPasses
     };
 }"""
