@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import subprocess
@@ -5,7 +6,10 @@ import sys
 import tempfile
 import unittest
 import urllib.request
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 
 from tools.realworld_validation.asset_manager import Asset, DEFAULT_CACHE_ROOT, asset_path, load_manifest, manifest_assets, verify_asset
 from tools.realworld_validation.coverage import FEATURES, coverage_matrix, coverage_summary
@@ -175,9 +179,16 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
                 })
                 self.assertEqual(begin["status"], "success")
                 sequence_id = begin["sequence_id"]
-                frame_payload = {"frame_index": 0, "passes": {"openpose": "data:image/png;base64,AA==", "depth": "data:image/png;base64,AA=="}}
+                image_buffer = BytesIO()
+                Image.new("RGB", (2, 2), (255, 0, 0)).save(image_buffer, format="PNG")
+                image_data_url = "data:image/png;base64," + base64.b64encode(image_buffer.getvalue()).decode("ascii")
+                frame_payload = {"frame_index": 0, "passes": {"openpose": image_data_url, "depth": image_data_url}}
                 accepted = post("/Poser3D/Sequence/FramesBatch", {"sequence_id": sequence_id, "frames": [frame_payload]})
                 self.assertEqual(accepted["accepted"], 1)
+                invalid = dict(frame_payload)
+                invalid["passes"] = {"openpose": "data:image/png;base64,AA=="}
+                with self.assertRaises(Exception):
+                    post("/Poser3D/Sequence/FramesBatch", {"sequence_id": sequence_id, "frames": [invalid]})
                 frame_payload["frame_index"] = 1
                 post("/Poser3D/Sequence/Frame", {"sequence_id": sequence_id, **frame_payload})
                 finish = post("/Poser3D/Sequence/Finish", {"sequence_id": sequence_id, "node_id": "unit"})

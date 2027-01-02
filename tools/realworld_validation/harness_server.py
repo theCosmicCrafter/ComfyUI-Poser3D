@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import sys
@@ -12,12 +13,29 @@ import types
 from contextlib import contextmanager
 from functools import partial
 from http import HTTPStatus
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+
+from PIL import Image
 
 from tools.run_frontend_tests import MockPoserHandler, MockServerState, _MockHTTPServer
 
 ASSET_URL_RE = re.compile(r"^/poser3d_assets/realworld/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+\.(?:glb|gltf|fbx|obj|png|jpg|jpeg|webp))$")
+
+DATA_URL_PREFIX_RE = re.compile(r"^data:image/[A-Za-z0-9.+-]+;base64,")
+
+
+def valid_image_data_url(encoded: str) -> bool:
+    if not isinstance(encoded, str) or not DATA_URL_PREFIX_RE.match(encoded.strip()):
+        return False
+    try:
+        raw = base64.b64decode(DATA_URL_PREFIX_RE.sub("", encoded.strip(), count=1), validate=True)
+        with Image.open(BytesIO(raw)) as image:
+            image.verify()
+        return True
+    except Exception:
+        return False
 
 
 class RealWorldPoserHandler(MockPoserHandler):
@@ -106,8 +124,8 @@ class RealWorldPoserHandler(MockPoserHandler):
                 for pass_name, encoded in passes.items():
                     if pass_name not in session["passes"]:
                         bad_passes.append(f"unexpected pass {pass_name}")
-                    if not isinstance(encoded, str) or not encoded.startswith("data:image/"):
-                        bad_passes.append(f"pass {pass_name} is not an image data URL")
+                    if not valid_image_data_url(encoded):
+                        bad_passes.append(f"pass {pass_name} is not a decodable image data URL")
                 if bad_passes:
                     errors.extend(f"frame {frame_index}: {item}" for item in bad_passes)
                     continue
