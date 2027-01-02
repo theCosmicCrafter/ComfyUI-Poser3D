@@ -61,9 +61,9 @@
         const triB = new THREE.Vector3();
         const triC = new THREE.Vector3();
         const sample = new THREE.Vector3();
+        root.updateMatrixWorld(true);
         const rootInverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
         const bounds = new THREE.Box3();
-        root.updateMatrixWorld(true);
         root.traverse((object) => {
             if (object.userData?.poser3dEnvironment || object.userData?.poser3dAutoRigPreview) return;
             if (!object.isMesh || object.isSkinnedMesh) return;
