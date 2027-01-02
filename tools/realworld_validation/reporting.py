@@ -12,7 +12,7 @@ from .logging_utils import sanitize, utc_now
 
 def write_json_report(run_dir: Path, payload: dict[str, Any]) -> Path:
     path = run_dir / "report.json"
-    path.write_text(json.dumps(sanitize(payload), indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(sanitize(payload), indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
 
 
@@ -105,5 +105,5 @@ code {{ color: #c9d7e4; }}
 </body></html>
 """
     path = run_dir / "report.html"
-    path.write_text(html_text)
+    path.write_text(html_text, encoding="utf-8")
     return path
