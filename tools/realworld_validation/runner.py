@@ -171,6 +171,7 @@ def scenario_worker(config_path: Path) -> int:
     context = None
     playwright_driver = None
     video_path = None
+    video_output_path = None
     trace_path = result_path.parent / "trace.zip"
     try:
         from playwright.sync_api import sync_playwright
@@ -254,6 +255,8 @@ def scenario_worker(config_path: Path) -> int:
                 if context.pages and context.pages[0].video:
                     video_path = context.pages[0].video
                 context.close()
+                if video_path is not None:
+                    video_output_path = str(video_path.path())
             except Exception as exc:
                 result.setdefault("artifact_errors", []).append(f"context close: {exc}")
         if browser is not None:
@@ -266,9 +269,9 @@ def scenario_worker(config_path: Path) -> int:
                 playwright_driver.stop()
             except Exception:
                 pass
-        if video_path is not None:
+        if video_output_path is not None:
             try:
-                actual_video = Path(video_path.path())
+                actual_video = Path(video_output_path)
                 result["video_path"] = str(actual_video)
                 if config.get("video") == "on-failure" and result["status"] == "passed":
                     actual_video.unlink(missing_ok=True)
