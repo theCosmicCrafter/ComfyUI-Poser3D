@@ -244,6 +244,12 @@ class RealWorldHarnessStaticTests(unittest.TestCase):
                 except OSError:
                     pass
 
+    def test_repair_classification_includes_runner_crashes(self):
+        failures = classify_report({"status": "runner_crashed", "scenario_results": [], "failure_summary": "Missing report /tmp/run/report.json"})
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["failure_class"], "runner_crashed")
+        self.assertTrue(failures[0]["fingerprint"])
+
     def test_repair_classification_preserves_fingerprints_and_asset_ids(self):
         report = {
             "status": "failed",

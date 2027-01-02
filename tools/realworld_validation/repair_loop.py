@@ -149,6 +149,15 @@ def read_report(artifact_root: Path, run_id: str) -> dict[str, Any]:
 
 def classify_report(report: dict[str, Any]) -> list[dict[str, Any]]:
     failures = []
+    if report.get("status") == "runner_crashed":
+        message = str(report.get("failure_summary") or "Runner did not write a report")
+        failures.append({
+            "scenario_id": "runner",
+            "failure_class": "runner_crashed",
+            "message": message,
+            "fingerprint": result_fingerprint({"scenario_id": "runner", "failure_class": "runner_crashed", "error": {"message": message}, "status": "failed"}),
+        })
+        return failures
     if report.get("status") == "preflight_failed":
         preflight = report.get("preflight") or {}
         missing_assets = {}
