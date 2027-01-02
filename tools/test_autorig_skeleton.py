@@ -150,6 +150,21 @@ def main():
             });
             bentDown.updateMatrixWorld(true);
             out.bent_down_arms = window.Poser3DAutoRigSkeleton.estimate(bentDown);
+            const denseArms = makeHumanoid('T', ['left_arm', 'right_arm']);
+            [-1, 1].forEach((sign) => {
+                const side = sign < 0 ? 'left' : 'right';
+                for (let copy = 0; copy < 35; copy += 1) {
+                    addLimb(denseArms, `dense_arm_${side}_${copy}`, 0.042, [sign * 0.18, 1.35, 0], [sign * 0.76, 1.35, 0], 80);
+                }
+            });
+            denseArms.updateMatrixWorld(true);
+            try {
+                out.dense_arms = window.Poser3DAutoRigSkeleton.estimate(denseArms);
+                out.dense_arms_error = null;
+            } catch (error) {
+                out.dense_arms = null;
+                out.dense_arms_error = String(error && error.message ? error.message : error);
+            }
             const rotated = makeHumanoid('T');
             rotated.rotation.y = Math.PI / 4;
             rotated.scale.setScalar(1.35);
@@ -237,6 +252,9 @@ def main():
         bent = result["bent_inward_apose"]
         assert abs(bent["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent["joints"]["RightHand"]
         assert abs(bent["joints"]["RightHand"]["position"][0] - 0.32) < 0.09, bent["joints"]["RightHand"]
+
+        assert result["dense_arms_error"] is None, result["dense_arms_error"]
+        assert result["dense_arms"]["complete"] is True, result["dense_arms"]
 
         bent_down = result["bent_down_arms"]
         assert abs(bent_down["joints"]["RightHand"]["normalized"][1] - 0.40) < 0.08, bent_down["joints"]["RightHand"]

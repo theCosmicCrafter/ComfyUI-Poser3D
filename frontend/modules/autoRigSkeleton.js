@@ -47,6 +47,20 @@
         return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) * 0.5;
     }
 
+    function minValue(values, fallback = Infinity) {
+        if (!values.length) return fallback;
+        let out = Infinity;
+        values.forEach((value) => { out = Math.min(out, value); });
+        return out;
+    }
+
+    function maxValue(values, fallback = -Infinity) {
+        if (!values.length) return fallback;
+        let out = -Infinity;
+        values.forEach((value) => { out = Math.max(out, value); });
+        return out;
+    }
+
     function meanVector(points, fallback) {
         if (!points.length) return fallback.clone();
         const out = new THREE.Vector3();
@@ -238,8 +252,8 @@
                 };
             }
             const zs = footBand.map((point) => point.z);
-            const back = Math.min(...zs);
-            const frontEdge = Math.max(...zs);
+            const back = minValue(zs, 0);
+            const frontEdge = maxValue(zs, 0);
             const length = frontEdge - back;
             if (length < orientedDepth * 0.025) {
                 return {
@@ -267,7 +281,7 @@
             const central = band.filter((point) => Math.abs(point.x) < orientedHeight * 0.13);
             const widthPoints = central.length >= 5 ? central : band;
             const xs = widthPoints.map((point) => point.x);
-            upperWidths.push(Math.max(...xs) - Math.min(...xs));
+            upperWidths.push(maxValue(xs, 0) - minValue(xs, 0));
         }
         upperWidths.sort((a, b) => a - b);
         const narrowUpperWidth = upperWidths.length ? upperWidths[Math.floor(upperWidths.length * 0.25)] : orientedWidth * 0.24;
@@ -291,25 +305,25 @@
             const distanceFromRoot = (point) => Math.hypot(point.x - rootPosition.x, point.y - rootPosition.y);
             const shoulderBand = lateral.filter((point) => point.y > armRootY - orientedHeight * 0.08);
             const shoulderReach = shoulderBand.length
-                ? Math.max(...shoulderBand.map((point) => Math.abs(point.x) - torsoHalfWidth))
+                ? maxValue(shoulderBand.map((point) => Math.abs(point.x) - torsoHalfWidth), 0)
                 : 0;
             const horizontalArm = shoulderReach > orientedHeight * 0.22;
             const rankingPool = horizontalArm
                 ? lateral.filter((point) => point.y > armRootY - orientedHeight * 0.16)
                 : lateral;
             const distances = rankingPool.map(distanceFromRoot);
-            let maximumDistance = distances.length ? Math.max(...distances) : 0;
+            let maximumDistance = maxValue(distances, 0);
             const distalTolerance = orientedHeight * 0.045;
             let usedLowContinuation = false;
             let ambiguousLowEvidence = false;
             if (horizontalArm && rankingPool.length) {
-                const upperOuterX = Math.max(...rankingPool.map((point) => sign * point.x));
+                const upperOuterX = maxValue(rankingPool.map((point) => sign * point.x), 0);
                 const lowContinuation = lateral.filter((point) =>
                     point.y <= armRootY - orientedHeight * 0.16 &&
                     sign * point.x > upperOuterX - orientedHeight * 0.09
                 );
                 const lowDistances = lowContinuation.map(distanceFromRoot);
-                const lowMaximumDistance = lowDistances.length ? Math.max(...lowDistances) : 0;
+                const lowMaximumDistance = maxValue(lowDistances, 0);
                 if (lowContinuation.length >= 3 && lowMaximumDistance > maximumDistance + orientedHeight * 0.025) {
                     maximumDistance = lowMaximumDistance;
                     usedLowContinuation = true;
@@ -401,7 +415,7 @@
         const limbConfidences = BODY_SLOTS
             .filter((slot) => slot.startsWith("Left") || slot.startsWith("Right"))
             .map((slot) => joints[slot]?.confidence ?? 0);
-        const minimumLimbConfidence = limbConfidences.length ? Math.min(...limbConfidences) : 0;
+        const minimumLimbConfidence = minValue(limbConfidences, 0);
         const meanConfidence = BODY_SLOTS.reduce((sum, slot) => sum + (joints[slot]?.confidence ?? 0), 0) / Math.max(1, BODY_SLOTS.length);
         const warnings = [];
         if (minimumLimbConfidence < 0.35) warnings.push("One or more limbs have weak geometric evidence; drag those preview joints manually before any future binding step.");
