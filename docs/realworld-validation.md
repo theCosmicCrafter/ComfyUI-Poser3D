@@ -239,6 +239,18 @@ python3 -m tools.realworld_validation.runner --profiles core --preflight-only
 
 Full browser execution and repair recursion should not run in ordinary PR CI until the runtime cost is measured. A nightly or manually dispatched job is the right initial tier because the full harness intentionally includes the existing browser regression baseline plus real GLB scenarios.
 
-## Current hold state
+## Private local fixtures
 
-The harness is deliberately staged and **has not executed the browser real-world suite**. Static validation, manifest validation, cache verification, host-contract tests, coverage validation, and preflight checks have been run. The first browser execution should be treated as a calibration run: expect real product failures, inspect the structured artifacts, and let the bounded repair loop classify them rather than weakening assertions before evidence exists.
+Public fixtures belong in `assets.manifest.json` with pinned HTTPS sources, exact sizes, SHA-256 hashes, license metadata, and cache-only validation. Private or unknown-provenance assets must not be committed or redistributed. They can be described in the untracked overlay `tools/realworld_validation/assets.local.json` using `source.type: "local"` and `redistribution: "cache-only"`; the file is intentionally ignored by git. User-local scenarios use the `userlocal` profile and run only when those private cache entries already exist:
+
+```bash
+python3 -m tools.realworld_validation.runner --profiles userlocal --execute --run-id userlocal-validation
+```
+
+The current private overlay covers SAM3D/MHR rig detection, complex control/deformation-rig bone mapping, real photo-pose estimator input, conservative classification across humanoid/creature/prop meshes, and a real clothed-humanoid auto-rig benchmark.
+
+## Current validation state
+
+The harness now has both public reproducible fixtures and a private local-only overlay. The default core profile includes the real Yedp fingered-rig posing, editor, output-control, host-contract, workflow-template, and auto-rig safety scenarios. User-local evidence remains machine-local unless the operator explicitly recreates the overlay.
+
+The repair loop has executed successfully for the public core and full profiles. Latest completed evidence: core passed 13/13 original scenarios in one iteration before user-asset expansion; after expansion the first core calibration exposed a real coarse-mesh avocado classification false positive, which was fixed in the owning auto-rig diagnostics layer. Full passed 16/16 scenarios in one iteration before user-asset expansion. The expanded 65/65 feature matrix is strong in static evidence terms, but the expanded browser suite must be rerun after rebasing before it is treated as final runtime evidence.
