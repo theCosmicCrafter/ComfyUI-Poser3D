@@ -112,9 +112,9 @@ def corset_dense_adversarial(ctx):
         morph = ctx.evaluate_item(
             "corset",
             """(() => {
+                const before = performance.now();
                 const state = window.Poser3DMorphTargets.serializeState(item);
                 const controls = window.Poser3DMorphTargets.refresh?.(item) || null;
-                const before = performance.now();
                 const applied = window.Poser3DMorphTargets.applyExact?.(item, state?.mesh_weights || [], { markDirty: false });
                 const elapsedMs = performance.now() - before;
                 return { stateCount: Object.keys(state?.weights || {}).length, meshStateCount: (state?.mesh_weights || []).length, controls, applied, elapsedMs };
